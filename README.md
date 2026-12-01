@@ -2,14 +2,18 @@
 
 一个轻量的 Windows 桌面月历挂件：像经典 Win7 Gadget 一样停留在桌面层，不遮挡普通应用，同时提供 DDL、颜色分类、事项类型和提前提醒。
 
-当前版本：[**v0.13.1**](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.13.1)。本版增加 QQ 远程交互、免模型快捷查询和按原消息编号定位事项的引用修改。远程服务默认关闭，需要自行连接兼容的私人服务器；纯本地使用无需额外配置。
+[![GitHub release](https://img.shields.io/github/v/release/AstroloNeko/desktop-calendar-widget)](https://github.com/AstroloNeko/desktop-calendar-widget/releases/latest)
+
+v0.14.0 新增四选项卡提醒中心、晨晚简报和可选的 QQ 主动推送，支持同类提醒聚合，并精修了 Modern 和 Slate 的设置页与弹窗。 [v0.14.0 发布说明](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.14.0)
+
+支持 QQ 远程交互、免模型快捷查询和按原消息编号定位事项的引用修改。远程服务默认关闭，需要自行连接兼容的私人服务器；纯本地使用无需额外配置。
 
 全局视图右侧可直接使用 AI 助理，支持备忘录式快速创建和结构化多事项操作。新装默认使用 SQLite，已有 JSON 日历可自主选择是否升级；可在“更多 → 数据管理”查看存储类型。
 
 ## 下载和使用
 
-1. 在 [Releases](https://github.com/AstroloNeko/desktop-calendar-widget/releases) 下载 `DesktopCalendar-win64.zip`。
-2. 解压到任意可写目录。
+1. 下载最新正式版的 `DesktopCalendar-win64.zip`。 [GitHub Releases](https://github.com/AstroloNeko/desktop-calendar-widget/releases/latest)
+2. 解压到源码仓库和构建目录之外的可写安装目录。
 3. 双击 `DesktopCalendar.exe`。
 
 软件默认位于普通应用窗口后面；按 `Win+D` 可以快速回到桌面查看。单击月历会临时进入普通前台，切换到其他应用后自动回到桌面层；只有需要持续覆盖其他窗口时，才需要点击顶部状态切换为“置顶”。
@@ -42,7 +46,7 @@
 - Windows 原生日程通知支持点击打开事项与稍后 10 / 30 / 60 分钟；习惯提醒沿用原有设置
 - 未来 7 天和逾期事项汇总
 - 系统通知区域常驻图标，支持恢复月历、打开全局视图、隐藏到托盘和彻底退出
-- “后台与提醒”统一设置与只读“提醒计划”概览，支持单事项规则、隐私模式及测试通知
+- “后台与提醒”集中管理提醒规则、晨晚简报、Windows 和 QQ 通知通道及提醒计划
 - 中国大陆 2026 年法定节假日/调休，以及 2024—2030 年常用公历与农历节日
 - 日程区展开/收起、透明度调整和多显示器边界保护
 - 可选开机启动、完整数据备份/安全恢复和单实例保护
@@ -86,11 +90,14 @@ Windows 通知区域中的日历图标会显示远程服务角标。绿点表示
 
 若领取超时，请按显示的 UTC 时间检查云端 `processing`。若执行结果待核查，先核对日历及云端任务状态。客户端将原回执和处理状态保存在本机加密台账 `ai-assistant/wechat-jobs.sqlite3`。服务端接受回执和消息送达分别记录。可选的结构化交互需要服务器明确启用；对接见[远程交互协议](docs/remote-interaction-v1.md)。
 
-### 后台运行与原生提醒
+### 后台与提醒
 
-在“更多 → 后台与提醒”主动开启原生日程提醒（默认关闭），设置本地提醒时间、一般/紧急事项与 DDL 的提前天数；有具体时间的事项沿用编辑器的提醒提前量，选择“不提醒”时保持关闭。单事项规则可以另行关闭或自定义，习惯仍在“习惯清单”内独立设置提醒。
+打开“更多 → 后台与提醒”，可使用以下四个选项卡。
 
-“更多 → 提醒计划”可查看需要处理、稍后提醒和即将提醒的事项，阅读完整详情、打开原编辑器或取消稍后提醒。设置页的测试通知不包含真实事项，也不会自动开启日程提醒。Windows 接受发送不等于用户已经看到；横幅及通知中心受系统权限、勿扰等策略影响。
+- **提醒规则**可设置默认提醒时间、提前天数和同类提醒聚合。“默认即时提醒”只控制使用默认规则的事项。明确设置时间的提醒继续按单事项规则触发。完成事项会撤回尚未发送的提醒。习惯提醒在“习惯清单”内独立设置。
+- **每日简报**可分别设置晨间和晚间的开关及发送时间，并预览或试发。已有简报配置沿用到晨间，晚间默认关闭。晚间可汇总今日完成情况和剩余事项，简报由本地生成。
+- **通知通道**分别管理 Windows 通知与 QQ 主动推送。QQ 主动推送默认关闭，使用已核验的远程绑定并需要兼容服务端。开启隐私保护可隐藏通知中的事项详情和完成统计。Windows 显示“已提交”后，横幅及通知中心仍受系统通知权限和勿扰设置影响。
+- **提醒计划**可按需要处理、已稍后提醒或即将提醒筛选，查看各通道的发送状态、打开原事项或取消稍后提醒。
 
 隐藏到系统托盘后应用继续运行；双击托盘图标恢复原视图，右键可直接打开全局视图或彻底退出。Global 横线仍最小化到任务栏。彻底退出或电脑关机后不提醒；本版不新增安装器或开机启动配置。
 
@@ -171,7 +178,7 @@ JSON 模式沿用原自动备份及最近 10 份有效自动备份策略。SQLit
 
 数据库无法打开时，可运行 `DesktopCalendar.exe --recover-storage` 并选择可信备份。离线恢复先保留损坏数据库及 WAL/SHM，再激活验证后的候选；没有有效备份时不回退旧 JSON 或创建空库。
 
-如果旧安装包没有 `DesktopCalendarRepair.exe`，可从后续 [GitHub Releases](https://github.com/AstroloNeko/desktop-calendar-widget/releases) 单独下载此修复程序，或下载新版 ZIP 并解压。当前 v0.8.2 发布包尚不包含此工具。
+也可以单独下载 `DesktopCalendarRepair.exe` 及其 `.sha256`，或重新解压正式版 ZIP。 [GitHub Releases](https://github.com/AstroloNeko/desktop-calendar-widget/releases/latest)
 
 ## 常用操作
 
@@ -206,7 +213,7 @@ JSON 模式沿用原自动备份及最近 10 份有效自动备份策略。SQLit
 pyw -3 app.py
 ```
 
-也可以双击 `启动桌面月历.pyw`、`.vbs` 或 `.bat`。
+也可以双击仓库中的 `启动桌面月历.pyw`、`.vbs` 或 `.bat` 来运行当前目录的源码。日常使用请从独立安装目录打开正式版 `DesktopCalendar.exe`。
 
 ## 构建发布包
 
