@@ -17,6 +17,13 @@
 - Preserve compatibility with user data and settings. Reuse existing components and interfaces, avoid unrelated refactoring and obtain approval before adding a necessary dependency.
 - Report the files changed, checks actually performed and remaining limitations. Base any expansion of scope on a concrete risk, dependency or failure. Avoid whole-repository audits, redundant checks, lengthy incidental reports and wrapper layers for small tasks. Leave unrelated technical debt outside the task.
 
+## Worktrees and generated artifacts
+
+- Use the repository root worktree on `main` as the sole normal development worktree. One task session owns write access at a time; hand off the branch, HEAD and pending changes before another takes over. Do not create permanent branches or worktrees by default. If an isolated worktree is needed, integrate or archive its results and remove the worktree at handoff.
+- Reuse one project build environment. Put disposable testing and packaging output in scoped `build/` directories. Remove unused intermediate artifacts after verification instead of keeping a permanent environment per test.
+- Keep the current and previous stable release assets, required RC packages, final acceptance evidence and performance baselines outside the source worktree. Verify recovery backups before removing their source. Keep the daily installed application separate from source launchers and build output.
+- Never include real calendar data, credentials or private operational files in automated cleanup. Verify ownership, changes, exclusive commits and retained artifacts before removing a worktree with Git's non-forced commands.
+
 ## Architecture and data safety
 
 - Keep business rules in Calendar Core and Application Services. GUI, Agent, HTTP and Remote Worker are adapters to those boundaries. Keep rendering and theme tokens out of business logic.
@@ -40,6 +47,7 @@
 
 - Coordinate the shared notification and interaction contracts with the cloud owner. Negotiate additive capabilities explicitly, keep older clients and servers compatible, and validate exact client and cloud commits before release.
 - Keep testing packages separate from production release assets. Publish only with explicit authorization and a frozen client/cloud acceptance record. [ROADMAP.md](ROADMAP.md) tracks the release and remaining acceptance tasks.
+- Before every formal release, verify consistency between the authoritative application version, README, CHANGELOG, Git tag, release metadata, and update manifest. Do not manually duplicate the current version in documentation unless necessary.
 
 ## Testing policy
 
