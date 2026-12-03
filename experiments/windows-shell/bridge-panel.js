@@ -10,23 +10,26 @@ function bridgePanel(root) {
   const calendarFile = path.join(__dirname,'calendar','dist','index.html')
   const calendarUrl = pathToFileURL(calendarFile).href
   let calendar
+  let compact
   let panel
   let connecting
   function publish(channel, data) {
+    if (compact && !compact.isDestroyed()) compact.webContents.send(channel,data)
     if (panel && !panel.isDestroyed()) panel.webContents.send(channel, data)
     if (calendar && !calendar.isDestroyed()) calendar.webContents.send(channel, data)
   }
   bridge.on('change', data => publish('bridge-change', data))
   bridge.on('offline', reason => publish('bridge-offline', reason))
   const shapes = {connect:[], disconnect:[], health:[], day:['date'], month:['date'],
-    renderMonth:['date','page'], renderEvent:['date','id'], resources:[],
+    renderMonth:['date','page'], renderEvent:['date','id'], resources:[], compactInfo:[],
     create:['date','title','operation','cursor'], edit:['id','title','operation','cursor'],
     delete:['id','operation','cursor'], undo:['operation','cursor'], receipt:['operation']}
-  for (const [method, keys] of Object.entries(shapes)) {
+  for (const [method, required] of Object.entries(shapes)) {
     ipcMain.handle('bridge-' + method, async (event, p = {}) => {
       const trusted = (window, address) => window && event.sender === window.webContents &&
         event.senderFrame === window.webContents.mainFrame && event.senderFrame.url === address
-      if (!trusted(panel,url) && !trusted(calendar,calendarUrl)) throw new Error('unauthorized_frame')
+      if (!trusted(panel,url) && !trusted(calendar,calendarUrl) && !trusted(compact,calendarUrl)) throw new Error('unauthorized_frame')
+      const keys=method==='create' && p && Object.hasOwn(p,'kind') ? [...required,'kind','color'] : required
       if (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).length !== keys.length ||
           keys.some(k => !Object.hasOwn(p,k))) throw new Error('invalid_params')
       for (const k of keys) {
@@ -53,6 +56,7 @@ function bridgePanel(root) {
     })
   }
   return {
+    attachCompact(win) { compact = win },
     openCalendar() {
       if (calendar) { calendar.show(); return }
       calendar = new BrowserWindow({title:'月历 · 合成档案',width:1120,height:820,

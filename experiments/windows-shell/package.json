@@ -4,6 +4,7 @@
   "private": true,
   "main": "main.js",
   "scripts": {
+    "compact": "npm --prefix calendar run build && electron . --compact",
     "calendar": "npm --prefix calendar run build && electron . --calendar",
     "start": "electron .",
     "stop": "electron . --lab-quit",

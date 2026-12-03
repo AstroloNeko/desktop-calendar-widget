@@ -161,3 +161,36 @@ python -B tools/run_tests.py -p test_bridge_projection.py -p test_bridge_runtime
 node --test --test-timeout=30000 experiments/windows-shell/test-bridge.js
 node experiments/windows-shell/calendar/bench.mjs
 ~~~
+
+## Phase 4A · Compact
+
+**Pending Acceptance**。从仓库根目录启动和退出，使用已有 Electron、锁定的前端依赖和隔离的 bridge-profile。若同一实验档案的旧诊断壳仍在运行，先从其菜单退出，再启动 Compact。托盘隐藏、切换窗口或关闭调试面板均保留同一后端会话。
+
+~~~powershell
+npm.cmd --prefix experiments/windows-shell run compact
+npm.cmd --prefix experiments/windows-shell run stop
+~~~
+
+| Tk Compact 的依据 | 本轮对应实现 |
+| --- | --- |
+| app.py 的标题栏、月份导航和 DayCell | 原 Compact HWND 内加载现有 React 工程；标题栏拖动、前后月、今天、滚轮和 PgUp/PgDn，固定六周、选中日、当日、跨日摘要和截止标记。CSS Grid 取代 Tk Canvas 坐标绘制 |
+| main_region_visibility、toggle_agenda、quick_add | 临近截止、快速添加、议程折叠栏、当日事项及后续截止依次排列。收起时保留前三区。新增可选类型、颜色，已有改标题、删除和共享 Undo |
+| grouped_ddl_events、agenda_items_on 和主题注册表 | Python 提供 DDL 分组、下一次进入 24 小时分区的时刻、习惯状态、事项排序及历史主题解析。每组展示前四项和总数。日期格最多两条摘要，议程按 16 项翻页 |
+| Compact 的 372 宽、展开 548 / 收起 405 高及窗口偏好 | 作为初始 DIP 尺寸，可拖动缩放。位置、窗口大小、图层与透明度在正常退出时写入隔离档案旁的 compact-window.json。主题和议程开合沿用档案默认值；本窗口的选择保存在实验 userData 的浏览器存储 |
+| ThemeButton、Canvas、Tk 专属布局及计时重画 | 共用语义 HTML 控件、日期格和议程组件。主题通过 CSS Variables 切换，事项颜色来自业务数据。Web 采用原生焦点、滚动、分页及表单，视觉间距和文字省略与 Tk 有差异 |
+| 完整功能入口 | 完整事项、DDL 和习惯编辑器留待 4C，AI 助理留待 4D，完整设置与远端管理留待 4E。托盘中的 Global 仍是壳诊断窗口 |
+
+前端仍在 calendar/。app.tsx 组装视图，model.ts 维护游标与单月缓存，calendar-components.tsx 共用日期格和议程，compact.tsx 管理窗口菜单与 DDL 区，compact.css 定义活跃主题和响应式布局。性能测量代码 measure.ts 在启动诊断测量时加载。Main 仅向已绑定窗口的本地页面主帧开放 Bridge；原 Python 写入、回执和租约路径继续生效。万项切月、写入和冷启动仍列在后续性能候选中。
+
+**人工验收顺序**
+
+1. 拖动标题栏，缩放窗口，分别切到 Modern 和 Slate；检查标题栏、文本、焦点、今日/选中日、跨日与事项自定义颜色。
+2. 在目标日期快速新增普通事项与 DDL，改标题、删除和撤销。收起及展开日程，核对快速添加、临近截止和当日议程。可从菜单打开后端诊断面板验证另一入口的变更。
+3. 切换月份与日期。需要已填充样本时，按 Phase 3 的 seed 步骤准备独立规模档案，启动和退出命令均附加 `-- --fixture=10000`。
+4. 用另一普通窗口覆盖挂件，点击挂件再失焦，检查桌面归位、普通模式和置顶。隐藏到托盘并唤回，退出重开后核对窗口偏好。
+
+离线验证使用 372 DIP 宽、1.5 倍缩放的无窗口 Chrome，检查 Modern/Slate 强调色、折叠、快速输入保留和页面横向溢出。最终万项样本 30 次切日 P50/P95 为 16.7/16.8 ms，业务 IPC 为零；60 个日期格与 30 次议程提交。6 次单日改标题只补查 6 个事项、展开 6 次有效日期，未重建月份。屏幕观感及 Win32 窗口行为仍待上述人工验收。
+
+~~~powershell
+node experiments/windows-shell/calendar/bench.mjs --compact 10000
+~~~

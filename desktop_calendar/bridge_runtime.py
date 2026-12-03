@@ -9,6 +9,7 @@ import threading
 from uuid import uuid4
 
 from calendar_core import Event
+from desktop_preferences import normalize_theme_name
 from desktop_calendar.bridge_projection import CalendarProjection
 from calendar_runtime import HeadlessRuntime
 from calendar_flow_layout import build_calendar_flow_layout
@@ -123,13 +124,15 @@ class BridgeRuntime(HeadlessRuntime):
 
     def _request(self, method, p):
         fields = {'health': (), 'subscribe': (), 'month': ('date',), 'day': ('date',),
-                  'renderMonth': ('date','page'), 'renderEvent': ('date','id'),
+                  'renderMonth': ('date','page'), 'renderEvent': ('date','id'), 'compactInfo': (),
                   'receipt': ('operation',), 'create': ('date','title'), 'edit': ('id','title'),
                   'delete': ('id',), 'undo': ()}
         if method not in fields:
             raise ChatError('unknown_method', '未知方法')
         write = method in ('create','edit','delete','undo')
         expected = set(fields[method])
+        if method == 'create' and 'kind' in p:
+            expected.update(('kind','color'))
         if write:
             expected.update(('cursor','operation'))
         if set(p) != expected:
@@ -152,6 +155,18 @@ class BridgeRuntime(HeadlessRuntime):
         if method in ('health','subscribe'):
             return dict(cursor=self.cursor(), storage='sqlite' if self.storage_session.sqlite else 'json',
                         authority=self.storage_session.state['state'])
+        if method == 'compactInfo':
+            now = datetime.now()
+            pinned, regular = self._store.grouped_ddl_events(now)
+            def group(events):
+                return dict(total=len(events), rows=[
+                    dict(id=e.id,title=e.title,color=self._store.effective_event_color(e),
+                         end=self._store.event_ends_at(e).isoformat(timespec='minutes')) for e in events[:4]])
+            return dict(theme=normalize_theme_name(self._store.settings.get('theme')),
+                        agendaOpen=self._store.settings.get('agenda_open',True),
+                        pinned=group(pinned),regular=group(regular),cursor=self.cursor(),
+                        nextBoundary=(self._store.event_ends_at(regular[0])-timedelta(hours=24)).timestamp()*1000
+                        if regular else None)
         if method == 'month':
             return dict(cursor=self.cursor(), **self._month(day))
         if method == 'renderMonth':
@@ -159,8 +174,12 @@ class BridgeRuntime(HeadlessRuntime):
                 raise ValueError('页码无效')
             return self.render_view.query(self._store, day, self.cursor(), page=int(p['page']))
         if method == 'renderEvent':
-            return self.render_view.query(self._store, day, self.cursor(), identifier=p['id'],
-                                          change=self.last_event_change)
+            change = self.last_event_change
+            patch = self.render_view.query(self._store, day, self.cursor(), identifier=p['id'], change=change)
+            if not patch.get('reload'):
+                patch['ddlChanged'] = any(e and self._store.event_has_deadline(e)
+                                          for e in (change.before.event(), change.after.event()))
+            return patch
         if method == 'day':
             return dict(cursor=self.cursor(), items=[self._summary(x, day) for x in self._store.agenda_items_on(day)])
         if p['cursor'] != self.cursor():
@@ -172,7 +191,11 @@ class BridgeRuntime(HeadlessRuntime):
             change = self.undo(operation_id=key)
             return dict(changed=change is not None)
         if method == 'create':
-            candidate = self._store.make_quick_event(p['title'], day)
+            if 'kind' in p and (p['kind'] not in ('general','urgent','ddl')
+                                or not re.fullmatch(r'#[0-9a-fA-F]{6}', p['color'])):
+                raise ValueError('快速添加选项无效')
+            candidate = self._store.make_quick_event(p['title'], day, color=p.get('color'),
+                                                     event_type=p.get('kind','general'))
             preview = self._core.events.preview_upsert(candidate)
         elif method == 'edit':
             preview = self._core.events.preview_patch(p['id'], {'title':p['title']})

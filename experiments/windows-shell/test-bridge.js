@@ -166,6 +166,20 @@ test('Main IPC routes reject other frames and paths; panel reload obtains curren
   await assert.rejects(handlers.get('bridge-renderMonth')(
     {sender:win.webContents,senderFrame:original.webContents.mainFrame},{date,page:'0'}),/unauthorized_frame/)
   win.emit('closed')
+  const compactContents={mainFrame:{url:pathToFileURL(path.join(__dirname,'calendar','dist','index.html')).href},send(){}}
+  panel.attachCompact({webContents:compactContents,isDestroyed:()=>false})
+  const compactInvoke=(name,p={})=>handlers.get('bridge-'+name)({sender:compactContents,senderFrame:compactContents.mainFrame},p)
+  const info=await compactInvoke('compactInfo')
+  assert.equal(info.cursor.session,a.cursor.session)
+  assert.equal(info.theme,'modern')
+  const args={date,title:'DDL 选项',operation:'compact-quick',cursor:info.cursor,kind:'ddl',color:'#114477'}
+  await assert.rejects(compactInvoke('create',{...args,color:'invalid'}),/选项/)
+  await compactInvoke('create',args)
+  const groups=await compactInvoke('compactInfo')
+  assert.ok([...groups.pinned.rows,...groups.regular.rows].some(r=>r.title===args.title && r.color===args.color))
+  await compactInvoke('undo',{operation:'compact-undo',cursor:groups.cursor})
+  compactContents.mainFrame.url='about:blank'
+  await assert.rejects(compactInvoke('compactInfo'),/unauthorized_frame/)
   original.emit('closed')
   panel.open()
   assert.equal((await invoke('connect')).cursor.session,b.cursor.session)

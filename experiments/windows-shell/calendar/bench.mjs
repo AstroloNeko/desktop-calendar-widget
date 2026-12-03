@@ -13,6 +13,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms))
 const chrome=process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const python=process.env.SHELL_LAB_PYTHON || 'python.exe'
 async function one(count){
+  const compact=process.argv.includes('--compact')
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'render-bench-'))
   const bridge=new Bridge(path.join(dir,'bridge-profile'),{python,timeout:60000})
   const staticFiles=new Map()
@@ -58,7 +59,7 @@ async function one(count){
       try{
         if(method==='connect')result=bridge.online?bridge.hello:await bridge.start()
         else if(method==='resources')result={electron:[],python:await bridge.request('resources'),wire:{...bridge.wire}}
-        else if(['renderMonth','renderEvent','edit','create','delete','undo'].includes(method))result=await bridge.request(method,p)
+        else if(['renderMonth','renderEvent','edit','create','delete','undo','compactInfo'].includes(method))result=await bridge.request(method,p)
         else throw Error('unsupported')
       }catch(e){error=String(e)}
       await evaluate('reply('+JSON.stringify({id,result,error})+')')
@@ -70,9 +71,13 @@ async function one(count){
       window.reply=({id,result,error})=>{let p=pending.get(id);pending.delete(id);error?p.reject(Error(error)):p.resolve(result)}
       window.change=c=>subscribers.forEach(f=>f(c))
       window.bridge={fixtureDate:'2026-08-01',changed:f=>{subscribers.add(f);return ()=>subscribers.delete(f)},offline:()=>()=>{}}
-      for(const method of ['connect','renderMonth','renderEvent','edit','create','delete','undo','resources'])
+      for(const method of ['connect','renderMonth','renderEvent','edit','create','delete','undo','resources','compactInfo'])
         bridge[method]=p=>new Promise((resolve,reject)=>{pending.set(++serial,{resolve,reject});rpc(JSON.stringify({id:serial,method,p}))})
     `})
+    if(compact){
+      await send('Emulation.setDeviceMetricsOverride',{width:372,height:548,deviceScaleFactor:1.5,mobile:false})
+      await send('Page.addScriptToEvaluateOnNewDocument',{source:'window.compactShell={act(){},onLayer(){return ()=>{}}}'})
+    }
     await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/index.html'})
     async function until(expr,ms=60000){
       const start=Date.now()
@@ -80,12 +85,25 @@ async function one(count){
       throw Error('Timed out: '+expr+' '+await evaluate('document.body.innerText.slice(-500)'))
     }
     await until("document.querySelectorAll('.day').length===42")
-    await evaluate(`(()=>{const el=document.querySelector('input[type=month]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'2026-08');el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))})()`)
+    if(compact){
+      const theme=()=>evaluate("getComputedStyle(document.querySelector('main')).getPropertyValue('--accent').trim()")
+      assert.equal(await theme(),'#6273d9')
+      await evaluate("document.querySelector('.window-menu summary').click(); document.querySelector('.window-menu button').click()")
+      await until("document.querySelector('main').dataset.theme==='slate'")
+      assert.equal(await theme(),'#4f46e5')
+      await evaluate("document.querySelector('.window-menu summary').click();document.querySelector('.agenda-toggle').click()")
+      await until("!document.querySelector('.agenda')")
+      assert.ok(await evaluate("!!document.querySelector('form input')"))
+      await evaluate("document.querySelector('.agenda-toggle').click()")
+      await until("!!document.querySelector('.agenda')")
+      assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"))
+    }else await evaluate(`(()=>{const el=document.querySelector('input[type=month]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'2026-08');el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))})()`)
     await until("document.querySelector('h1').textContent.includes('08') && document.querySelectorAll('.day').length===42")
     await evaluate("document.querySelector('main > footer button:last-of-type').click()")
     await until("Boolean(document.querySelector('pre'))",120000)
     const report=JSON.parse(await evaluate("document.querySelector('pre').textContent"))
     assert.equal(report.selection.projectionRequests,0)
+    assert.equal(report.afterSelection.wire.requests-report.initial.wire.requests,1) // resource sample only
     assert.equal(report.selection.cells,60);assert.equal(report.selection.agenda,30)
     assert.equal(report.editDelta.cells,6);assert.equal(report.editDelta.agenda,6)
     console.log(JSON.stringify({count,...report}))
@@ -96,5 +114,6 @@ async function one(count){
     await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:300})
   }
 }
-for(const count of process.argv.slice(2).length?process.argv.slice(2).map(Number):[100,300,1000,10000])await one(count)
+const counts=process.argv.slice(2).filter(x=>x!=='--compact').map(Number)
+for(const count of counts.length?counts:[100,300,1000,10000])await one(count)
 

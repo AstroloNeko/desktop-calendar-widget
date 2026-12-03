@@ -5,16 +5,19 @@ export interface Page {cursor:Cursor;days:string[];rows:Row[];next:string|null;m
 export interface Patch {cursor:Cursor;row:Row|null;positions:Record<number,number>;reload?:boolean;metrics:Metrics}
 export interface Metrics {scans:number;expansions:number;projections:number;backendMs:number}
 export interface API {
+  compactInfo():Promise<CompactInfo>
   fixtureDate?:string|null
   connect():Promise<unknown>; renderMonth(p:{date:string;page:string}):Promise<Page>
   renderEvent(p:{date:string;id:string}):Promise<Patch>
   changed(fn:(c:Change)=>void):()=>void; offline(fn:(message:string)=>void):()=>void
-  create(p:Write & {date:string;title:string}):Promise<unknown>
+  create(p:Write & {date:string;title:string;kind?:string;color?:string}):Promise<unknown>
   edit(p:Write & {id:string;title:string}):Promise<unknown>
   delete(p:Write & {id:string}):Promise<unknown>; undo(p:Write):Promise<unknown>
   resources():Promise<{electron:unknown[];wire:unknown;mainUptimeMs:number;python:{cpuSeconds:number;workingSetKiB:number}}>
 }
 interface Write {operation:string;cursor:Cursor}
+export interface DeadlineGroup {total:number;rows:{id:string;title:string;color:string;end:string}[]}
+export interface CompactInfo {theme:'modern'|'slate';agendaOpen:boolean;pinned:DeadlineGroup;regular:DeadlineGroup;nextBoundary:number|null}
 export const sameEra=(a:Cursor,b:Cursor)=>a.session===b.session && a.epoch===b.epoch && a.revision.session===b.revision.session
 export const equal=(a:Cursor,b:Cursor)=>sameEra(a,b) && a.seq===b.seq && a.revision.generation===b.revision.generation
 const routine=(r:Row)=>Number(r.kind==='habit'||r.kind==='todo')
@@ -48,6 +51,7 @@ export class Month {
   }
 }
 export class View {
+  ddlVersion=0
   api:API
   update:()=>void
   date=''
@@ -86,6 +90,7 @@ export class View {
         first??=result;rows.push(...result.rows);page=result.next
       }while(page!==null)
       this.month=new Month(first.days,rows,first.cursor)
+      this.ddlVersion++
     }catch(e){if(t===this.ticket)this.error=String(e)}
     finally{if(t===this.ticket){this.pending=false;this.update()}}
   }
@@ -105,6 +110,7 @@ export class View {
       if(t!==this.ticket)return
       if(p.reload||!equal(p.cursor,c.cursor)){await this.load(this.date);return}
       this.record(p.metrics,start);m.apply(c.ids[0],p)
+      if('ddlChanged' in p && p.ddlChanged)this.ddlVersion++
     }catch(e){if(t===this.ticket){this.error=String(e);this.month=null}}
     finally{if(t===this.ticket){this.pending=false;this.update()}}
   }

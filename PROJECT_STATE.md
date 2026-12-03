@@ -2,6 +2,10 @@
 
 当前发布版本为 v0.14.0，上一正式版为 `v0.13.1`（`adfc4af`）。发布从 `codex/v0140-integration` 和本地工作树 `build/v0140-integration` 完成。客户端功能来自 `133b3ff`，GitHub 主线治理来自 `05ece56`。云端运行时代码基线为 `a2b1d59`，由云端负责人维护。
 
+## Electron Phase 4A · Compact（2026-12-03）
+
+从已验收的 `f019c48` 接续。Compact 直接加载同一 React 工程，复用桌面壳、隔离档案、Backend Bridge 和六周增量投影，增加 Modern / Slate、DDL 分区、快速添加选项和可折叠日程。万项合成档案无窗口复验中，30 次切日产生 60 个日期格提交、30 次议程提交和零业务 IPC，P95 为 16.8 ms。**Pending Acceptance**，真实窗口的主题观感、DPI、拖动缩放和桌面层行为待用户验收。[迁移清单与启动方法](experiments/windows-shell/README.md#phase-4a--compact)
+
 ## Electron Phase 3 · Web 月历渲染（2026-12-03）
 
 基于 main 的 `cbd1fd3`，实验壳增加共享同一 Python 子进程的 React + TypeScript 月历入口。Python 保留业务规则、事务和排序，Renderer 只缓存当前六周，按日期更新格子和分页议程。100、300、1000、10000 个合成事项的生产 profiling 构建在无窗口 Chrome 中完成测量。各档 30 次切日均为零投影请求，60 个日期格提交、30 次议程提交；万项切日 P95 为 16.8 ms，切月 P95 为 265.6 ms。用户确认真实 Electron 人工验收通过，未发现阻断问题，Phase 3 结论为 **GO**。Phase 0 架构调查、Phase 1 Windows 桌面壳、Phase 2 Python Bridge 和 Phase 3 Web 月历均已通过验收。万项档案的切月、单事项写入及冷启动延迟列为后续优化候选。[命令、测量口径与限制](experiments/windows-shell/README.md#phase-3--web-月历)

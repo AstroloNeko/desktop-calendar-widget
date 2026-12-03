@@ -5,6 +5,7 @@ const path = require('node:path')
 const { execFile } = require('node:child_process')
 
 const fixture = process.argv.find(s => /^--fixture=(100|300|1000|10000)$/.test(s))
+const compactClient = process.argv.includes('--compact')
 const name = 'DesktopCalendarShellLab' + (fixture ? '-Render-'+fixture.split('=')[1] : '')
 const root = path.join(app.getPath('temp'), name)
 fs.mkdirSync(root, { recursive: true })
@@ -24,6 +25,19 @@ let closing = false
 let pending = Promise.resolve()
 let activeHelper
 let backendPanel, draining = false
+const compactSettings = path.join(root,'compact-window.json')
+let geometry = {}
+if (compactClient) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(compactSettings,'utf8'))
+    if (saved && typeof saved==='object') geometry=saved
+  } catch { /* First launch or unreadable window preferences. */ }
+  if (geometry.pinned === true) pinned.add('compact')
+  autoLower=geometry.autoLower !== false
+}
+function storedSize(value, fallback, min, max) {
+  return Number.isInteger(value) && value>=min && value<=max ? value : fallback
+}
 
 function log(event, details = {}) {
   fs.appendFileSync(logFile, JSON.stringify({ time: new Date().toISOString(),
@@ -143,10 +157,18 @@ async function start() {
   log('start', { electron: process.versions.electron, windows: require('node:os').release() })
   for (const target of ['compact', 'global']) {
     const compact = target === 'compact'
+    const calendar = compact && compactClient
+    const savedPosition = calendar && Number.isInteger(geometry.x) && Number.isInteger(geometry.y) &&
+      screen.getAllDisplays().some(({workArea:a})=>geometry.x>=a.x && geometry.x<a.x+a.width-60 &&
+        geometry.y>=a.y && geometry.y<a.y+a.height-28)
     const win = new BrowserWindow({ title: name + ' ' + target, show: false, frame: false,
-      width: compact ? 400 : 720, height: compact ? 370 : 520,
-      resizable: !compact, skipTaskbar: compact, backgroundColor: '#f2f5f7',
-      webPreferences: { preload: path.join(__dirname, 'preload.js'),
+      ...(savedPosition?{x:geometry.x,y:geometry.y}:{}),
+      width: calendar ? storedSize(geometry.width,372,320,6000) : compact ? 400 : 720,
+      height: calendar ? storedSize(geometry.height,548,315,4000) : compact ? 370 : 520,
+      minWidth: calendar ? 320 : undefined, minHeight: calendar ? 315 : undefined,
+      resizable: calendar || !compact, skipTaskbar: compact, backgroundColor: '#f7f6f2',
+      webPreferences: { preload: path.join(__dirname, calendar ? 'bridge-preload.js' : 'preload.js'),
+        additionalArguments: calendar ? ['--compact-client', ...(fixture ? ['--render-fixture'] : [])] : [],
         sandbox: true, contextIsolation: true, nodeIntegration: false } })
     wins.set(target, win)
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -154,9 +176,16 @@ async function start() {
     win.on('close', event => {
       if (!closing) { event.preventDefault(); win.hide() }
     })
+    let geometryTimer
+    win.once('closed',()=>clearTimeout(geometryTimer))
     for (const event of ['focus', 'blur', 'hide', 'show', 'minimize', 'restore', 'moved', 'resized']) {
       win.on(event, () => {
         if (!ready || closing) return
+        if (calendar && (event==='moved'||event==='resized')) {
+          clearTimeout(geometryTimer)
+          geometryTimer=setTimeout(()=>sample(win,'snapshot','geometry-settled'),200)
+          return
+        }
         log('window-event', { eventName: event, window: target, focused: win.isFocused() })
         sample(win, event === 'focus' && compact ? 'raise' : 'snapshot', event)
         if (event === 'focus' && compact) clearTimeout(lowerTimer)
@@ -169,7 +198,13 @@ async function start() {
         }
       })
     }
-    await win.loadFile(path.join(__dirname, 'index.html'), { query: { mode: target } })
+    if (calendar) {
+      backendPanel = require('./bridge-panel').bridgePanel(root)
+      backendPanel.attachCompact(win)
+      await win.loadFile(path.join(__dirname,'calendar','dist','index.html'))
+      win.setAlwaysOnTop(pinned.has('compact'))
+      win.setOpacity(geometry.opacity===0.8?0.8:1)
+    } else await win.loadFile(path.join(__dirname, 'index.html'), { query: { mode: target } })
     const data = await sample(win, compact ? 'compact-style' : 'snapshot', 'created')
     if (closing) return
     if (data.error || data.calls?.some(call => !call.ok))
@@ -187,6 +222,7 @@ async function start() {
   powerMonitor.on('resume', () => recover('resume'))
   screen.on('display-metrics-changed', () => recover('display-metrics'))
   ready = true
+  if (compactClient) wins.get('compact').webContents.send('lab-layer',{pinned:pinned.has('compact'),autoLower})
   show('compact')
   if (process.argv.includes('--calendar')) openCalendar()
 }
@@ -211,6 +247,17 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
     if (!ready || closing || event.sender !== win.webContents ||
         event.senderFrame !== win.webContents.mainFrame) return
     switch (action) {
+      case 'layer-state':
+        win.webContents.send('lab-layer',{pinned:pinned.has(mode),autoLower});break
+      case 'expand-agenda':
+      case 'collapse-agenda': {
+        if (!compactClient || mode!=='compact')break
+        const [width,height]=win.getSize()
+        const expand=action==='expand-agenda'
+        geometry[expand?'closedHeight':'openHeight']=height
+        win.setSize(width,storedSize(geometry[expand?'openHeight':'closedHeight'],expand?548:405,315,4000))
+        break
+      }
       case 'calendar': openCalendar(); break
       case 'backend':
         backendPanel ??= require('./bridge-panel').bridgePanel(root)
@@ -250,6 +297,12 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
       return
     }
     closing = true
+    const compact=wins.get('compact')
+    if (compactClient && compact && !compact.isDestroyed()) {
+      try {fs.writeFileSync(compactSettings,JSON.stringify({...geometry,...compact.getBounds(),
+        opacity:compact.getOpacity(),autoLower,pinned:pinned.has('compact')}))}
+      catch(error){log('compact-settings-error',{error:error.message})}
+    }
     activeHelper?.kill()
     for (const timer of [lowerTimer, recoveryTimer, delayedSample]) clearTimeout(timer)
     if (app.isReady()) globalShortcut.unregisterAll()
