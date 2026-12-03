@@ -2,9 +2,15 @@
 
 当前发布版本为 v0.14.0，上一正式版为 `v0.13.1`（`adfc4af`）。发布从 `codex/v0140-integration` 和本地工作树 `build/v0140-integration` 完成。客户端功能来自 `133b3ff`，GitHub 主线治理来自 `05ece56`。云端运行时代码基线为 `a2b1d59`，由云端负责人维护。
 
+## Electron Phase 4C · 事项编辑与交互（2026-12-04）
+
+- **4C-1**　共享事项、DDL、习惯及分类编辑器已接入 Application Services。快速新增与完整编辑均经同一事项命令历史提交。已用隔离档案验证完整字段、历史、打卡和事务回执。
+- **4C-2**　Flow / Timeline 的移动和边缘调整、多选、批量事务与 Undo / Redo 已通过定向验证。300 项合成夹具中，拖动期间 16 次移动为零业务 IPC，取消为零写入，有效释放产生一次预检、一次提交和一次单事项补丁，整月重载为零。跨窗口旧游标提交被拒绝。
+- **Pending Acceptance**。等待用户在真实 Electron 窗口确认编辑器、打卡、拖拽和整批撤销。视觉差异留待 Phase 4G。[人工验收与测试记录](experiments/windows-shell/README.md#phase-4c--事项编辑与交互)
+
 ## Electron Phase 4B · Global 工作台（2026-12-03）
 
-从 `56d9d27` 接续。Global 原生窗口按需加载 React 工作台，与 Compact 共用同一个隔离 Runtime。月历复用六周索引，Flow 复用 Python 周排道，Timeline 复用 TimelineMonth 排序并按 32 项分页。右栏拖动只改变 CSS 宽度，释放时保存偏好。300 项 Slate 无窗口夹具中，Flow 单击、切日、缩放和拖宽过程均为零业务查询。**Pending Acceptance**，待真实 Electron 切窗、焦点、几何恢复及右栏操作验收。[迁移清单与实机步骤](experiments/windows-shell/README.md#phase-4b--global-工作台)
+从 `56d9d27` 接续。Global 原生窗口按需加载 React 工作台，与 Compact 共用同一个隔离 Runtime。月历复用六周索引，Flow 复用 Python 周排道，Timeline 复用 TimelineMonth 排序并按 32 项分页。右栏拖动只改变 CSS 宽度，释放时保存偏好。300 项 Slate 无窗口夹具中，Flow 单击、切日、缩放和拖宽过程均为零业务查询。**GO**。用户已完成真实 Electron 人工验收，未发现重大功能性问题。视觉表现及与旧版的差异留待 Phase 4G。[迁移清单与实机步骤](experiments/windows-shell/README.md#phase-4b--global-工作台)
 
 ## Electron Phase 4A · Compact（2026-12-03）
 

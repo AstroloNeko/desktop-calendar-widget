@@ -3,7 +3,7 @@ const { EventEmitter } = require('node:events')
 const path = require('node:path')
 
 const limit = 1024 * 1024
-const writes = new Set(['create', 'edit', 'delete', 'undo'])
+const writes = new Set(['create', 'edit', 'delete', 'undo','redo','saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule'])
 
 class Bridge extends EventEmitter {
   constructor(profile, { python = process.env.SHELL_LAB_PYTHON || 'python.exe', timeout = 10000,
@@ -61,7 +61,10 @@ class Bridge extends EventEmitter {
             if (!entry) continue // Timed-out request. Never replay.
             this.pending.delete(msg.id)
             clearTimeout(entry.timer)
-            if (msg.error) entry.reject(new Error(msg.error.message))
+            if (msg.error) {
+              const uncertain = writes.has(entry.method) && msg.error.code === -32603
+              entry.reject(new Error(uncertain ? 'execution_uncertain' : msg.error.message))
+            }
             else entry.resolve(msg.result)
           }
         }

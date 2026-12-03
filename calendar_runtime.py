@@ -293,8 +293,8 @@ class HeadlessRuntime:
     def undo(self, *, operation_id=None):
         return self._call(lambda: self._history_change(lambda: self._history.undo(operation_id=operation_id)))
 
-    def redo(self):
-        return self._call(lambda: self._history_change(self._history.redo))
+    def redo(self, *, operation_id=None):
+        return self._call(lambda: self._history_change(lambda: self._history.redo(operation_id=operation_id)))
 
     def _history_change(self, operation):
         result = operation()

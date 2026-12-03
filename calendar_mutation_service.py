@@ -45,36 +45,36 @@ class CalendarMutationService(CalendarEventService):
                 raise EventOperationError('execution_uncertain', str(exc)) from exc
         return super()._call(guarded)
 
-    def upsert_routine(self, item):
-        change = self._call(lambda: self.history.upsert_routine(item))
+    def upsert_routine(self, item, *, operation_id=None):
+        change = self._call(lambda: self.history.upsert_routine(item, operation_id=operation_id))
         return MutationResult('routine_upsert', change is not None, routine_ids=(item.id,),
                               reminders_changed=change is not None, change=change, context=self.context)
 
-    def delete_routine(self, identifier):
+    def delete_routine(self, identifier, *, operation_id=None):
         exists = any(r.id == identifier for r in self.store.routines)
-        self._call(lambda: self.store.delete_routine(identifier))
+        self._call(lambda: self.store.delete_routine(identifier, operation_id=operation_id))
         return MutationResult('routine_delete', exists, routine_ids=(identifier,),
                               reminders_changed=exists, context=self.context)
 
-    def set_routine_completed(self, identifier, day, completed):
-        changed = self._call(lambda: self.store.set_routine_completed(identifier, day, completed))
+    def set_routine_completed(self, identifier, day, completed, *, operation_id=None):
+        changed = self._call(lambda: self.store.set_routine_completed(identifier, day, completed, operation_id=operation_id))
         return MutationResult('routine_completion', changed, routine_ids=(identifier,),
                               affected_dates=frozenset((day,)), reminders_changed=changed, context=self.context)
 
-    def upsert_category(self, category):
+    def upsert_category(self, category, *, operation_id=None):
         before = self.repository.get_category(category.id)
         changed = before != category
         ids = tuple(e.id for e in self.store.events if e.category_id == category.id)
-        self._call(lambda: self.store.upsert_category(category))
+        self._call(lambda: self.store.upsert_category(category, operation_id=operation_id))
         if changed:
             self.history.clear()
         return MutationResult('category_upsert', changed, category_ids=(category.id,),
                               event_ids=ids, context=self.context)
 
-    def delete_category(self, identifier):
+    def delete_category(self, identifier, *, operation_id=None):
         changed = self.store.category_by_id(identifier) is not None
         ids = tuple(e.id for e in self.store.events if e.category_id == identifier)
-        self._call(lambda: self.store.delete_category(identifier))
+        self._call(lambda: self.store.delete_category(identifier, operation_id=operation_id))
         if changed:
             self.history.clear()
         return MutationResult('category_delete', changed, category_ids=(identifier,),

@@ -1,4 +1,5 @@
 import {useCallback,useEffect,useMemo,useReducer,useRef,useState,type CSSProperties,type PointerEvent as ReactPointerEvent} from 'react'
+import {useManagement} from './management'
 import {Day,Agenda} from './calendar-components'
 import {iso,today} from './dates'
 import {View,equal,sameEra,type Cursor,type Row} from './model'
@@ -22,8 +23,7 @@ export default function Workspace(){
   const [focus,locate]=useState('')
   const searchTicket=useRef(0)
   const [response,setResponse]=useState<{key:string;data:Schedule;tick:number}|null>(null)
-  const [selected,select]=useState(''),[input,setInput]=useState(''),[editing,edit]=useState('')
-  const editCursor=useRef<Cursor|null>(null)
+  const [selected,select]=useState(''),[input,setInput]=useState('')
   const [width,setWidth]=useState(280),[opened,open]=useState(true)
   const [message,msg]=useState(''),[retry,again]=useReducer(n=>n+1,0)
   const [pinned,pin]=useState(false)
@@ -51,7 +51,7 @@ export default function Workspace(){
       configure(s);setMode(Object.hasOwn(names,s.mode)?s.mode:'timeline');setWidth(s.width);open(s.opened)
     }}).catch(e=>{if(active)msg(String(e))})
     return ()=>{active=false}
-  },[session,retry])
+  },[session,retry,view.settingsVersion])
   useEffect(()=>window.compactShell?.onLayer(s=>pin(s.pinned)),[])
   const categoryKey=JSON.stringify(filters)
   const visible=useMemo(()=>categoryFilter(filters,focus),[filters,focus])
@@ -63,6 +63,8 @@ export default function Workspace(){
     }
   },[])
   const tick=view.domainTick
+  const canEdit=!view.pending&&(mode==='calendar'||response?.tick===tick)
+  const management=useManagement(canEdit?m?.cursor:undefined,date,msg,JSON.stringify([month,mode,page,filters]))
   const connected=Boolean(m)
   const queryKey=JSON.stringify([session,month,mode,categoryKey,page,focus])
   const schedule=connected && response?.key===queryKey?response.data:null
@@ -85,7 +87,7 @@ export default function Workspace(){
     return ()=>{active=false}
   },[connected,view,settings,mode,categoryKey,page,month,tick,queryKey,focus])
   const choose=useCallback((day:string)=>{
-    setDate(day);sessionStorage.setItem('global.date',day);select('');edit('');setInput('')
+    setDate(day);sessionStorage.setItem('global.date',day);select('');setInput('')
   },[])
   const pick=useCallback((item:Item,day:string)=>{choose(day);select(item.id);open(true)},[choose])
   const navigate=(day:string)=>{
@@ -124,26 +126,13 @@ export default function Workspace(){
   const item=schedule?.rows?.find(r=>r.id===selected) ||
     schedule?.weeks?.flatMap(w=>w.blocks).find(b=>b.item.id===selected)?.item
   const dayItem=rows.find(r=>r.id===selected)
-  const startEdit=useCallback((r:Pick<Row,'id'|'title'>)=>{
-    editCursor.current=view.month?.cursor??null;edit(r.id);setInput(r.title)
-  },[view])
-  const write=async(action:'create'|'edit'|'delete'|'undo',id='')=>{
-    if(!m||view.pending || (mode!=='calendar' && response?.tick!==tick))return
-    const args={operation:crypto.randomUUID(),cursor:action==='edit'&&editCursor.current?editCursor.current:m.cursor}
-    try{
-      if(action==='create')await api.create({...args,date,title:input})
-      if(action==='edit')await api.edit({...args,id,title:input})
-      if(action==='delete')await api.delete({...args,id})
-      if(action==='undo')await api.undo(args)
-      setInput('');edit('');msg('')
-    }catch(e){msg(String(e)+' · '+args.operation);void view.load(view.date)}
-  }
+  const startEdit=management.openRow
   const theme=localStorage.getItem('compact.theme')||settings?.theme||'modern'
-  return <main className="workspace" data-theme={theme}><header><h1>全局工作台</h1>
+  return <main ref={management.root} {...management.handlers} data-color-mode="light" data-material="solid" className="workspace" data-theme={theme}><header><h1>全局工作台</h1>
     <nav><button onClick={()=>window.compactShell?.act('switch')}>返回 Compact</button>
     <button aria-pressed={pinned} onClick={()=>window.compactShell?.act('pin')}>置顶</button>
     <button onClick={()=>window.compactShell?.act('hide')}>隐藏</button></nav></header>
-    <div className="work-tools"><button aria-label="上月" onClick={()=>move(-1)}>‹</button>
+    {management.overlay}<div className="work-tools">{management.tools}<button aria-label="上月" onClick={()=>move(-1)}>‹</button>
     <input aria-label="月份" type="month" value={month} onChange={e=>e.target.value&&navigate(e.target.value+'-01')}/>
     <button aria-label="下月" onClick={()=>move(1)}>›</button><button onClick={()=>navigate(today())}>今天</button>
     {(Object.keys(names) as Mode[]).map(k=><button key={k} disabled={!m||!settings} aria-pressed={mode===k} onClick={()=>changeMode(k)}>{names[k]}</button>)}
@@ -177,12 +166,12 @@ export default function Workspace(){
       onKeyDown={e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();finishWidth(width+(e.key==='ArrowLeft'?10:-10))}}}/>
       {item&&<section className="selected-item" style={{borderColor:item.color}}><h2>{item.title}</h2><p>{item.start} — {item.end}</p>
         <small>{item.category||'未分类'} · {item.done?'已完成':'未完成'} {item.ddl&&' · DDL '+item.ddl}</small>
-        {item.notes&&<p>{item.notes}</p>}<button onClick={()=>startEdit(item)}>修改标题</button></section>}
+        {item.notes&&<p>{item.notes}</p>}<button onClick={()=>startEdit(item)}>编辑事项</button></section>}
       {!item&&dayItem&&<section className="selected-item" style={{borderColor:dayItem.color}}><h2>{dayItem.title}</h2>
         <p>{date} · {dayItem.done.includes(i)?'已完成':'未完成'}{dayItem.span?' · 跨日':''}{dayItem.deadline===i?' · DDL':''}</p></section>}
-      <Agenda key={date} date={date} rows={rows} i={i} edit={startEdit} remove={r=>void write('delete',r.id)} inspect={r=>select(r.id)}/>
-      <form onSubmit={e=>{e.preventDefault();void write(editing?'edit':'create',editing)}}><input value={input} maxLength={200} aria-label="事项标题"
-        onChange={e=>setInput(e.target.value)} placeholder="事项标题"/><button disabled={!m||!input.trim()}>{editing?'保存标题':'快速添加'}</button>
-      {editing&&<button type="button" onClick={()=>{edit('');setInput('')}}>取消</button>}</form><button disabled={!m} onClick={()=>void write('undo')}>撤销</button>
+      <Agenda key={date} date={date} rows={rows} i={i} edit={startEdit} remove={management.removeRow} inspect={r=>select(r.id)}/>
+      <form onSubmit={e=>{e.preventDefault();void management.addQuick(input).then(ok=>{if(ok)setInput('')})}}><input value={input} maxLength={200} aria-label="事项标题"
+        onChange={e=>setInput(e.target.value)} placeholder="事项标题"/><button disabled={!m||!input.trim()}>快速添加</button>
+      </form>
     </aside>}</div>{(view.error||message)&&<footer role="status">{view.error||message}<button onClick={()=>{msg('');again()}}>刷新 / 重连</button></footer>}</main>
 }

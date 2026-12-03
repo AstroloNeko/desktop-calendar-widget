@@ -51,6 +51,7 @@ export class Month {
   }
 }
 export class View {
+  settingsVersion=0
   domainTick=0
   ddlVersion=0
   api:API
@@ -105,6 +106,7 @@ export class View {
     }
     if(!m || this.pending || !sameEra(c.cursor,m.cursor)|| c.cursor.seq!==m.cursor.seq+1 ||
         c.cursor.revision.generation<=m.cursor.revision.generation || c.type!=='events'||c.ids.length!==1){
+      if(c.type==='invalidate'||!m||!sameEra(c.cursor,m.cursor)||c.cursor.seq!==m.cursor.seq+1)this.settingsVersion++
       if(this.date)await this.load(this.date)
       return
     }

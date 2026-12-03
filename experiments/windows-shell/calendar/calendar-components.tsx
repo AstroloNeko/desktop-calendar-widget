@@ -16,8 +16,8 @@ export const Agenda=memo(function Agenda({date,rows,i,edit,remove,inspect}:{date
   const [page,setPage]=useState(0)
   const last=Math.max(0,Math.ceil(rows.length/16)-1),p=Math.min(page,last)
   return <section className="agenda"><h2>{date} <small>{fmt.format(new Date(date+'T12:00:00'))} · {rows.length} 项</small></h2>
-    {!rows.length&&<p>当天没有安排</p>}{rows.slice(p*16,p*16+16).map(r=><article data-kind={r.kind} key={Number(isRoutine(r))+r.id} style={{borderColor:r.color}}>
+    {!rows.length&&<p>当天没有安排</p>}{rows.slice(p*16,p*16+16).map(r=><article data-done={r.done.includes(i)} data-record={r.id} data-entity={isRoutine(r)?'routine':'event'} data-kind={r.kind} key={Number(isRoutine(r))+r.id} style={{borderColor:r.color}}>
       <div><small>{r.done.includes(i)?'已完成 · ':''}{r.deadline===i?'截止日':({habit:'习惯',todo:'待办',ddl:'DDL',urgent:'紧急'}[r.kind]??'事项')}{r.span?' · 跨日':''}</small>{inspect?<button onClick={()=>inspect(r)}>{r.title}</button>:<div>{r.title}</div>}</div>
-      {!isRoutine(r)&&<div><button onClick={()=>edit(r)}>编辑</button><button onClick={()=>remove(r)}>删除</button></div>}</article>)}
+      <div><button onClick={()=>edit(r)}>编辑</button>{!isRoutine(r)&&<button onClick={()=>remove(r)}>删除</button>}</div></article>)}
     {last>0&&<footer><button disabled={!p} onClick={()=>setPage(p-1)}>上一页</button>{p+1} / {last+1}<button disabled={p===last} onClick={()=>setPage(p+1)}>下一页</button></footer>}</section>
 })

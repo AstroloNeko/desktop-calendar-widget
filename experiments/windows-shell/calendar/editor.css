@@ -1,0 +1,44 @@
+.event-editor {
+  --dialog-width: 32rem;
+  --dialog-gap: var(--gap, .5rem);
+  --dialog-surface: var(--surface, Canvas);
+  background: var(--dialog-surface);
+  color: var(--text, CanvasText);
+  border: 1px solid var(--line, GrayText);
+  border-radius: var(--radius, .5rem);
+  max-width: min(var(--dialog-width), 94vw);
+  max-height: 90vh;
+  overflow: auto;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.event-editor[open], .event-editor form, .event-editor fieldset {
+  display: grid;
+  gap: var(--dialog-gap);
+}
+.event-editor label, .event-editor footer, .event-editor header, .edit-tools, .record-menu {
+  display: flex;
+  gap: var(--gap, .5rem);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.event-editor label { justify-content: space-between; }
+.event-editor input, .event-editor select, .event-editor textarea { max-width: 100%; min-width: 0; }
+.event-editor header, .event-editor *, .edit-tools, [data-record], .record-menu { -webkit-app-region: no-drag; }
+.record-menu {
+  position: fixed;
+  inset-inline-start: var(--gap, .5rem);
+  bottom: var(--gap, .5rem);
+  z-index: 5;
+  padding: var(--gap, .5rem);
+  background: var(--surface, Canvas);
+  border: 1px solid var(--line, GrayText);
+}
+[data-schedule] { touch-action: none; }
+[data-preview]::after { content: ' → ' attr(data-preview); color: var(--text, CanvasText); }
+.day, .axis, .agenda, .flow { font-variant-numeric: tabular-nums; }
+
+[data-multiple] { outline: 2px solid var(--accent, Highlight); }
+.event-editor input[type=checkbox] { width: auto; }
+.flow-week[data-preview] { position: relative; }
+.flow-week[data-preview]::after { position: absolute; bottom: 0; right: 0; background: var(--surface); }

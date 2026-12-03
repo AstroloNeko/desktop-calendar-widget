@@ -193,6 +193,16 @@ test('Main IPC routes reject other frames and paths; panel reload obtains curren
   await globalInvoke('setSidebar',{cursor:schedule.cursor,width:'312',open:'yes'})
   assert.equal((await globalInvoke('workspaceState')).width,312)
   await assert.rejects(globalInvoke('setDisplay',{mode:'flow',cursor:a.cursor}),/stale_snapshot/)
+  compactContents.mainFrame.url=globalContents.mainFrame.url
+  const editRequest={id:schedule.rows[0].id,date,kind:'event',page:'0'}
+  const draft=await compactInvoke('editorRead',editRequest)
+  const editArgs={id:editRequest.id,cursor:draft.cursor,operation:'editor-cross-window',
+    payload:JSON.stringify({values:{notes:'跨窗可见'},rule:draft.rule})}
+  await assert.rejects(globalInvoke('saveEvent',{...editArgs,sql:'invalid'}),/invalid_params/)
+  await assert.rejects(globalInvoke('saveEvent',{...editArgs,payload:'x'.repeat(65537)}),/invalid_params/)
+  await globalInvoke('saveEvent',editArgs)
+  assert.equal((await compactInvoke('editorRead',editRequest)).values.notes,'跨窗可见')
+  await assert.rejects(compactInvoke('saveEvent',{...editArgs,operation:'editor-stale'}),/stale_snapshot/)
   original.emit('closed')
   panel.open()
   assert.equal((await invoke('connect')).cursor.session,b.cursor.session)

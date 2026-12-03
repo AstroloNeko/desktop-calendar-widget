@@ -158,19 +158,19 @@ class EventCommandHistory:
         item = next((r for r in self.store.routines if r.id == identifier), None)
         return json.dumps(asdict(item), sort_keys=True, ensure_ascii=False) if item else None
 
-    def upsert_routine(self, item):
+    def upsert_routine(self, item, *, operation_id=None):
         candidate = self.store.prepare_routine(item)
         command = RoutineCommand(item.id, '修改习惯' if self.routine_snapshot(item.id) else '新建习惯',
                                  self.routine_snapshot(item.id), json.dumps(asdict(candidate), sort_keys=True, ensure_ascii=False))
         if command.before == command.after:
             return None
-        change = self._apply_routine(command, forward=True)
+        change = self._apply_routine(command, forward=True, operation_id=operation_id)
         self._undo.append(command)
         del self._undo[:-self.limit]
         self._redo.clear()
         return change
 
-    def _apply_routine(self, command, *, forward):
+    def _apply_routine(self, command, *, forward, operation_id=None):
         source, target = (command.before, command.after) if forward else (command.after, command.before)
         live = self.routine_snapshot(command.routine_id)
         source_data, live_data = json.loads(source) if source else None, json.loads(live) if live else None
@@ -188,9 +188,9 @@ class EventCommandHistory:
         before_items, before_keys = list(self.store.routines), set(self.store.notified)
         try:
             if item:
-                self.store.persist_routine(item)
+                self.store.persist_routine(item, operation_id=operation_id)
             else:
-                self.store.delete_routine(command.routine_id)
+                self.store.delete_routine(command.routine_id, operation_id=operation_id)
         except BaseException as exc:
             from calendar_core import MutationUncertainError
             if isinstance(exc, MutationUncertainError):
@@ -367,7 +367,7 @@ class EventCommandHistory:
 
     def _apply(self, command: EventPreview | BatchPreview, *, forward: bool, operation_id=None) -> EventChange | BatchChange:
         if isinstance(command, RoutineCommand):
-            return self._apply_routine(command, forward=forward)
+            return self._apply_routine(command, forward=forward, operation_id=operation_id)
         if isinstance(command, BatchPreview):
             return self._apply_batch(command, forward=forward, operation_id=operation_id)
         source, target = (command.before, command.after) if forward else (command.after, command.before)
@@ -431,11 +431,11 @@ class EventCommandHistory:
                           if isinstance(command, (EventPreview, BatchPreview)) else command)
         return change
 
-    def redo(self) -> Optional[EventChange | BatchChange]:
+    def redo(self, *, operation_id=None) -> Optional[EventChange | BatchChange]:
         if not self._redo:
             return None
         command = self._redo[-1]
-        change = self._apply(command, forward=True)
+        change = self._apply(command, forward=True, operation_id=operation_id)
         self._redo.pop()
         self._undo.append(command)
         return change

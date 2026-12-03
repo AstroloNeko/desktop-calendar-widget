@@ -44,9 +44,9 @@ export function WindowMenu({theme,changeTheme}:{theme:string;changeTheme:()=>voi
     <button onClick={()=>act('quit')}>退出</button></div></details>
 }
 
-export function Deadlines({group,title}:{group?:DeadlineGroup;title:string}){
+export function Deadlines({group,title,edit}:{group?:DeadlineGroup;title:string;edit:(row:{id:string;kind:string})=>void}){
   if(!group?.total)return null
   return <section className="deadlines"><h3>{title} <small>{group.total}</small></h3>
-    {group.rows.map(r=><div key={r.id} style={{borderColor:r.color}}><span>{r.title}</span>
+    {group.rows.map(r=><div key={r.id} style={{borderColor:r.color}}><button onClick={()=>edit({id:r.id,kind:'ddl'})}>{r.title}</button>
       <time dateTime={r.end}>{r.end.slice(5).replace('T',' ')}</time></div>)}</section>
 }

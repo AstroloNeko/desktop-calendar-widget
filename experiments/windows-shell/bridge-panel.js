@@ -28,6 +28,10 @@ function bridgePanel(root) {
     renderMonth:['date','page'], renderEvent:['date','id'], resources:[], compactInfo:[],
     create:['date','title','operation','cursor'], edit:['id','title','operation','cursor'],
     delete:['id','operation','cursor'], undo:['operation','cursor'], receipt:['operation']}
+  for (const method of ['saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule']) shapes[method]=['id','payload','operation','cursor']
+  shapes.redo=['operation','cursor']
+  shapes.editorRead=['kind','id','date','page']
+  shapes.previewSchedule=['id','payload','cursor']
   for (const [method, required] of Object.entries(shapes)) {
     ipcMain.handle('bridge-' + method, async (event, p = {}) => {
       const trusted = (window, address) => window && event.sender === window.webContents &&
@@ -46,7 +50,7 @@ function bridgePanel(root) {
               !Number.isSafeInteger(c.seq) || c.seq < 0 || !(c.epoch === null || /^[a-f0-9]{32}$/.test(c.epoch)) ||
               !c.revision || Object.keys(c.revision).length !== 2 || typeof c.revision.session !== 'string' ||
               c.revision.session.length > 128 || !Number.isSafeInteger(c.revision.generation)) throw new Error('invalid_cursor')
-        } else if (typeof p[k] !== 'string' || !p[k].trim() || p[k].length > (k==='filter'?8192:200)) throw new Error('invalid_params')
+        } else if (typeof p[k] !== 'string' || !p[k].trim() || p[k].length > (k==='payload'?65536:k==='filter'?8192:200)) throw new Error('invalid_params')
       }
       if (method === 'connect') {
         if (bridge.closing && bridge.child) throw new Error('backend_stopping')

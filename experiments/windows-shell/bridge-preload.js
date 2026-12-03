@@ -2,7 +2,7 @@ const {contextBridge, ipcRenderer} = require('electron')
 const api = { fixtureDate:process.argv.includes('--render-fixture') ? '2026-08-01' : null }
 api.setSidebar=params=>ipcRenderer.invoke('bridge-setSidebar',params)
 api.workspaceSearch=params=>ipcRenderer.invoke('bridge-workspaceSearch',params)
-for (const method of ['connect','disconnect','health','day','month','renderMonth','renderEvent','resources','compactInfo','create','edit','delete','undo','receipt','workspace','workspaceState','setDisplay'])
+for (const method of ['connect','disconnect','health','day','month','renderMonth','renderEvent','resources','compactInfo','create','edit','delete','undo','redo','editorRead','previewSchedule','saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule','receipt','workspace','workspaceState','setDisplay'])
   api[method] = params => ipcRenderer.invoke('bridge-' + method, params)
 for (const [name,channel] of [['changed','bridge-change'],['offline','bridge-offline']]) {
   api[name] = callback => {

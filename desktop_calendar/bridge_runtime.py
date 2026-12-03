@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from calendar_core import Event
 from desktop_preferences import normalize_theme_name
+from desktop_calendar import bridge_editor
 from desktop_calendar.bridge_projection import CalendarProjection
 from desktop_calendar.bridge_workspace import WorkspaceProjection
 from calendar_runtime import HeadlessRuntime
@@ -138,9 +139,10 @@ class BridgeRuntime(HeadlessRuntime):
                   'renderMonth': ('date','page'), 'renderEvent': ('date','id'), 'compactInfo': (),
                   'receipt': ('operation',), 'create': ('date','title'), 'edit': ('id','title'),
                   'delete': ('id',), 'undo': ()}
+        fields.update(bridge_editor.FIELDS)
         if method not in fields:
             raise ChatError('unknown_method', '未知方法')
-        write = method in ('create','edit','delete','undo')
+        write = method in ('create','edit','delete','undo') or method in bridge_editor.WRITES
         expected = set(fields[method])
         if method=='workspace' and 'focus' in p:
             expected.add('focus')
@@ -151,7 +153,7 @@ class BridgeRuntime(HeadlessRuntime):
         if set(p) != expected:
             raise ValueError('字段无效')
         for key in expected - {'cursor'}:
-            if not isinstance(p[key], str) or not 1 <= len(p[key].strip()) <= (8192 if key=='filter' else 200):
+            if not isinstance(p[key], str) or not 1 <= len(p[key].strip()) <= (65536 if key=='payload' else 8192 if key=='filter' else 200):
                 raise ValueError('字段无效')
         if 'date' in p:
             day = date.fromisoformat(p['date'])
@@ -168,6 +170,8 @@ class BridgeRuntime(HeadlessRuntime):
         if method in ('health','subscribe'):
             return dict(cursor=self.cursor(), storage='sqlite' if self.storage_session.sqlite else 'json',
                         authority=self.storage_session.state['state'])
+        if method == 'editorRead':
+            return dict(cursor=self.cursor(), **bridge_editor.read(self._store,p,day))
         if method == 'workspace':
             return self.workspace.query(self._store,day,p,self.cursor(),self.last_event_change)
         if method=='workspaceSearch':
@@ -227,9 +231,18 @@ class BridgeRuntime(HeadlessRuntime):
             return dict(cursor=self.cursor(), items=[self._summary(x, day) for x in self._store.agenda_items_on(day)])
         if p['cursor'] != self.cursor():
             raise ChatError('stale_snapshot', '会话或版本已变化，请重新查询')
+        if method == 'previewSchedule':
+            return bridge_editor.command(self,method,p)
         if receipt and receipt(key):
             raise ChatError('already_committed', '操作已有回执，请重新查询')
         self._operation = p['operation']
+        if method == 'redo':
+            return dict(changed=self.redo(operation_id=key) is not None)
+        if method in bridge_editor.WRITES:
+            result = bridge_editor.command(self,method,p,key)
+            if result['changed'] and method in ('saveRoutine','deleteRoutine','completeRoutine','saveCategory','deleteCategory'):
+                self._invalidate_reminders()
+            return result
         if method == 'undo':
             change = self.undo(operation_id=key)
             return dict(changed=change is not None)

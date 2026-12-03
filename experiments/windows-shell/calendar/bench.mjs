@@ -14,9 +14,11 @@ const chrome=process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applicat
 const python=process.env.SHELL_LAB_PYTHON || 'python.exe'
 async function one(count){
   const compact=process.argv.includes('--compact')
-  const globalView=process.argv.includes('--global')
+  const editor=process.argv.includes('--editor')
+  const globalView=editor || process.argv.includes('--global')
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'render-bench-'))
   const bridge=new Bridge(path.join(dir,'bridge-profile'),{python,timeout:60000})
+  const calls=[]
   const staticFiles=new Map()
   for(const name of ['index.html',...(await fs.readdir(path.join(cwd,'dist/assets'))).map(n=>'assets/'+n)])
     staticFiles.set('/'+name,await fs.readFile(path.join(cwd,'dist',name)))
@@ -56,11 +58,12 @@ async function one(count){
       if(msg.id){const p=pending.get(msg.id);pending.delete(msg.id);if(p)(msg.error?p.reject:p.resolve)(msg.error||msg.result);return}
       if(msg.method!=='Runtime.bindingCalled')return
       const {id,method,p}=JSON.parse(msg.params.payload)
+      if(editor)calls.push(method)
       let result,error
       try{
         if(method==='connect')result=bridge.online?bridge.hello:await bridge.start()
         else if(method==='resources')result={electron:[],python:await bridge.request('resources'),wire:{...bridge.wire}}
-        else if(['renderMonth','renderEvent','edit','create','delete','undo','compactInfo','workspace','workspaceState','setDisplay','setSidebar'].includes(method))result=await bridge.request(method,p)
+        else if(['renderMonth','renderEvent','edit','create','delete','undo','compactInfo','workspace','workspaceState','setDisplay','setSidebar','editorRead','previewSchedule','commitSchedule','saveEvent','redo'].includes(method))result=await bridge.request(method,p)
         else throw Error('unsupported')
       }catch(e){error=String(e)}
       await evaluate('reply('+JSON.stringify({id,result,error})+')')
@@ -72,7 +75,7 @@ async function one(count){
       window.reply=({id,result,error})=>{let p=pending.get(id);pending.delete(id);error?p.reject(Error(error)):p.resolve(result)}
       window.change=c=>subscribers.forEach(f=>f(c))
       window.bridge={fixtureDate:'2026-08-01',changed:f=>{subscribers.add(f);return ()=>subscribers.delete(f)},offline:()=>()=>{}}
-      for(const method of ['connect','renderMonth','renderEvent','edit','create','delete','undo','resources','compactInfo','workspace','workspaceState','setDisplay','setSidebar'])
+      for(const method of ['connect','renderMonth','renderEvent','edit','create','delete','undo','resources','compactInfo','workspace','workspaceState','setDisplay','setSidebar','editorRead','previewSchedule','commitSchedule','saveEvent','redo'])
         bridge[method]=p=>new Promise((resolve,reject)=>{pending.set(++serial,{resolve,reject});rpc(JSON.stringify({id:serial,method,p}))})
     `})
     if(compact){
@@ -100,6 +103,42 @@ async function one(count){
       const timelineRows=await evaluate("document.querySelectorAll('.axis-row').length")
       assert.ok(timelineRows<=32)
       await press('月度排期');await until("!!document.querySelector('.flow-block')")
+      if(editor){
+        const open=()=>press('完整新增')
+        await open();await until("!!document.querySelector('dialog[open] textarea')")
+        await press('关闭');await until("!document.querySelector('dialog')")
+        const gesture=async(cancel)=>{
+          const {x,y,to}=await evaluate(`(()=>{
+            const el=[...document.querySelectorAll('.flow-block')].find(el=>{
+              const box=el.getBoundingClientRect(),week=el.closest('.flow-week').getBoundingClientRect()
+              return box.width>12 && box.right <week.right-week.width/7
+            })
+            el.scrollIntoView({block:'center'})
+            const box=el.getBoundingClientRect(),week=el.closest('.flow-week').getBoundingClientRect()
+            return {x:box.x+box.width/2,y:box.y+box.height/2,to:box.x+box.width/2+week.width/7}
+          })()`)
+          await frame()
+          const start=calls.length
+          await send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1})
+          for(let i=1;i<=16;i++)await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:x+(to-x)*i/16,y,buttons:1})
+          await frame();assert.equal(calls.length,start)
+          assert.ok(await evaluate("!!document.querySelector('[data-preview]')"),"Missing preview on "+await evaluate("document.elementFromPoint("+x+","+y+")?.outerHTML"))
+          if(cancel)await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")
+          await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:to,y,button:'left',clickCount:1})
+          await frame()
+          if(cancel)assert.equal(calls.length,start)
+          else {
+            for(let n=0;n<100&&!calls.slice(start).includes('renderEvent');n++)await pause(30)
+            for(const name of ['previewSchedule','commitSchedule','renderEvent'])
+              assert.equal(calls.slice(start).filter(x=>x===name).length,1,name)
+            assert.equal(calls.slice(start).includes('renderMonth'),false)
+          }
+        }
+        await gesture(true);await gesture(false)
+        await evaluate('toggleVisible(false)');await until("listenerCount()===0 && !document.querySelector('dialog')")
+        console.log(JSON.stringify({count,pointerMovesPerGesture:16,moveIPC:0,cancelIPC:0,releasePreviews:1,releaseCommits:1,eventPatches:1,monthReloads:0,hiddenSubscribers:0}))
+        return
+      }
       const snapshot=bridge.wire.requests
       const times=[]
       for(let i=0;i<10;i++){
@@ -167,6 +206,6 @@ async function one(count){
     await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:300})
   }
 }
-const counts=process.argv.slice(2).filter(x=>!['--compact','--global'].includes(x)).map(Number)
+const counts=process.argv.slice(2).filter(x=>!['--compact','--global','--editor'].includes(x)).map(Number)
 for(const count of counts.length?counts:[100,300,1000,10000])await one(count)
 

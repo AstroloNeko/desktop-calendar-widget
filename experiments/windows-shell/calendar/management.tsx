@@ -1,0 +1,153 @@
+import {lazy,Suspense,useCallback,useEffect,useRef,useState,type MouseEvent,type PointerEvent} from 'react'
+import {equal,type Cursor} from './model'
+import './editor.css'
+import {history,quickAdd,save,schedule,type Kind,type Request} from './editor-client'
+const Editor=lazy(()=>import('./editor'))
+const target=(el:EventTarget)=>el instanceof Element?el.closest<HTMLElement>('[data-record]'):null
+function dayAt(x:number,y:number){
+  const hit=document.elementFromPoint(x,y)
+  if(hit?.closest('.axis-name'))return ''
+  const grid=hit?.closest('.flow-week,.axis')
+  if(!grid)return ''
+  for(const cell of grid.querySelectorAll<HTMLElement>('[data-axis-day]')){
+    const rect=cell.getBoundingClientRect()
+    if(x<rect.right)return cell.dataset.axisDay!
+  }
+  return ''
+}
+export function useManagement(cursor:Cursor|undefined,day:string,report:(s:string)=>void,scope=''){
+  const [request,setRequest]=useState<Request|null>(null)
+  const [ids,setIds]=useState<string[]>([]),[menu,setMenu]=useState<{request:Request;done:boolean}|null>(null)
+  const anchorId=useRef('')
+  const drag=useRef<AbortController|null>(null),pending=useRef(false),suppress=useRef(false)
+  const root=useRef<HTMLElement>(null)
+  const live=useRef({cursor,day,report});live.current={cursor,day,report}
+  const open=useCallback((kind:Kind,id='new',selected?:string[])=>{
+    const {cursor,day}=live.current
+    if(cursor)setRequest({kind,id,day,cursor,ids:selected})
+    setMenu(null)
+  },[])
+  const removeRow=useCallback((row:{id:string;kind:string})=>{
+    const {cursor,day}=live.current
+    if(cursor)setRequest({kind:['habit','todo'].includes(row.kind)?'routine':'event',id:row.id,day,cursor,deleting:true})
+  },[])
+  const openRow=useCallback((row:{kind:string;id:string})=>open(['habit','todo'].includes(row.kind)?'routine':'event',row.id),[open])
+  useEffect(()=>{
+    anchorId.current='';setIds(old=>old.length?[]:old);setMenu(null);drag.current?.abort()
+    return ()=>drag.current?.abort()
+  },[cursor?.session,cursor?.epoch,cursor?.seq,day,scope])
+  useEffect(()=>{
+    if(!ids.length||!root.current)return
+    const selectors=ids.map(id=>'[data-entity="event"][data-record="'+CSS.escape(id)+'"]')
+    const elements=root.current.querySelectorAll(selectors.join(','))
+    elements.forEach(el=>el.setAttribute('data-multiple',''))
+    return ()=>elements.forEach(el=>el.removeAttribute('data-multiple'))
+  },[ids])
+  const runHistory=useCallback(async(action:'undo'|'redo')=>{
+    const {cursor,report}=live.current
+    if(!cursor||pending.current)return
+    pending.current=true
+    try{const result=await history(action,cursor);report(result.changed?'':'暂无可执行的历史操作')}
+    catch(e){report(String(e))}finally{pending.current=false}
+  },[])
+  useEffect(()=>{
+    const key=(e:KeyboardEvent)=>{
+      if(request||e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable=true]'))return
+      if(e.key==='Escape'){drag.current?.abort();setMenu(null);setIds([])}
+      if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){
+        e.preventDefault();void runHistory(e.shiftKey||e.key.toLowerCase()==='y'?'redo':'undo')
+      }
+    }
+    window.addEventListener('keydown',key)
+    return ()=>window.removeEventListener('keydown',key)
+  },[request,runHistory])
+  function toggle(id:string){anchorId.current=id;setIds(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id])}
+  function click(e:MouseEvent){
+    if(suppress.current){suppress.current=false;e.preventDefault();e.stopPropagation();return}
+    const row=target(e.target)
+    if(row?.dataset.entity==='event'&&(e.ctrlKey||e.metaKey||e.shiftKey)){e.preventDefault();e.stopPropagation()
+      const id=row.dataset.record!
+      if(e.shiftKey){
+        const container=row.closest('.axis,.flow,.agenda')??root.current
+        const order=[...new Set(Array.from(container?.querySelectorAll<HTMLElement>('[data-entity="event"]')??[],el=>el.dataset.record!))]
+        const dest=order.indexOf(id),source=order.indexOf(anchorId.current),start=source<0?dest:source
+        const range=order.slice(Math.min(start,dest),Math.max(start,dest)+1)
+        setIds(old=>[...new Set([...(e.ctrlKey||e.metaKey?old:[]),...range])])
+        if(source<0)anchorId.current=id
+      }else toggle(id)
+    }else if(row){anchorId.current=row.dataset.record!;setIds([])}
+    if(menu&&!((e.target as Element).closest('.record-menu')))setMenu(null)
+  }
+  function context(e:MouseEvent){
+    const row=target(e.target);if(!row)return
+    if(!cursor)return
+    e.preventDefault();setMenu({request:{kind:row.dataset.entity as Kind,id:row.dataset.record!,day,cursor},done:row.dataset.done==='true'})
+  }
+  function pointer(e:PointerEvent){
+    const record=target(e.target)
+    const emptyWeek=e.target instanceof Element?e.target.closest<HTMLElement>('.flow-week'):null
+    const el=record??emptyWeek
+    suppress.current=false
+    if(!cursor||pending.current||(!el||record&&!record.dataset.schedule)||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey)return
+    const anchor=dayAt(e.clientX,e.clientY);if(!anchor)return
+    const box=el.getBoundingClientRect(),origin=[e.clientX,e.clientY],id=e.pointerId
+    const edge=el.dataset.start==='true'&&e.clientX-box.left<=6?'start':
+      el.dataset.end==='true'&&box.right-e.clientX<=6?'end':'move'
+    const source={kind:'event' as const,id:record?.dataset.record??'new',day,cursor}
+    drag.current?.abort()
+    const controller=new AbortController(), options={signal:controller.signal}
+    drag.current=controller
+    let active=false,last='',frame=0
+    const capture=record??(e.target as Element)
+    capture.setPointerCapture(id)
+    const show=(x:number,y:number)=>{
+      if(!active&&Math.hypot(x-origin[0],y-origin[1])<5)return
+      active=true
+      const next=dayAt(x,y)
+      if(last===next)return
+      last=next;el.dataset.preview=next||'移出区域'
+    }
+    controller.signal.addEventListener('abort',()=>{cancelAnimationFrame(frame);suppress.current=active;delete el.dataset.preview;if(capture.hasPointerCapture(id))capture.releasePointerCapture(id)})
+    window.addEventListener('pointermove',ev=>{if(ev.pointerId===id){cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>show(ev.clientX,ev.clientY))}},options)
+    window.addEventListener('pointerup',ev=>{
+      if(ev.pointerId!==id)return
+      show(ev.clientX,ev.clientY);controller.abort();suppress.current=active
+      if(!active||!last||last===anchor||!live.current.cursor||!equal(source.cursor,live.current.cursor))return
+      if(!record){
+        const [first,end]=[anchor,last].sort()
+        setRequest({...source,day:first,endDay:end})
+        return
+      }
+      pending.current=true
+      void schedule(source,edge,anchor,last).catch(error=>report(String(error))).finally(()=>{pending.current=false})
+    },options)
+    for(const name of ['pointercancel','blur'])window.addEventListener(name,()=>controller.abort(),options)
+    capture.addEventListener('lostpointercapture',()=>controller.abort(),options)
+  }
+  async function shortcut(action:'complete'|'shift'){
+    if(!menu||pending.current)return
+    pending.current=true;setMenu(null)
+    try{await save('bulkEvents',menu.request,{ids:[menu.request.id],action,...(action==='shift'?{days:1}:{done:!menu.done})})}
+    catch(e){report(String(e))}finally{pending.current=false}
+  }
+  async function addQuick(title:string,options?:{kind:string;color:string}){
+    if(!cursor||pending.current)return false
+    pending.current=true
+    try{await quickAdd(cursor,day,title,options);return true}catch(e){report(String(e));return false}
+    finally{pending.current=false}
+  }
+  const tools=<div className="edit-tools"><button disabled={!cursor} onClick={()=>open('event')}>完整新增</button>
+    <button disabled={!cursor} onClick={()=>open('routines')}>习惯清单</button><button disabled={!cursor} onClick={()=>open('categories')}>分类管理</button>
+    <button disabled={!cursor} onClick={()=>void runHistory('undo')}>撤销</button><button disabled={!cursor} onClick={()=>void runHistory('redo')}>重做</button>
+    {!!ids.length&&<><button onClick={()=>open('batch','new',ids)}>批量操作 ({ids.length})</button><button onClick={()=>setIds([])}>清除选择</button></>}</div>
+  const overlay=<>{menu&&<div className="record-menu" role="group" aria-label="事项操作"><button onClick={()=>{setRequest(menu.request);setMenu(null)}}>编辑</button>
+    {menu.request.kind==='event'&&<><button onClick={()=>void shortcut('complete')}>{menu.done?'取消完成':'标为完成'}</button>
+    {!menu.done&&<button onClick={()=>void shortcut('shift')}>推迟一天</button>}
+    <button onClick={()=>{toggle(menu.request.id);setMenu(null)}}>切换多选</button></>}
+    <button onClick={()=>{setRequest({...menu.request,deleting:true});setMenu(null)}}>删除…</button><button onClick={()=>setMenu(null)}>关闭</button></div>}
+    {request&&<Suspense fallback={null}><Editor key={request.kind+request.id} request={request} current={cursor} close={()=>setRequest(null)} open={open}/></Suspense>}</>
+  return {root,openRow,removeRow,addQuick,tools,overlay,handlers:{onClickCapture:click,onDoubleClick:(e:MouseEvent)=>{
+    const el=target(e.target)
+    if(el?.dataset.schedule)open('event',el.dataset.record)
+  },onContextMenu:context,onPointerDownCapture:pointer}}
+}

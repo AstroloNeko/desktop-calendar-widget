@@ -43,6 +43,15 @@
 - Historical IDs remain readable. These light palettes resolve to Modern at the desktop boundary without rewriting the saved ID on load. The historical `gemini_reviewing` alias resolves to Slate. Maintain this compatibility with small offline tests.
 - Use semantic tokens from `desktop_calendar/ui/ui_theme.py` and shared controls and Canvas helpers. Test the changed component in Modern when presentation verification is needed. Include Slate when shared tokens or visuals are affected and for relevant release acceptance. Reactivation requires restoring the registry entry to active use, updating compatibility policy, adapting the UI and running targeted acceptance.
 
+## Web UI presentation and interaction
+
+- Python owns calendar rules, projections, commands and authoritative data. Keep IPC, cursor validation, subscriptions, caches, shortcuts, confirmation and history in named clients, models, hooks or controllers. Share controls across independent feature containers as each feature ships.
+- Put static appearance in CSS and semantic variables for surfaces, typography, spacing, borders, radius, shadow, control states, motion and material parameters. Inline styles are for data and live interaction geometry. Use the existing stylesheet system.
+- Keep theme identity, color mode and material independently selectable at the root. Preserve Modern and Slate IDs and compatibility. Themes share business components and state. Future themes can specify supported combinations and defaults.
+- Electron Main owns native window materials and solid fallback. Distinguish native material from whole-window opacity and CSS surface alpha. Keep title-bar drag regions explicit and mark controls and schedule gestures no-drag. Changes to native materials require separate platform and performance acceptance.
+- Use tabular numbers for dates, times and statistics. Limit blur to measured container surfaces. Keep date cells and schedule items free of backdrop filters. Avoid persistent animation, excess compositing and hidden-view work. Respect reduced motion. Preserve incremental updates and bounded rendering during selection, drag and resize.
+- Phase 4G owns visual polish using real Electron windows, legacy theme screenshots and design references. Scope visual changes to CSS, tokens, assets and presentational JSX. Preserve Runtime, IPC, indexes, cursors, notifications and native window behavior. Track existing exceptions for targeted cleanup.
+
 ## Shared protocols and release
 
 - Coordinate the shared notification and interaction contracts with the cloud owner. Negotiate additive capabilities explicitly, keep older clients and servers compatible, and validate exact client and cloud commits before release.

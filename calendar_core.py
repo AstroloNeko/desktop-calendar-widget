@@ -654,7 +654,7 @@ class Store:
         self.upsert_category(category)
         return category
 
-    def upsert_category(self, category: EventCategory) -> None:
+    def upsert_category(self, category: EventCategory, *, operation_id=None) -> None:
         category = deepcopy(category)
         if not category.name.strip():
             raise ValueError("category name is required")
@@ -670,10 +670,10 @@ class Store:
             if event.category_id == category.id and event.color_mode == "inherit":
                 event.color = category.color
         originals = self.events
-        self._commit_fields(categories=categories, events=events)
+        self._commit_fields(operation_id=operation_id, categories=categories, events=events)
         self._publish_event_references(originals)
 
-    def delete_category(self, category_id: str) -> None:
+    def delete_category(self, category_id: str, *, operation_id=None) -> None:
         category = self.category_by_id(category_id)
         if category is None:
             return
@@ -685,7 +685,7 @@ class Store:
             event.category_id = None
             event.color_mode = "override"
         originals = self.events
-        self._commit_fields(categories=[item for item in self.categories if item.id != category_id], events=events)
+        self._commit_fields(operation_id=operation_id, categories=[item for item in self.categories if item.id != category_id], events=events)
         self._publish_event_references(originals)
 
     def _publish_event_references(self, originals) -> None:
@@ -797,7 +797,7 @@ class Store:
             preserve_schedule_history(previous, candidate)
         return candidate
 
-    def persist_routine(self, item: RoutineItem) -> None:
+    def persist_routine(self, item: RoutineItem, *, operation_id=None) -> None:
         item = deepcopy(item)
         routines, notified = list(self.routines), set(self.notified)
         previous = next((existing for existing in self.routines if existing.id == item.id), None)
@@ -813,12 +813,12 @@ class Store:
             or previous.created_on != item.created_on
         ):
             notified = {key for key in notified if not key.startswith(f"routine:{item.id}:")}
-        self._commit_fields(routines=routines, notified=notified)
+        self._commit_fields(operation_id=operation_id, routines=routines, notified=notified)
 
-    def delete_routine(self, item_id: str) -> None:
+    def delete_routine(self, item_id: str, *, operation_id=None) -> None:
         if not any(item.id == item_id for item in self.routines):
             return
-        self._commit_fields(routines=[item for item in self.routines if item.id != item_id],
+        self._commit_fields(operation_id=operation_id, routines=[item for item in self.routines if item.id != item_id],
                             notified={key for key in self.notified if not key.startswith(f"routine:{item_id}:")})
 
     def clear_routine_notifications(self, item_id: str) -> None:
@@ -1023,7 +1023,7 @@ class Store:
             updated = next(r for r in self.routines if r.id == item.id)
             item.habit_done, item.completed_on = list(updated.habit_done), updated.completed_on
 
-    def set_routine_completed(self, identifier: str, day: date, completed: bool) -> bool:
+    def set_routine_completed(self, identifier: str, day: date, completed: bool, *, operation_id=None) -> bool:
         if type(day) is not date or type(completed) is not bool:
             raise ValueError("打卡日期或状态无效。")
         current = next((r for r in self.routines if r.id == identifier), None)
@@ -1043,6 +1043,6 @@ class Store:
                 item.habit_done.sort()
         else:
             item.completed_on = None if item.completed_on == day_key else day_key
-        self.persist_routine(item)
+        self.persist_routine(item, operation_id=operation_id)
         current.habit_done, current.completed_on = list(item.habit_done), item.completed_on
         return True

@@ -197,7 +197,7 @@ node experiments/windows-shell/calendar/bench.mjs --compact 10000
 
 ## Phase 4B · Global 工作台
 
-**Pending Acceptance**。沿用 Phase 4A 的隔离启动方式。在 Compact 的“···”菜单选择“打开 Global 工作台”，或从托盘打开 Global。在 Global 标题栏选择“返回 Compact”。这两个入口使用原有的两个 BrowserWindow 和同一个 Python 子进程。退出整套实验使用 stop 命令。
+**GO**。用户已完成真实 Electron 人工验收，未发现重大功能性问题。视觉差异留待 Phase 4G。沿用 Phase 4A 的隔离启动方式。在 Compact 的“···”菜单选择“打开 Global 工作台”，或从托盘打开 Global。在 Global 标题栏选择“返回 Compact”。这两个入口使用原有的两个 BrowserWindow 和同一个 Python 子进程。退出整套实验使用 stop 命令。
 
 ~~~powershell
 npm.cmd --prefix experiments/windows-shell run compact
@@ -222,3 +222,37 @@ Bridge 新增 workspace（按月、视图、分类、分页和可选目标定位
 ~~~powershell
 node experiments/windows-shell/calendar/bench.mjs --global 300
 ~~~
+
+## Phase 4C · 事项编辑与交互
+
+**Pending Acceptance（2026-12-04）**。以下测量来自隔离合成档案。真实 Windows Electron 编辑器、焦点及指针手感待人工确认。
+
+| 单元 | 实现与使用方式 |
+| --- | --- |
+| 4C-1 事项与 DDL | Compact 和 Global 共用按需加载的编辑器。支持起止日或持续天数、工作日、时间、性质、末日 DDL、完成状态、提醒、备注、分类、继承色与自定义色。保存副本会分配新 ID。快速新增与完整保存共用 Python 事项服务及命令历史。 |
+| 4C-1 习惯与分类 | 清单可新建、编辑、停用和删除习惯或待办，支持日、周、月、年周期与间隔、结束日、工作日、提醒、当日打卡及历史分页。分类可新增、改名、改色与删除。沿用 Tk 的历史语义，习惯编辑可撤销，打卡和习惯删除不进入历史，分类变更清空已有历史。 |
+| 4C-2 排期与多选 | Flow 和 Timeline 可移动事项，拖真正的左右端点可调整范围，Esc 取消。Flow 空白区可拖出日期范围后新建。Ctrl 点选、Shift 范围选择，批量完成、取消完成、改分类、平移或删除各自提交为一个命令。右键提供编辑、完成、推迟及删除等操作。Ctrl+Z 撤销，Ctrl+Y 或 Ctrl+Shift+Z 重做。 |
+
+**业务边界**　Bridge 通过 `editorRead` 提供带游标的编辑快照和分页清单；新增具名写入 `saveEvent`、`saveRoutine`、`completeRoutine`、`deleteRoutine`、`saveCategory`、`deleteCategory`、`bulkEvents`、`commitSchedule` 和 `redo`。拖动时只显示本地目标日期，有效释放时通过 `previewSchedule` 和 `ScheduleDrag` 预检，并在同一游标下重新校验提交。SQLite 回执与写入同事务，结果未知时按操作号和档案 epoch 核对。编辑冲突需重新打开表单。
+
+**定向验证**　TypeScript 检查和 Vite 生产构建通过。编辑器 Bridge 契约 5 项、辅助事务 32 项、排期拖拽 20 项、批量失败路径 3 项、前端模型 5 项、客户端回执与预检 2 项、模拟窗口 Main IPC 1 项均通过。覆盖 DDL 副本、分类继承色、打卡历史、批量回滚、共享 Undo / Redo、跨窗口可见性及过期写入拒绝。
+
+| 300 项 Slate 无窗口夹具 | 最终构建实测 |
+| --- | --- |
+| 拖动、取消、有效释放 | 每次手势 16 次移动，移动和取消均为 0 业务 IPC；有效释放 1 次预检、1 次提交、1 次事项补丁、0 次整月重载。隐藏后业务变更订阅为 0。 |
+| Global 既有交互 | 10 次 Flow 单击、10 次同月切日、窗口缩放与侧栏拖宽期间均为 0 业务查询；释放侧栏写 1 次偏好。Timeline 渲染 32 行，3 次隐藏 / 恢复后子进程 PID 保持一致。 |
+
+**人工验收**　从仓库根目录启动实验，完成后从另一终端退出。
+
+~~~powershell
+npm.cmd --prefix experiments/windows-shell run compact
+npm.cmd --prefix experiments/windows-shell run stop
+~~~
+
+1. 在 Compact 新建分类，再创建有时间、提醒、备注和自定义颜色的跨日事项。切到 Global 核对字段，另存副本并改为 DDL，核对原事项。
+2. 新建每周习惯，在有效日打卡、查看历史、取消打卡。修改周期后核对历史记录。编辑分类颜色，核对继承色与自定义色。
+3. 在 Flow 和 Timeline 分别拖动事项中部和真实端点，跨周移动并检查跳过非工作日的结束日期。拖到一半按 Esc，核对日期与历史。
+4. 多选两项，整批平移或删除。用一次撤销恢复两项，再重做。切回 Compact 检查同步，在输入框中检查文本撤销和保存快捷键。
+5. 在 Modern 和 Slate 下检查弹窗可读、关闭后焦点可用、标题栏与排期拖拽互不干扰。退出实验。
+
+编辑器使用 HTML 表单和分页清单，排期预览显示指向的目标日期，最终有效范围由 Python 确定。既有工作台 CSS 仍有固定像素间距和尺寸，归入 Phase 4G 定向整理。原生材质另行验收。
