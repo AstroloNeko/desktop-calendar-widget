@@ -1,0 +1,264 @@
+const { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage,
+  powerMonitor, screen, Tray } = require('electron')
+const fs = require('node:fs')
+const path = require('node:path')
+const { execFile } = require('node:child_process')
+
+const fixture = process.argv.find(s => /^--fixture=(100|300|1000|10000)$/.test(s))
+const name = 'DesktopCalendarShellLab' + (fixture ? '-Render-'+fixture.split('=')[1] : '')
+const root = path.join(app.getPath('temp'), name)
+fs.mkdirSync(root, { recursive: true })
+app.setName(name)
+app.setPath('userData', root)
+app.setPath('sessionData', root)
+const logFile = path.join(root, 'shell.jsonl')
+const key = 'Control+Shift+Alt+F11'
+const command = process.argv.includes('--lab-quit') ? 'quit' : 'show'
+const wins = new Map()
+let mode = 'compact'
+let autoLower = true
+const pinned = new Set()
+let tray, lowerTimer, recoveryTimer, delayedSample
+let ready = false
+let closing = false
+let pending = Promise.resolve()
+let activeHelper
+let backendPanel, draining = false
+
+function log(event, details = {}) {
+  fs.appendFileSync(logFile, JSON.stringify({ time: new Date().toISOString(),
+    pid: process.pid, event, mode, ...details }) + '\n')
+}
+
+function sample(win, action, reason) {
+  const requestedAt = new Date().toISOString()
+  pending = pending.then(() => probe(win, action, reason, requestedAt)).catch(error => {
+    log('probe-error', { reason, error: error.message })
+    return { error: error.message }
+  })
+  return pending
+}
+
+async function probe(win, action, reason, requestedAt) {
+  if (closing || !win || win.isDestroyed()) return
+  if ((action === 'desktop' && !autoLower) ||
+      (pinned.has('compact') && ['raise', 'desktop'].includes(action)))
+    action = 'snapshot'
+  if (['desktop', 'raise'].includes(action) && (win !== wins.get(mode) ||
+      !win.isVisible() || win.isMinimized() || (action === 'raise') !== win.isFocused()))
+    action = 'snapshot'
+  const raw = win.getNativeWindowHandle()
+  const address = raw.length === 8 ? raw.readBigUInt64LE() : BigInt(raw.readUInt32LE())
+  const hwnd = '0x' + address.toString(16)
+  // User32 can synchronously message the owning UI thread during SetWindowPos.
+  const native = await new Promise(resolve => {
+    activeHelper = execFile(process.env.SHELL_LAB_PYTHON || 'python.exe',
+      ['-I', '-B', path.join(__dirname, 'window_probe.py'), action, hwnd],
+      { windowsHide: true, encoding: 'utf8', timeout: 3000 }, (error, stdout, stderr) => {
+        activeHelper = undefined
+        try { resolve(JSON.parse(stdout)) } catch {
+          resolve({ error: error?.message || stderr || 'Empty helper response' })
+        }
+      })
+  })
+  if (closing || win.isDestroyed()) return
+  const bounds = win.getBounds()
+  const display = screen.getDisplayMatching(bounds)
+  const state = { requestedAt, reason, action, window: win === wins.get('compact') ? 'compact' : 'global',
+    hwnd, focused: win.isFocused(), visible: win.isVisible(), minimized: win.isMinimized(),
+    boundsDIP: bounds, positionPx: screen.dipToScreenPoint({ x: bounds.x, y: bounds.y }),
+    display: display.id, scale: display.scaleFactor, alwaysOnTop: win.isAlwaysOnTop(), autoLower, native }
+  log('probe', state)
+  if (win === wins.get(mode)) {
+    win.webContents.send('lab-state', JSON.stringify(state, null, 2))
+  }
+  return native
+}
+
+function show(target, interactive = false) {
+  if (!ready || closing) return
+  clearTimeout(lowerTimer)
+  const previous = wins.get(mode)
+  const win = wins.get(target)
+  mode = target
+  if (previous !== win) previous.hide()
+  if (interactive) { win.show(); win.focus() }
+  else win.showInactive()
+  sample(win, target === 'compact' && !win.isFocused() ? 'desktop' : 'snapshot', 'show')
+  log('mode-show', { interactive })
+}
+
+function changeLayer(action) {
+  const target = mode
+  const win = wins.get(target)
+  if (action === 'pin') {
+    if (pinned.has(target)) pinned.delete(target)
+    else pinned.add(target)
+  } else if (target === 'compact') autoLower = !autoLower
+  clearTimeout(lowerTimer)
+  // Finish any in-flight HWND_NOTOPMOST before applying the user's choice.
+  pending = pending.then(() => {
+    if (closing || win.isDestroyed()) return
+    win.setAlwaysOnTop(pinned.has(target))
+    if (mode === target && win.isVisible() && win.isFocused()) win.moveTop()
+    win.webContents.send('lab-layer', { pinned: pinned.has(target), autoLower })
+  })
+  sample(win, target === 'compact' && !win.isFocused() ? 'desktop' : 'snapshot', action)
+}
+
+function makeTray() {
+  if (tray) tray.destroy()
+  tray = null
+  try {
+    const pixels = Buffer.alloc(16 * 16 * 4)
+    for (let i = 0; i < pixels.length; i += 4) {
+      pixels.set([0x98, 0x62, 0x24, 0xff], i)
+    }
+    tray = new Tray(nativeImage.createFromBitmap(pixels, { width: 16, height: 16 }))
+    tray.setToolTip(name)
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: '显示 Compact', click: () => show('compact') },
+      { label: '将 Compact 带到前台', click: () => show('compact', true) },
+      { label: '打开 Global', click: () => show('global', true) },
+      { label: '隐藏', click: () => wins.get(mode).hide() },
+      { label: '退出实验', click: () => app.quit() }
+    ]))
+    tray.on('double-click', () => show(mode, true))
+    log('tray-created')
+  } catch (error) { log('tray-error', { error: error.message }) }
+}
+
+function recover(reason) {
+  clearTimeout(recoveryTimer)
+  recoveryTimer = setTimeout(() => {
+    if (!ready || closing) return
+    const win = wins.get(mode)
+    sample(win, mode === 'compact' && win.isVisible() && !win.isMinimized() &&
+      !win.isFocused() ? 'desktop' : 'snapshot', reason)
+  }, 350)
+}
+
+async function start() {
+  app.setAppUserModelId('DesktopCalendar.WindowsShellLab')
+  log('start', { electron: process.versions.electron, windows: require('node:os').release() })
+  for (const target of ['compact', 'global']) {
+    const compact = target === 'compact'
+    const win = new BrowserWindow({ title: name + ' ' + target, show: false, frame: false,
+      width: compact ? 400 : 720, height: compact ? 370 : 520,
+      resizable: !compact, skipTaskbar: compact, backgroundColor: '#f2f5f7',
+      webPreferences: { preload: path.join(__dirname, 'preload.js'),
+        sandbox: true, contextIsolation: true, nodeIntegration: false } })
+    wins.set(target, win)
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    win.webContents.on('will-navigate', event => event.preventDefault())
+    win.on('close', event => {
+      if (!closing) { event.preventDefault(); win.hide() }
+    })
+    for (const event of ['focus', 'blur', 'hide', 'show', 'minimize', 'restore', 'moved', 'resized']) {
+      win.on(event, () => {
+        if (!ready || closing) return
+        log('window-event', { eventName: event, window: target, focused: win.isFocused() })
+        sample(win, event === 'focus' && compact ? 'raise' : 'snapshot', event)
+        if (event === 'focus' && compact) clearTimeout(lowerTimer)
+        if (event === 'blur' && compact && autoLower && !pinned.has(target)) {
+          clearTimeout(lowerTimer)
+          lowerTimer = setTimeout(() => {
+            if (mode === target && win.isVisible() && !win.isMinimized() && !win.isFocused())
+              sample(win, 'desktop', 'blur+700ms')
+          }, 700)
+        }
+      })
+    }
+    await win.loadFile(path.join(__dirname, 'index.html'), { query: { mode: target } })
+    const data = await sample(win, compact ? 'compact-style' : 'snapshot', 'created')
+    if (closing) return
+    if (data.error || data.calls?.some(call => !call.ok))
+      throw new Error('Native initialization failed: ' + JSON.stringify(data))
+    if (compact && data.taskbarCreated)
+      win.hookWindowMessage(data.taskbarCreated, () => {
+        setImmediate(() => {
+          if (closing) return
+          makeTray()
+          recover('explorer')
+        })
+      })
+  }
+  makeTray()
+  powerMonitor.on('resume', () => recover('resume'))
+  screen.on('display-metrics-changed', () => recover('display-metrics'))
+  ready = true
+  show('compact')
+  if (process.argv.includes('--calendar')) openCalendar()
+}
+
+function openCalendar() {
+  backendPanel ??= require('./bridge-panel').bridgePanel(root)
+  backendPanel.openCalendar()
+}
+
+if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command })) {
+  app.quit()
+} else if (command === 'quit') {
+  app.quit()
+} else {
+  app.on('second-instance', (_event, argv, _dir, data) => {
+    if (data.command === 'quit') app.quit()
+    else if (argv.includes('--calendar')) openCalendar()
+    else show(mode, true)
+  })
+  ipcMain.on('lab-action', (event, action) => {
+    const win = wins.get(mode)
+    if (!ready || closing || event.sender !== win.webContents ||
+        event.senderFrame !== win.webContents.mainFrame) return
+    switch (action) {
+      case 'calendar': openCalendar(); break
+      case 'backend':
+        backendPanel ??= require('./bridge-panel').bridgePanel(root)
+        backendPanel.open()
+        break
+      case 'switch': show(mode === 'compact' ? 'global' : 'compact', true); break
+      case 'click':
+        win.focus()
+        win.moveTop()
+        sample(win, mode === 'compact' ? 'raise' : 'snapshot', 'click')
+        break
+      case 'pin':
+      case 'auto-lower': changeLayer(action); break
+      case 'snapshot':
+        clearTimeout(delayedSample)
+        delayedSample = setTimeout(() => sample(wins.get(mode), 'snapshot', 'manual+5s'), 5000)
+        break
+      case 'opacity': win.setOpacity(win.getOpacity() < 0.95 ? 1 : 0.8); break
+      case 'hide': win.hide(); break
+      case 'hotkey': {
+        if (globalShortcut.isRegistered(key)) globalShortcut.unregister(key)
+        else globalShortcut.register(key, () => show('global', true))
+        log('hotkey', { registered: globalShortcut.isRegistered(key) })
+        win.webContents.send('lab-state', 'Ctrl+Alt+Shift+F11: ' + globalShortcut.isRegistered(key))
+        break
+      }
+      case 'quit': app.quit(); break
+    }
+  })
+  app.on('before-quit', event => {
+    if (backendPanel?.running) {
+      event.preventDefault()
+      if (!draining) {
+        draining = true
+        backendPanel.stop().catch(error => log('backend-stop-error', { error:error.message })).finally(() => app.quit())
+      }
+      return
+    }
+    closing = true
+    activeHelper?.kill()
+    for (const timer of [lowerTimer, recoveryTimer, delayedSample]) clearTimeout(timer)
+    if (app.isReady()) globalShortcut.unregisterAll()
+    tray?.destroy()
+    log('quit')
+  })
+  app.whenReady().then(start).catch(error => {
+    log('startup-error', { error: error.message })
+    console.error(error.message, logFile)
+    app.quit()
+  })
+}

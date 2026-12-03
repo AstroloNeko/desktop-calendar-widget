@@ -1,0 +1,82 @@
+const { app, BrowserWindow, ipcMain } = require('electron')
+const path = require('node:path')
+const { pathToFileURL } = require('node:url')
+const { Bridge } = require('./bridge')
+
+function bridgePanel(root) {
+  const bridge = new Bridge(path.join(root, 'bridge-profile'))
+  const file = path.join(__dirname, 'bridge.html')
+  const url = pathToFileURL(file).href
+  const calendarFile = path.join(__dirname,'calendar','dist','index.html')
+  const calendarUrl = pathToFileURL(calendarFile).href
+  let calendar
+  let panel
+  let connecting
+  function publish(channel, data) {
+    if (panel && !panel.isDestroyed()) panel.webContents.send(channel, data)
+    if (calendar && !calendar.isDestroyed()) calendar.webContents.send(channel, data)
+  }
+  bridge.on('change', data => publish('bridge-change', data))
+  bridge.on('offline', reason => publish('bridge-offline', reason))
+  const shapes = {connect:[], disconnect:[], health:[], day:['date'], month:['date'],
+    renderMonth:['date','page'], renderEvent:['date','id'], resources:[],
+    create:['date','title','operation','cursor'], edit:['id','title','operation','cursor'],
+    delete:['id','operation','cursor'], undo:['operation','cursor'], receipt:['operation']}
+  for (const [method, keys] of Object.entries(shapes)) {
+    ipcMain.handle('bridge-' + method, async (event, p = {}) => {
+      const trusted = (window, address) => window && event.sender === window.webContents &&
+        event.senderFrame === window.webContents.mainFrame && event.senderFrame.url === address
+      if (!trusted(panel,url) && !trusted(calendar,calendarUrl)) throw new Error('unauthorized_frame')
+      if (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).length !== keys.length ||
+          keys.some(k => !Object.hasOwn(p,k))) throw new Error('invalid_params')
+      for (const k of keys) {
+        if (k === 'cursor') {
+          const c = p.cursor
+          if (!c || Object.keys(c).length !== 4 || !/^[a-f0-9]{32}$/.test(c.session) ||
+              !Number.isSafeInteger(c.seq) || c.seq < 0 || !(c.epoch === null || /^[a-f0-9]{32}$/.test(c.epoch)) ||
+              !c.revision || Object.keys(c.revision).length !== 2 || typeof c.revision.session !== 'string' ||
+              c.revision.session.length > 128 || !Number.isSafeInteger(c.revision.generation)) throw new Error('invalid_cursor')
+        } else if (typeof p[k] !== 'string' || !p[k].trim() || p[k].length > 200) throw new Error('invalid_params')
+      }
+      if (method === 'connect') {
+        if (bridge.closing && bridge.child) throw new Error('backend_stopping')
+        if (bridge.online) return bridge.hello
+        connecting ??= bridge.start().finally(() => { connecting = null })
+        return connecting
+      }
+      if (method === 'disconnect') return bridge.stop()
+      if (!bridge.online) throw new Error('backend_offline')
+      if (method === 'resources') return {electron:app.getAppMetrics().map(({pid,type,cpu,memory}) =>
+        ({pid,type,cpu:cpu.percentCPUUsage,workingSetKiB:memory.workingSetSize})),
+        python:await bridge.request('resources'), wire:{...bridge.wire}, mainUptimeMs:process.uptime()*1000}
+      return bridge.request(method, p)
+    })
+  }
+  return {
+    openCalendar() {
+      if (calendar) { calendar.show(); return }
+      calendar = new BrowserWindow({title:'月历 · 合成档案',width:1120,height:820,
+        webPreferences:{preload:path.join(__dirname,'bridge-preload.js'),sandbox:true,
+          additionalArguments: /^DesktopCalendarShellLab-Render-(100|300|1000|10000)$/.test(path.basename(root))
+            ? ['--render-fixture'] : [],
+          contextIsolation:true,nodeIntegration:false}})
+      calendar.webContents.setWindowOpenHandler(() => ({action:'deny'}))
+      calendar.webContents.on('will-navigate', e => e.preventDefault())
+      calendar.on('closed', () => { calendar = null })
+      calendar.loadFile(calendarFile)
+    },
+    open() {
+      if (panel) { panel.show(); return }
+      panel = new BrowserWindow({title:'Backend Bridge · 合成档案', width:700, height:550,
+        webPreferences:{preload:path.join(__dirname,'bridge-preload.js'), sandbox:true,
+          contextIsolation:true, nodeIntegration:false}})
+      panel.webContents.setWindowOpenHandler(() => ({action:'deny'}))
+      panel.webContents.on('will-navigate', e => e.preventDefault())
+      panel.on('closed', () => { panel = null })
+      panel.loadFile(file)
+    },
+    get running() { return Boolean(bridge.child) },
+    stop: () => bridge.stop()
+  }
+}
+module.exports = { bridgePanel }

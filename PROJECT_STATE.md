@@ -2,6 +2,16 @@
 
 当前发布版本为 v0.14.0，上一正式版为 `v0.13.1`（`adfc4af`）。发布从 `codex/v0140-integration` 和本地工作树 `build/v0140-integration` 完成。客户端功能来自 `133b3ff`，GitHub 主线治理来自 `05ece56`。云端运行时代码基线为 `a2b1d59`，由云端负责人维护。
 
+## Electron Phase 3 · Web 月历渲染（2026-12-03）
+
+基于 main 的 `cbd1fd3`，实验壳增加共享同一 Python 子进程的 React + TypeScript 月历入口。Python 保留业务规则、事务和排序，Renderer 只缓存当前六周，按日期更新格子和分页议程。100、300、1000、10000 个合成事项的生产 profiling 构建在无窗口 Chrome 中完成测量。各档 30 次切日均为零投影请求，60 个日期格提交、30 次议程提交；万项切日 P95 为 16.8 ms，切月 P95 为 265.6 ms。用户确认真实 Electron 人工验收通过，未发现阻断问题，Phase 3 结论为 **GO**。Phase 0 架构调查、Phase 1 Windows 桌面壳、Phase 2 Python Bridge 和 Phase 3 Web 月历均已通过验收。万项档案的切月、单事项写入及冷启动延迟列为后续优化候选。[命令、测量口径与限制](experiments/windows-shell/README.md#phase-3--web-月历)
+
+## Electron Phase 2 · 本机后端桥接（2026-12-03）
+
+用户已授权从 Phase 1 进入 Phase 2。工作树基线为 main 的 cbd1fd3。实验入口、协议及验收步骤见[实验记录](experiments/windows-shell/README.md#phase-2--python-backend-bridge)。Main 用私有 stdio 管道启动一个 Python 子进程，业务线程通过 open_desktop_storage 取得独占会话，复用现有 Store、History、Agent 和 Repository。写入绑定查询游标，提交后按修订失效，断线不自动重放。隔离档案已验证 CRUD、Agent/HTTP、Undo、恢复 epoch 和提交前后断管。2026-12-03 用户确认实际 Electron 面板操作、后端重连及桌面壳退出后重开同一实验档案均通过人工验收。
+
+最终离线复验通过 37 项 Python Runtime/Bridge 用例、6 项 Node/Python 管道与 Main IPC 用例。实验后端的业务等待队列上限为 32；饱和时在执行前拒绝新任务。Phase 2 阶段结论为 **GO**。
+
 ## CLEAN-001 工作树与构建环境整理（2026-11-28）
 
 - 日常开发统一使用仓库根目录 `main` 分支，已从旧工作树快进到正式发布提交 `2e748831eb882edbad48e230502d5718ee6d6512`，发布 Tag 保持不变。专项会话交接写入权；确需隔离时，结束后先整合或归档成果，再移除临时工作树。

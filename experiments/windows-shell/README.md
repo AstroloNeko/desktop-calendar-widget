@@ -1,0 +1,163 @@
+# Desktop Calendar · Windows Shell Lab
+
+**Phase 0–3 均已通过验收。** 以下为 Phase 1 桌面壳的实验记录。基线为 main 的 cbd1fd3、v0.14.0。此目录是单独的 Electron 应用。仅人工启动会创建两个 BrowserWindow（每次显示一个）、托盘图标和临时用户目录。全局热键默认关闭。实验不打开日历档案、不启动 Tk、不连接服务。
+
+## 启动与退出
+
+在准备做 L4 验收的 Windows 会话，从仓库根目录运行：
+
+~~~powershell
+Set-Location experiments/windows-shell
+npm.cmd start
+~~~
+
+同目录的第二个 PowerShell 可以运行下列命令。已有实例收到消息后自行显示或退出；未运行时，stop 不创建窗口。窗口内和托盘都有“退出实验”。Alt+F4 隐藏当前窗口。
+
+~~~powershell
+npm.cmd run show
+npm.cmd run stop
+~~~
+
+新检出项目需要 Node/npm、Windows 的 64 位 Python 3 和项目局部 Electron。在此目录用 npm 安装锁定依赖，然后用本地 install-electron 命令下载二进制。下面两步不打开窗口。helper 默认运行 PATH 上的 python.exe；如需指定，设置当前终端的 SHELL_LAB_PYTHON 为真实 Python 可执行文件绝对路径（不要使用 py 启动器或虚拟环境重定向器，因为 helper 会验证父 PID）。
+
+~~~powershell
+$env:electron_config_cache = Join-Path $PWD 'node_modules/.cache/electron'
+npm.cmd install --ignore-scripts --no-audit --no-fund --cache=./node_modules/.cache/npm
+.\node_modules\.bin\install-electron.cmd
+~~~
+
+用户目录与日志为 `%TEMP%\DesktopCalendarShellLab`、`%TEMP%\DesktopCalendarShellLab\shell.jsonl`。日志追加写入，按 start 的 PID/时间划分实验。第二个终端可实时查看：
+
+~~~powershell
+Get-Content "$env:TEMP/DesktopCalendarShellLab/shell.jsonl" -Tail 6 -Wait
+~~~
+
+## 原生策略与证据
+
+main.js 持有 Compact 和 Global 两个互斥显示的 HWND。Compact 设置 skipTaskbar，初次显示前应用 TOOLWINDOW、清除 APPWINDOW，showInactive 后进入桌面层。Global 是可拖动、可缩放的无边框应用窗。普通点击产生焦点后才允许临时升到普通窗口带顶部；后台归位始终使用 NOACTIVATE。Compact 失焦后约 700 ms 重新检查当前模式、可见性、最小化及焦点。Tk 在复杂弹窗/同进程交互中还会延后复查，本实验只有这两个窗口。主动切回 Compact 或选择托盘“将 Compact 带到前台”会请求焦点。托盘“显示 Compact”仍用于非激活恢复。Compact 可选“切换为普通窗口”关闭失焦归位，两个窗口各有独立置顶开关。实验热键唤起 Global。
+
+win_integration.py 的窗口操作依赖 Tk widget，模块还间接导入 dpi_utils/Tk。window_probe.py 单独移植其中小段 HWND 算法：枚举含 SHELLDLL_DefView 的宿主，找不到则取 GetShellWindow，退出置顶带，按宿主的 GW_HWNDPREV 插入，缺少邻居时退到 HWND_BOTTOM。已恰在目标处则跳过第二次移动。Main 按顺序异步启动短命 Python helper，在 User32 向窗口发消息期间保持消息循环可运行，64 位句柄通过十六进制文本传递，User32 函数声明指针宽度；对原生写操作前复验目标属于父进程。无 SetParent、永久置顶、原生 addon 或业务后端。短命 helper 会增加探针延迟，日志不适合用来估计正式渲染性能。
+
+日志包含模式、窗口 HWND、调用前后前台 HWND、Electron 焦点/可见/最小化、原生可见位、bounds（DIP）、左上角物理坐标、屏幕 ID/缩放和 GetDpiForWindow。native.host/hostSource、hostAbove、above/below 可对照宿主及邻接关系。calls 记录插入目标、标志、返回值及 Win32 错误；查看 error、startup-error 或 tray-error 可区分 helper 启动、原生调用或托盘失败。IsWindowVisible 无法说明窗口是否被遮盖，需配合实际画面。点击“5 秒后记录状态”后可切换到其他应用或按 Win+D，留存桌面稳定后的 snapshot。
+
+## 人工验收单
+
+所有条目初始为 **待验**。在独立测试会话手工操作，记录 Windows 构建、屏幕/DPI、操作序列和日志时间。需要 Tk 对照时使用隔离数据的 v0.14.0 参考实例，与实验分轮观察。仅在已同意的实验会话内操作 Explorer 或休眠。实际通过、失败、可接受差异和未测分别登记。
+
+| 项目 | 操作与判据 |
+|---|---|
+| P0 1–2 桌面层 | 从其他应用前台启动后观察 Compact。将普通应用盖在挂件上再移开；普通应用能遮住，回到桌面可见且可点击。检查 hostAbove 是否为挂件，记录有无 BOTTOM 回退 |
+| P0 3–5 交互/归位 | 点击计数，再点击别的窗口并等待一秒。计数递增，切走后有 blur+700ms，归位前后前台仍是其他应用。隐藏后用托盘“显示 Compact”，检查 showInactive 和还原 Z 序均未抢焦点 |
+| P0 6–7 Shell 行为 | 依次人工按两次 Win+D，在显示桌面和恢复后分别记录实际可见性与点击行为，同条件对比 Tk。分别打开 Alt+Tab 和任务栏查看 Compact，检查无独立条目 |
+| P0 8–9 Global/切换 | 打开 Global，检查正常激活、任务栏/Alt+Tab、最小化及还原、标题栏拖动和边缘缩放；返回 Compact。手动切换三轮，核对始终只有一个可见窗口、同一对 HWND、焦点返回符合预期 |
+| P1 托盘、热键、透明度 | 隐藏/恢复两种模式，点透明度切换并验证按钮仍能命中。确认 Ctrl+Alt+Shift+F11 未分配给其他应用后点击“切换实验热键”，查看注册结果；唤起后再次点击注销。注册失败保留记录。托盘不可用时用 show / stop 命令 |
+| P1 显示器 | 如已有不同缩放的两个屏，将窗口拖过边界再切换模式，核对 DIP、物理位置与原生 DPI、文字和可点区域。没有该配置记未测 |
+| P1 Explorer / 唤醒 | 在独立会话人工分别重启 Explorer、休眠再恢复，查看 explorer/resume 日志、托盘图标唯一性及失焦 Compact 归位；原先隐藏的窗口应保持隐藏。未收到 TaskbarCreated 也需记录 |
+| P0 10 退出 | 通过退出按钮/托盘或 stop 结束。核对 quit 日志、实验 PID 及其子进程退出、图标消失、实验热键释放。无需终止其他进程 |
+
+七项离线替身测试覆盖 Z 序顺序、保持非激活标志、邻居回退、错误与句柄所有权。重验命令为 `python -B -m unittest -v test_window_probe`。GO 要求 P0 全部实机验证；出现明确差异须提交用户决定，关键行为无法实现则 NO-GO。
+
+## 本轮实验记录 · 2026-12-01
+
+使用 Node 24.19.0、npm 11.17.0，项目局部安装 Electron 45.5.0 Windows x64。核对实际 electron.exe 的产品版本、包内 path.txt 及官方 ZIP 与 npm 包附带的 SHA-256 清单，摘要为 `20155c8b8aa5b1f575f3757bdf21490e0bac2f19a65a26ce9ba99bcf9f2c69bd`。main/preload/renderer 均通过 node --check，已核对 HTML 本地资源和动作映射。定向测试 7 项通过、0 失败、0 跳过。未启动实验窗口；P0、P1、退出清理和 Tk 对照均待人工验收。
+
+## 用户实机反馈 · 2026-12-02
+
+- **P0 4（失焦归位）人工通过。** 点击其他应用后，Compact 正常归位，焦点留在被点击的应用。
+- **P0 6（连续 Win+D）人工通过。** 连续按两次 Win+D，用户确认 Compact 的可见性和点击行为符合预期。
+
+用户随后确认普通窗口覆盖、Alt+Tab、模式切换、托盘、透明度、拖动缩放和热键唤起 Global 表现正常。点击前移曾观察正常，同时报告 Compact 无法维持普通前台，两个模式缺少置顶。旧日志中点击时 HWND_TOP 成功且目标拥有焦点；这只能证明采样时的状态。已补充前台唤起、普通窗口模式和独立置顶。在这一轮记录时，上述组合仍待实机复验；后续 Phase 1 桌面壳已获接受。
+
+退出核对：4 个实验主 PID 均有 quit 日志，核查时均已退出；该实验路径下的 Electron 进程及窗口 helper 数量均为 0。日志可见热键注册和注销成功；本轮没有为证明退出后可重注册而占用热键，也没有目视检查退出后的托盘。87 条探针均来自同一显示器、scale 2、192 DPI。混合 DPI 尚无跨屏样本；如有不同缩放的两屏，可拖 Global 跨屏查看 scale、native.dpi 与按钮命中。Explorer 重启与休眠按用户决定跳过。
+
+本次仅修改 main.js、preload.js、renderer.js、index.html 和本记录。7 项原生替身测试、主进程窗口层级替身检查和三份 JS 语法检查通过；本轮未启动窗口。
+
+## Phase 2 · Python Backend Bridge
+
+**GO（2026-12-03）**。用户接受 Phase 1 桌面壳作为本轮基线。仍使用上文的 `npm.cmd start`、`npm.cmd run stop`。首次点击“后端实验”才加载独立面板，自动连接。Main 在 `%TEMP%\DesktopCalendarShellLab\bridge-profile` 启动隔离档案；关闭面板可重新打开，点“关闭后端”或退出实验释放目录租约。无需安装新依赖。
+
+| 层 | 入口和职责 |
+|---|---|
+| Renderer → Main | bridge.html、bridge-renderer.js、bridge-preload.js、bridge-panel.js。仅指定本地页面的主 frame 可以调用命名能力，Main 和 Python 双侧检查参数。窗口启用 sandbox/contextIsolation，Renderer 无 Node 接口。连接、关闭和查回执均通过 Main |
+| Main → Python | bridge.js 异步启动 backend.py；固定脚本和实验目录。逐行 UTF-8 JSON-RPC 2.0，最大帧 1 MiB，Main 最多 32 个在途请求。Python 顺序读取命令，业务和提醒进入同一 owner。stderr 独立，fd 1 仅用于协议 |
+| Python | desktop_calendar/bridge_runtime.py 复用 HeadlessRuntime 和 CalendarRuntime。open_desktop_storage 在业务线程取得会话；恢复时选用 epoch 对应 ChatJournal。模型、HTTP 和云端通道在默认面板中不启用。提醒由可停止的线程调度，实验投递端不发送系统通知 |
+
+协议版本为 1。方法为 `hello`、`health`、`subscribe`、`month`、`day`、`create`、`edit`、`delete`、`undo`、`receipt`、`shutdown`。month/day 接受 ISO 日期。月份结果用 month_grid_events、TimelineMonth 和 Flow 排道，返回六周日期桶、事项摘要、DDL 日期和分段。日查询用 agenda_items_on。实验写入限于创建（日期和标题）、改标题、按 ID 删除、共享 Undo。
+
+以下为协议形状示例，示例中的会话、修订及事项 ID 用短字符串代指真实值。写操作需原样带回快照的完整 cursor。
+
+~~~json
+{"jsonrpc":"2.0","id":7,"method":"day","params":{"date":"2026-12-02"}}
+{"jsonrpc":"2.0","id":7,"result":{"cursor":{"session":"run","seq":0,"revision":{"session":"calendar","generation":0},"epoch":"epoch"},"items":[]}}
+{"jsonrpc":"2.0","method":"calendar.changed","params":{"cursor":{"session":"run","seq":1,"revision":{"session":"calendar","generation":1},"epoch":"epoch"},"type":"events","operation":"client-op-001","ids":["event-id"],"first":"2026-12-02","last":"2026-12-02","visibleInvalidated":true}}
+~~~
+
+请求 ID 在一条管道中关联响应。operation 是独立的业务键；SQLite 将其与档案 epoch 一起记入既有事务回执。Pending revision 仍由原确认协议验证。owner 在工作单元前后比较仓储修订，确定发生提交后才发布通知；可用时带 EventChange/BatchChange 信息，辅助变更按可见范围失效。通知序号属于当前运行会话。输出线程至多缓存 32 条，拥塞时合并为带最新游标的失效通知。写响应与通知可能先后到达。Renderer 先监听，再连接和查询；通知、重连、页面重建或重新获得焦点时重取可见月份与日期，丢弃两份游标不一致或已过期的查询。
+
+排队压力返回 backend_busy。写超时、断管或进程丢失返回 execution_uncertain；UI 显示最近操作 ID，可手动查 SQLite 回执并核对可见数据。旧会话/修订写入被拒，手动重连不重放命令。旧 JSON 无持久操作回执，需按当前状态核对。Main 正常关闭 stdin，由后端排空已接收命令、停止生产者、关闭库和租约；异常关闭超过 15 秒才终止自己持有的子进程。实际恢复/权威切换通过原有离线 Lifecycle 完成，面板不提供迁移或恢复命令。
+
+**人工验收**：点击“后端实验”，确认协议 1 和 sqlite；创建一个测试事项，修改标题、删除、撤销，核对当天列表与变更序号。关闭面板再打开应读回同一事项；关闭后端再连接应保留数据并更换运行会话 ID。用 stop 退出整个实验后重新启动，确认同一实验档案可以重新取得租约。2026-12-03 用户确认上述人工验收全部通过。
+
+**离线重验**，从仓库根目录执行：
+
+~~~powershell
+python -B tools/run_tests.py -p test_bridge_runtime.py -p test_calendar_runtime.py
+node --test --test-timeout=30000 experiments/windows-shell/test-bridge.js
+~~~
+
+测试使用临时目录、脚本模型、本机回环 HTTP、替身远端传输和窗口替身。SQLite 初始化/恢复在 Windows 需要允许临时目录内的 NTFS 硬链接。
+
+2026-12-03 最终复验：Python Runtime/Bridge 37 项通过，Node/Python 管道与 Main IPC 6 项通过，两组均为 0 失败、0 跳过。实验后端还限制业务等待队列为 32 项，超额任务在执行前被拒绝。提交期间终止子进程后重开，事项和回执均不存在；提交后、响应前终止，重开只见一项及对应回执。脚本 Agent 的 propose_events、回环 HTTP 的修改及 Undo 均进入共享变更流。Phase 2 窗口验收见上方用户确认记录。
+
+## Phase 3 · Web 月历
+
+从仓库根目录启动普通实验档案，再从壳窗口打开“后端实验”即可对同一档案做跨入口操作。关闭月历只关闭该视图。退出整个实验使用壳上的“退出实验”，或执行 stop。
+
+~~~powershell
+npm.cmd --prefix experiments/windows-shell run calendar
+npm.cmd --prefix experiments/windows-shell run stop
+~~~
+
+人工性能验收使用独立规模档案。将以下 10000 替换为 100、300 或 1000 即可切换规模。seed 仅在首次运行时执行，目标已存在会拒绝覆盖。档案位于 `%TEMP%\DesktopCalendarShellLab-Render-10000\bridge-profile`，实验退出后保留。普通档案继续使用原 Phase 2 路径。
+
+~~~powershell
+cd experiments/windows-shell
+python -I -B calendar/seed.py 10000
+npm.cmd run calendar -- --fixture=10000
+npm.cmd run stop -- --fixture=10000
+~~~
+
+1. 规模档案打开 2026 年 8 月。核对 42 格、选中日期、跨日摘要、截止标志、工作日习惯和议程翻页。试上月、下月、今天和手动跳月。
+2. 在月历新增、改名、删除并撤销一个测试事项。在后端面板对同日事项改名，观察月历自动更新。后端断开时月历应清除可写快照。点击“刷新 / 重连”，再关闭和重开月历，核对持久化结果。
+3. 对全新启动的规模档案点击“测量切日与空闲资源”。保持窗口可见，等待测量完成。它做 30 次切日、6 次往返切月、对一个临时事项做 6 次改名并删除，最后静置 3 秒。直接复制窗口底部 JSON。Electron 明细按 PID 和进程类型报告工作集（KiB）与 CPU，Python 使用本进程工作集与 CPU 时间差。首屏同时报告 Renderer 导航起点至首次月历提交和 Main 进程已运行时间。已运行的壳再次打开视图只能测热宿主。退出使用相同 fixture 参数。
+
+### 实现及离线证据
+
+入口位于 calendar/。使用 React / React DOM 19.3.1、TypeScript 7.0.2、Vite 8.4.1、React 类型和现有 Electron 45.5.0。锁文件固定实验局部依赖。Vite 生成静态文件；Electron 用受控 preload 加载本地构建。生产 profiling 构建启用 React Profiler。日历、调试面板共享一个受租约保护的 Python Runtime；写入沿用原有 CRUD / Undo / 回执。Python 提供有效日期、截止日、颜色、习惯完成状态和并列顺序。日期格最多两条摘要，议程每页 16 项。
+
+`renderMonth` 每页最多 128 条当前六周记录，整批核对同一游标。已提交的单事项通知通过 `renderEvent` 取得一条最新投影及在受影响日期的插入位置。旧日期来自现有索引。连续游标才可应用补丁；批量失效、缺号或会话/epoch 变化重读当前可见月份。断线清空快照，异步请求编号阻止过期响应覆盖界面。React 挂载期注册一组通知和一个本地午夜定时器，卸载时清理。只缓存一个月。默认页面没有持续请求或动画。
+
+无窗口基准用真实 Python、SQLite、私有 stdio 及生产 React 构建，使用 CDP 替代 Electron IPC，独立 Chrome headless 绘制页面。夹具沿用 PERF-001 的活动月集中度、历史日期、持续天数、DDL 及工作日分布，另加一个有完成记录的习惯。下表耗时为 ms，交互终点是提交后两次 requestAnimationFrame 的绘制机会。工作集取 3 秒空闲末次采样。
+
+| 事项 | 切日 P50 / P95 | 切月 P50 / P95 | 改名 P50 / P95 | 首屏提交 | DOM 元素 | Python 工作集 KiB |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 16.7 / 16.8 | 25.3 / 33.9 | 49.8 / 51.6 | 600.7 | 241 | 34428 |
+| 300 | 16.7 / 16.8 | 16.6 / 16.7 | 33.3 / 33.5 | 641.2 | 305 | 35096 |
+| 1000 | 16.6 / 16.8 | 25.0 / 33.3 | 49.9 / 50.1 | 715.3 | 371 | 35856 |
+| 10000 | 16.6 / 16.8 | 88.9 / 265.6 | 133.3 / 141.7 | 1596.1 | 374 | 49756 |
+
+各档 30 次切日均产生 0 次业务 IPC、0 次扫描/日期展开/月投影、60 个日期格提交、30 次议程提交、270 条 MutationObserver 记录。React Profiler 累计渲染时间依次为 12.4、17.2、18.9、19.9 ms。DOM 记录、React 提交与屏幕实际重绘是不同指标。6 次改名各有 6 次单事项补充查询、6 次日期展开、0 次月投影、6 个日期格及 6 次议程提交。这里的扫描与展开计数只覆盖显示投影，业务写入仍有仓储校验和历史开销。
+
+六次切月（8 月与 9 月各三次）各档均产生 6 次投影扫描；依次展开 201、624、2097、20949 次，有效分页请求 6、6、12、93 次。万项下，六次切月累计 Python 投影函数 537.5 ms，Renderer 观测的查询往返 922.4 ms（包括 Python、序列化和测试传输）。六次单事项编辑的补充查询累计 Python 1.0 ms，查询往返 8.4 ms；包含六次写入、通知、补查和资源采样的管道窗口共上行 2934 字节、下行 6258 字节。四档 Python 的 3 秒空闲 CPU 差值均为 0，短样本受系统采样粒度影响。
+
+历史 Tk 的 300 项切日中位数 565→189 ms、另一千项夹具一次 42 格投影展开 46864→490 次各有独立口径。本次千项 8 月首次投影展开 490 次（累计 2594 减去往返六个月的 2097 及新增和六次改名的 7）。两者可核对业务路径与数量级，不能据此推算整机加速倍数。用户确认真实 Electron 人工验收通过，未发现阻断问题。Phase 3 结论为 **GO**。上表保留原无窗口测量口径，本次人工确认未提供新的量化数据。万项档案的切月、单事项写入及冷启动延迟列为后续性能优化候选。
+
+离线重跑，从仓库根目录执行。bench 使用安装的 Chrome，或由 CHROME_PATH 指向已有 Chrome/Edge 可执行文件。每档创建并清理自己的临时 SQLite 和浏览器档案。每行输出一份 JSON，可重定向保存。
+
+~~~powershell
+npm.cmd --prefix experiments/windows-shell/calendar run build
+node --test experiments/windows-shell/calendar/model.test.mjs
+python -B tools/run_tests.py -p test_bridge_projection.py -p test_bridge_runtime.py -p test_calendar_runtime.py
+node --test --test-timeout=30000 experiments/windows-shell/test-bridge.js
+node experiments/windows-shell/calendar/bench.mjs
+~~~

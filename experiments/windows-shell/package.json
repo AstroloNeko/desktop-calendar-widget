@@ -1,0 +1,15 @@
+{
+  "name": "desktop-calendar-shell-lab",
+  "version": "0.0.0",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "calendar": "npm --prefix calendar run build && electron . --calendar",
+    "start": "electron .",
+    "stop": "electron . --lab-quit",
+    "show": "electron . --lab-show"
+  },
+  "devDependencies": {
+    "electron": "45.5.0"
+  }
+}

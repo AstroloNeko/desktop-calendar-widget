@@ -1,0 +1,118 @@
+const { spawn } = require('node:child_process')
+const { EventEmitter } = require('node:events')
+const path = require('node:path')
+
+const limit = 1024 * 1024
+const writes = new Set(['create', 'edit', 'delete', 'undo'])
+
+class Bridge extends EventEmitter {
+  constructor(profile, { python = process.env.SHELL_LAB_PYTHON || 'python.exe', timeout = 10000,
+    launch = spawn } = {}) {
+    super()
+    this.profile = profile
+    this.python = python
+    this.timeout = timeout
+    this.launch = launch
+    this.pending = new Map()
+    this.serial = 0
+    this.wire = {requests:0, sent:0, received:0}
+  }
+
+  async start() {
+    if (this.child) throw new Error('backend_already_started')
+    this.closing = false
+    const child = this.launch(this.python, ['-I', '-B', path.join(__dirname, 'backend.py'), '--profile', this.profile],
+      { windowsHide: true, stdio: ['pipe','pipe','pipe'] })
+    this.child = child
+    this.closed = new Promise(resolve => child.once('close', resolve))
+    let buffer = Buffer.alloc(0)
+    let diagnostic = ''
+    const failed = reason => {
+      this.online = false
+      for (const [id, entry] of this.pending) {
+        clearTimeout(entry.timer)
+        entry.reject(new Error(writes.has(entry.method) ? 'execution_uncertain' : reason))
+        this.pending.delete(id)
+      }
+    }
+    child.stderr.on('data', chunk => { diagnostic = (diagnostic + chunk.toString()).slice(-2000) })
+    child.stdin.on('error', () => failed('pipe_closed'))
+    child.on('error', () => failed('spawn_failed'))
+    child.once('close', () => {
+      failed('backend_exited')
+      this.child = null
+      this.emit('offline', diagnostic.includes('directory_busy') ? 'directory_busy' : 'offline')
+    })
+    child.stdout.on('data', chunk => {
+      this.wire.received += chunk.length
+      try {
+        buffer = Buffer.concat([buffer, chunk])
+        let end
+        while ((end = buffer.indexOf(10)) >= 0) {
+          if (end > limit) throw new Error('oversize')
+          const msg = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, end)))
+          buffer = buffer.subarray(end + 1)
+          if (msg.jsonrpc !== '2.0') throw new Error('invalid_protocol')
+          if (msg.method === 'calendar.changed' && !('id' in msg)) this.emit('change', msg.params)
+          else {
+            if (!Number.isSafeInteger(msg.id) || ('error' in msg) === ('result' in msg))
+              throw new Error('invalid_response')
+            const entry = this.pending.get(msg.id)
+            if (!entry) continue // Timed-out request. Never replay.
+            this.pending.delete(msg.id)
+            clearTimeout(entry.timer)
+            if (msg.error) entry.reject(new Error(msg.error.message))
+            else entry.resolve(msg.result)
+          }
+        }
+        if (buffer.length > limit) throw new Error('oversize')
+      } catch {
+        failed('invalid_protocol')
+        child.stdin.end()
+      }
+    })
+    try {
+      this.hello = await this.request('hello', {version:1})
+      if (this.hello.version !== 1 || !this.hello.cursor?.session) throw new Error('incompatible_protocol')
+      await this.request('subscribe')
+      this.online = true
+      return this.hello
+    } catch (error) {
+      // Keep the startup error (e.g. missing interpreter). No writes were admitted.
+      try { await this.stop() } catch { /* Child already exited unsuccessfully. */ }
+      throw new Error(diagnostic.includes('directory_busy') ? 'directory_busy' : error.message)
+    }
+  }
+
+  request(method, params = {}) {
+    if (!this.child || this.closing) return Promise.reject(new Error('backend_offline'))
+    if (this.pending.size >= 32 || this.child.stdin.writableLength > limit)
+      return Promise.reject(new Error('backend_busy'))
+    const id = ++this.serial
+    const data = JSON.stringify({jsonrpc:'2.0', id, method, params}) + '\n'
+    if (Buffer.byteLength(data) > limit) return Promise.reject(new Error('oversize'))
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id)
+        reject(new Error(writes.has(method) ? 'execution_uncertain' : 'request_timeout'))
+      }, this.timeout)
+      this.pending.set(id, {method, timer, resolve, reject})
+      this.wire.requests++
+      this.wire.sent += Buffer.byteLength(data)
+      this.child.stdin.write(data)
+    })
+  }
+
+  async stop() {
+    const child = this.child
+    if (!child) return
+    this.closing = true
+    child.stdin.end() // Drain accepted frames, then Python closes producers, repository and lease on EOF.
+    const timer = setTimeout(() => child.kill(), 15000)
+    try {
+      const code = await this.closed
+      if (code !== 0) throw new Error('backend_exit_uncertain')
+    } finally { clearTimeout(timer) }
+  }
+}
+module.exports = { Bridge }

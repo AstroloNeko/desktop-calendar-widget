@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<title>Desktop Calendar Shell Lab</title>
+<link rel="stylesheet" href="shell.css">
+<header><strong id="mode"></strong> · Windows 窗口实验</header>
+<main>
+  <button data-action="click">点击计数 <output id="count">0</output></button>
+  <button data-action="switch" id="switch">切换模式</button>
+  <button data-action="pin" id="pin" aria-pressed="false">置顶</button>
+  <button data-action="auto-lower" id="layer" hidden>切换为普通窗口</button>
+  <button data-action="opacity">切换透明度</button>
+  <button data-action="snapshot">5 秒后记录状态</button>
+  <button data-action="hotkey">切换实验热键</button>
+  <button data-action="hide">隐藏</button>
+  <button data-action="quit">退出实验</button>
+  <button data-action="backend">后端实验</button>
+  <button data-action="calendar">真实月历</button>
+  <pre id="status" aria-label="窗口诊断"></pre>
+</main>
+<script src="renderer.js"></script>
+</html>

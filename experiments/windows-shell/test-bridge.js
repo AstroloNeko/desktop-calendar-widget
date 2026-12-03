@@ -1,0 +1,196 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs/promises')
+const os = require('node:os')
+const path = require('node:path')
+const { spawn } = require('node:child_process')
+const { once } = require('node:events')
+const { Bridge } = require('./bridge')
+
+const date = '2026-12-02'
+async function fixture(t) {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(),'calendar-bridge-test-'))
+  const profile = path.join(temp,'profile')
+  const clients = []
+  t.after(async () => {
+    for (const client of clients) await client.stop()
+    await fs.rm(temp,{recursive:true,force:true})
+  })
+  return options => {
+    const bridge = new Bridge(profile, options)
+    clients.push(bridge)
+    return bridge
+  }
+}
+
+test('one lease, concurrent request IDs, CRUD notifications, receipts, EOF and reconnect', async t => {
+  const make = await fixture(t)
+  const bridge = make()
+  const changes = []
+  const allChanges = new Promise(resolve => bridge.on('change', x => {
+    if (x.cursor.seq === 4) resolve()
+  }))
+  bridge.on('change', change => changes.push(change))
+  const hello = await bridge.start()
+  assert.equal(hello.storage,'sqlite')
+  await assert.rejects(make().start(), /directory_busy/)
+  const [day,month] = await Promise.all([bridge.request('day',{date}),bridge.request('month',{date})])
+  assert.deepEqual(day.items,[])
+  assert.deepEqual(month.blocks,[])
+  assert.deepEqual(day.cursor,month.cursor)
+  await assert.rejects(bridge.request('hello',{version:2}), /incompatible_protocol/)
+  await assert.rejects(bridge.request('health'), /handshake_required/)
+  await bridge.request('hello',{version:1})
+  await bridge.request('subscribe')
+  await assert.rejects(bridge.request('other'), /unknown_method/)
+  await assert.rejects(bridge.request('day',{path:'file'}))
+  const create = {cursor:day.cursor, operation:'create-001', title:'合成事项',date}
+  const id = (await bridge.request('create',create)).ids[0]
+  await assert.rejects(bridge.request('create',create),/stale_snapshot/)
+  async function write(method, operation, args={}) {
+    const {cursor} = await bridge.request('health')
+    return bridge.request(method,{cursor,operation,...args})
+  }
+  await write('edit','rename-001',{id,title:'已修改'})
+  await write('delete','delete-001',{id})
+  await write('undo','undo-001')
+  await allChanges
+  assert.deepEqual(changes.map(x=>x.cursor.seq),[1,2,3,4])
+  assert.equal((await bridge.request('day',{date})).items[0].title,'已修改')
+  await bridge.stop()
+  const next = await bridge.start()
+  assert.notEqual(hello.cursor.session,next.cursor.session)
+  assert.equal((await bridge.request('receipt',{operation:create.operation})).committedRevision,1)
+  await assert.rejects(write('create',create.operation,{date,title:'重复'}),/already_committed/)
+  const closed = bridge.closed
+  bridge.child.kill()
+  await closed
+  await assert.rejects(bridge.request('day',{date}), /backend_offline/)
+})
+
+// Same executable and protocol. Faults exist only in the isolated test child.
+function faultLaunch(mode) {
+  return (exe, args, options) => {
+    const code = `
+import os, runpy, sys
+from pathlib import Path
+entry = sys.argv[1]
+sys.path.insert(0,str(Path(entry).resolve().parents[2]))
+from desktop_calendar.bridge_runtime import BridgeRuntime
+from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
+original = BridgeRuntime.request
+def request(self, method, params):
+    assert 'tkinter' not in sys.modules and 'app' not in sys.modules
+    print('diagnostic only', flush=True)
+    if method == 'create' and MODE == 'during':
+        SqliteCalendarRepository._commit = lambda *args: os._exit(71)
+    result = original(self, method, params)
+    if method == 'create' and MODE == 'after':
+        os._exit(72)
+    return result
+BridgeRuntime.request = request
+sys.argv = sys.argv[1:]
+runpy.run_path(entry, run_name='__main__')
+`
+    return spawn(exe,['-I','-B','-c','MODE='+JSON.stringify(mode)+'\n'+code,...args.slice(2)],options)
+  }
+}
+for (const fault of ['during','after']) {
+  test('lost write response '+fault+' commit', async t => {
+    const make = await fixture(t)
+    const bridge = make({launch:faultLaunch(fault)})
+    const {cursor} = await bridge.start()
+    await assert.rejects(bridge.request('create',{cursor,date,title:'故障测试',operation:'fault-001'}),
+      /execution_uncertain/)
+    const next = make()
+    await next.start()
+    const receipt = await next.request('receipt',{operation:'fault-001'})
+    assert.equal(receipt.committedRevision,fault==='after' ? 1 : null)
+    assert.equal((await next.request('day',{date})).items.length,fault==='after' ? 1 : 0)
+  })
+}
+
+test('timeout after dispatch never replays; late response cannot complete a later request', async t => {
+  const make = await fixture(t)
+  const b = make()
+  await b.start()
+  // Pause only the test client's stdout reader after handshake. Real backend can commit.
+  b.child.stdout.pause()
+  b.timeout = 25
+  await assert.rejects(b.request('create',{date,title:'超时',operation:'timeout-001',cursor:b.hello.cursor}),
+    /execution_uncertain/)
+  b.timeout = 5000
+  b.child.stdout.resume()
+  assert.equal((await b.request('day',{date})).items.length,1)
+  assert.equal((await b.request('receipt',{operation:'timeout-001'})).committedRevision,1)
+})
+
+test('Main IPC routes reject other frames and paths; panel reload obtains current projection', async t => {
+  const { EventEmitter } = require('node:events')
+  const { pathToFileURL } = require('node:url')
+  const vm = require('node:vm')
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(),'bridge-panel-test-'))
+  const handlers = new Map()
+  let win
+  class MockWindow extends EventEmitter {
+    constructor(options) {
+      super()
+      const {additionalArguments,...preferences}=options.webPreferences
+      if (additionalArguments) assert.deepEqual(Array.from(additionalArguments),[])
+      assert.deepEqual({...preferences, preload:null},
+        {preload:null, sandbox:true,contextIsolation:true,nodeIntegration:false})
+      win = this
+      this.webContents = {setWindowOpenHandler(){},on(){},send(){}}
+    }
+    loadFile(file) { this.webContents.mainFrame = {url:pathToFileURL(file).href} }
+    isDestroyed() { return false }
+  }
+  const mod = {exports:{}}
+  const code = await fs.readFile(path.join(__dirname,'bridge-panel.js'),'utf8')
+  vm.runInNewContext(code, {module:mod,__dirname,require:name=>name==='electron' ?
+    {BrowserWindow:MockWindow,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)}} : require(name)})
+  const panel = mod.exports.bridgePanel(folder)
+  t.after(async()=>{ await panel.stop(); await fs.rm(folder,{recursive:true,force:true}) })
+  panel.open()
+  const invoke = (method,p={}) => handlers.get('bridge-'+method)(
+    {sender:win.webContents,senderFrame:win.webContents.mainFrame},p)
+  await assert.rejects(handlers.get('bridge-connect')({sender:{},senderFrame:{}}), /unauthorized_frame/)
+  await assert.rejects(invoke('connect',{profile:'elsewhere'}),/invalid_params/)
+  assert.equal(handlers.has('bridge-hello'), false)
+  const [a,b] = await Promise.all([invoke('connect'),invoke('connect')])
+  assert.equal(a.cursor.session,b.cursor.session)
+  await invoke('create',{date,title:'面板事项',operation:'panel-create',cursor:a.cursor})
+  const original=win
+  panel.openCalendar()
+  assert.equal((await invoke('renderMonth',{date,page:'0'})).rows[0].title,'面板事项')
+  await assert.rejects(handlers.get('bridge-renderMonth')(
+    {sender:win.webContents,senderFrame:original.webContents.mainFrame},{date,page:'0'}),/unauthorized_frame/)
+  win.emit('closed')
+  original.emit('closed')
+  panel.open()
+  assert.equal((await invoke('connect')).cursor.session,b.cursor.session)
+  assert.equal((await invoke('day',{date})).items[0].title,'面板事项')
+  await invoke('disconnect')
+  assert.equal(panel.running,false)
+})
+
+test('malformed frame, denied handshake, explicit shutdown, clean protocol stdout', async t => {
+  const make = await fixture(t)
+  const b = make()
+  const child = spawn(b.python,['-I','-B',path.join(__dirname,'backend.py'),'--profile',b.profile],
+    {windowsHide:true,stdio:['pipe','pipe','pipe']})
+  t.after(()=>{ if(child.exitCode===null) child.kill() })
+  const done = once(child,'close')
+  let stdout=''
+  child.stdout.setEncoding('utf8').on('data',data=>{stdout+=data})
+  child.stderr.resume()
+  const req=(id,method,params={})=>JSON.stringify({jsonrpc:'2.0',id,method,params})
+  child.stdin.end(['{',req(1,'day',{date}),req(2,'hello',{version:2}),req(3,'hello',{version:1}),req(4,'shutdown')].join('\n')+'\n')
+  assert.equal((await done)[0],0)
+  const rows=stdout.trim().split('\n').map(x=>JSON.parse(x))
+  assert.deepEqual(rows.map(r=>r.id),[null,1,2,3,4])
+  assert.equal(rows[0].error.code,-32700)
+  assert.equal(rows[1].error.message,'handshake_required')
+  assert.equal(rows[2].error.message,'incompatible_protocol')
+  assert.equal(rows[4].result.stopped,true)
+})

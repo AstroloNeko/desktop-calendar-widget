@@ -1,0 +1,191 @@
+import importlib.util
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+from unittest.mock import Mock, patch
+import urllib.request
+
+from calendar_core import Store
+from calendar_executor import SerialExecutor
+from desktop_calendar.bridge_runtime import BridgeRuntime
+from desktop_calendar.remote_service import RemoteWorker
+from desktop_calendar.storage.calendar_storage_lifecycle import LifecycleError
+from test_calendar_runtime import EphemeralProtection
+from test_calendar_chat import ScriptedProvider, tool
+
+
+class BridgeTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.directory = Path(temp.name) / 'profile'
+        self.changes = []
+        self.provider = ScriptedProvider([])
+        self.protector = EphemeralProtection()
+
+    def open(self, **options):
+        runtime = BridgeRuntime(self.directory, self.changes.append, provider=self.provider,
+                                protector=self.protector, **options)
+        self.addCleanup(runtime.stop)
+        return runtime
+
+    def test_direct_agent_http_and_undo_share_commit_stream(self):
+        r = self.open()
+        day = '2026-12-02'
+        def write(method, operation, **fields):
+            return r.request(method, dict(operation=operation, cursor=r.request('health', {})['cursor'], **fields))
+        event = write('create','direct-001',title='测试事项',date=day)['ids'][0]
+        self.assertEqual(len(self.changes),1)
+        self.assertEqual(r.request('month', {'date':day})['blocks'][0]['id'], event)
+        with self.assertRaisesRegex(ValueError,'回执'):
+            write('edit','direct-001',id=event,title='拒绝')
+        self.assertEqual(len(self.changes),1)
+        sid = r.service.new_session()['session_id']
+        r.request('renderMonth', dict(date=day,page='0'))
+        self.provider.replies = [tool('propose_events', {'action':'create',
+            'items':[{'fields':{'title':'实验记录','date':day}}]})]
+        result = r.service.send_message(sid,'新增事项，2026-12-02做实验记录','agent-create')
+        self.assertEqual(result['status'],'succeeded',result)
+        self.assertEqual(self.changes[-1]['type'],'events')
+        changed_id = self.changes[-1]['ids'][0]
+        patch_row = r.request('renderEvent',dict(date=day,id=changed_id))
+        self.assertEqual(patch_row['row']['title'],'实验记录')
+        self.assertEqual(patch_row['metrics']['projections'],0)
+        config = r._core.configuration
+        settings = {**config.load(),'http_enabled':True,'port':0,'token':'x'*48}
+        with patch.object(config, 'load', return_value=settings):
+            server = r.apply_http()
+        def post(route, body):
+            req = urllib.request.Request('http://127.0.0.1:'+str(server.port)+route,
+                data=json.dumps(body).encode(), headers={'Authorization':'Bearer '+settings['token'],
+                                                         'Content-Type':'application/json'})
+            with urllib.request.urlopen(req,timeout=5) as response:
+                return json.load(response)
+        self.provider.replies = [tool('preview_create', {'title':'HTTP测试','date':day})]
+        sid = post('/v1/sessions', {})['session_id']
+        result = post('/v1/chat/messages', dict(session_id=sid,message='新增事项，2026-12-02做HTTP测试',request_id='http-create'))
+        self.assertEqual(result['status'],'succeeded',result)
+        self.assertEqual(len(r.request('day',{'date':day})['items']),3)
+        write('undo','undo-001')
+        self.assertEqual(len(r.request('day',{'date':day})['items']),2)
+        self.assertEqual([x['cursor']['seq'] for x in self.changes],[1,2,3,4])
+        self.assertTrue(all(x['ids'] for x in self.changes))
+
+    def test_legacy_and_active_guard(self):
+        self.directory.mkdir()
+        legacy = Store(self.directory/'calendar_data.json')
+        legacy.save()
+        legacy.repository.close()
+        r = self.open()
+        self.assertEqual(r.request('health',{})['storage'],'json')
+        original = r.request('health',{})['cursor']
+        r.request('create',dict(cursor=original, operation='legacy-001', title='legacy', date='2026-12-02'))
+        with self.assertRaisesRegex(ValueError,'重新查询'):
+            r.request('create',dict(cursor=original, operation='legacy-001', title='legacy', date='2026-12-02'))
+        r.stop()
+        self.assertEqual(len(self.open().request('day',{'date':'2026-12-02'})['items']),1)
+
+    def test_restore_epoch_rejects_old_pending_cursor_and_receipts(self):
+        r = self.open()
+        manager = r.storage_session.manager
+        old_journal = r._core.journal.path
+        item = r.request('create',dict(cursor=r.request('health',{})['cursor'],operation='before-restore',
+                        title='实验记录',date='2026-12-02'))['ids'][0]
+        sid = r.service.new_session()['session_id']
+        self.provider.replies = [tool('query_events', {'keyword':'实验记录'})]
+        r.service.send_message(sid,'查询实验记录','query-experiment')
+        self.provider.replies = [tool('preview_delete', {'event_id':item})]
+        result = r.service.send_message(sid,'删除刚才那个实验记录','delete-experiment')
+        pending = result['pending_operation']
+        self.assertIsNotNone(pending,result)
+        self.assertEqual(len(self.changes),1)
+        old = r.request('health',{})['cursor']
+        r.stop()
+        backup = self.directory.parent/'backup.sqlite3'
+        manager.backup(backup)
+        manager.restore(backup,authorize_replacement=True,reminder_replay_reviewed=True)
+        new = self.open()
+        self.assertNotEqual(old_journal,new._core.journal.path)
+        with self.assertRaises(ValueError):
+            new.service.confirm_operation(sid,pending['operation_id'],revision=pending['revision'])
+        with self.assertRaisesRegex(ValueError,'重新查询'):
+            new.request('delete',dict(id=item,cursor=old,operation='old-candidate'))
+        self.assertEqual(len(self.changes),1)
+        self.assertIsNone(new.request('receipt',dict(operation='before-restore'))['committedRevision'])
+        self.assertEqual(new.request('day',{'date':'2026-12-02'})['items'][0]['id'],item)
+        path = new._store.data_file
+        new.stop()
+        path.unlink()
+        with self.assertRaises((LifecycleError,OSError)):
+            self.open()
+
+    def test_scheduler_and_remote_share_owner_and_stop(self):
+        r = self.open(notification_backend=Mock())
+        ticked = threading.Event()
+        owners = []
+        def tick(now):
+            owners.append(threading.get_ident())
+            ticked.set()
+            return 60000
+        listener = Mock(thread=None)
+        def isolated_worker(service, journal, **options):
+            return RemoteWorker(service, journal, client_factory=Mock(),
+                                notification_factory=lambda *args: listener, **options)
+        settings = dict(remote_enabled=True, remote_url='https://example.invalid',
+                        remote_token='synthetic-worker-token', remote_account='owner-one')
+        with patch.object(r._reminders,'tick',side_effect=tick), patch('calendar_runtime.RemoteWorker',
+                side_effect=isolated_worker), patch.object(r._core.configuration,'load',return_value=settings):
+            r.start_producers(remote=True)
+            self.assertTrue(ticked.wait(3))
+            worker = r._core.remote
+            self.assertIs(worker.service,r.service)
+            self.assertTrue(worker.thread.is_alive())
+            listener.configure.assert_called_once()
+            r.stop()
+        self.assertFalse(worker.thread.is_alive())
+        listener.stop.assert_called_once()
+        self.assertEqual(owners,[r.executor.owner])
+        self.assertFalse(r._timer.is_alive())
+
+    def test_notification_overflow_retains_detectable_latest_cursor(self):
+        script = Path(__file__).resolve().parents[1]/'experiments/windows-shell/backend.py'
+        spec = importlib.util.spec_from_file_location('bridge_protocol', script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        received = []
+        output = module.ChangeOutput(received.append)
+        for seq in range(1,34):
+            output.put(dict(cursor={'seq':seq}, type='events', visibleInvalidated=True))
+        with output:
+            pass
+        self.assertEqual(len(received),1)
+        self.assertEqual(received[0]['params']['type'],'invalidate')
+        self.assertEqual(received[0]['params']['cursor']['seq'],33)
+
+    def test_owner_queue_refuses_excess_work_before_execution(self):
+        executor = SerialExecutor(capacity=1)
+        self.addCleanup(executor.stop)
+        entered, release, queued = threading.Event(), threading.Event(), threading.Event()
+        def hold_owner():
+            entered.set()
+            release.wait(5)
+        with ThreadPoolExecutor(2) as callers:
+            first = callers.submit(executor, hold_owner)
+            try:
+                self.assertTrue(entered.wait(2))
+                put = executor._queue.put_nowait
+                def signal_put(task):
+                    put(task)
+                    queued.set()
+                with patch.object(executor._queue,'put_nowait',side_effect=signal_put):
+                    second = callers.submit(executor, lambda: 2)
+                    self.assertTrue(queued.wait(2))
+                    with self.assertRaisesRegex(ValueError,'队列已满'):
+                        executor(lambda: self.fail('Rejected work executed'))
+            finally:
+                release.set()
+            first.result()
+            self.assertEqual(second.result(),2)

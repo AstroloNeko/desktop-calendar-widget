@@ -1,0 +1,184 @@
+"""Leased, isolated composition for the Electron experiment. No GUI imports."""
+from calendar import Calendar
+from dataclasses import asdict
+from datetime import date, datetime, timedelta
+import logging
+from pathlib import Path
+import re
+import threading
+from uuid import uuid4
+
+from calendar_core import Event
+from desktop_calendar.bridge_projection import CalendarProjection
+from calendar_runtime import HeadlessRuntime
+from calendar_flow_layout import build_calendar_flow_layout
+from timeline_model import build_month_timeline
+from desktop_storage_startup import StartupOptions, open_desktop_storage
+from desktop_calendar.assistant.calendar_chat_tools import ChatError
+
+
+class BridgeRuntime(HeadlessRuntime):
+    def __init__(self, directory, notify, **options):
+        directory = Path(directory)
+        self.session_id = uuid4().hex
+        self.sequence = 0
+        self.render_view = CalendarProjection()
+        self.last_event_change = None
+        self.notify = notify
+        self._observing = False
+        self._wake = threading.Event()
+        self._timer = None
+        self._operation = None
+        super().__init__(None, session_factory=lambda: open_desktop_storage(
+            StartupOptions(isolated_directory=directory)), queue_capacity=32, **options)
+
+    def start_producers(self, *, remote=False):
+        with self._stop_lock:
+            if self.state != 'running':
+                raise ChatError('service_stopped', '运行时已停止')
+            if remote:
+                self._core.apply_remote()
+            if self._reminders is not None and self._timer is None:
+                self._timer = threading.Thread(target=self._schedule, name='bridge-reminders', daemon=True)
+                self._timer.start()
+
+    def _schedule(self):
+        delay = 0
+        while not self._wake.wait(delay):
+            try:
+                delay = max(.1, self.reminder_tick(datetime.now()) / 1000)
+            except Exception:
+                if self._wake.is_set():
+                    return
+                logging.exception('Reminder tick failed')
+                delay = 2
+
+    def stop(self, timeout=10):
+        with self._stop_lock:
+            if self.state == 'stopped':
+                return
+            self.state = 'stopping'
+            self._wake.set()
+        if self._timer:
+            self._timer.join(timeout)
+            if self._timer.is_alive():
+                raise ChatError('service_unavailable', '提醒任务尚未退出')
+        super().stop(timeout)
+
+    def cursor(self):
+        return dict(session=self.session_id, seq=self.sequence,
+                    revision=asdict(self._store.repository.revision()),
+                    epoch=self.storage_session.state.get('epoch'))
+
+    def _event_changed(self, change):
+        if change is not None:
+            self._hint = change
+        super()._event_changed(change)
+
+    def _dispatch(self, function):
+        def observe():
+            if self._observing:
+                return function()
+            self._observing = True
+            self._hint = self._operation = None
+            before = self._store.repository.revision()
+            try:
+                result = function()
+                if isinstance(result, dict) and not self._operation:
+                    self._operation = result.get('operation_id')
+                return result
+            finally:
+                self._observing = False
+                if not self._store.load_error and self._store.repository.revision() != before:
+                    self.sequence += 1
+                    changes = getattr(self._hint, 'changes', (self._hint,))
+                    self.last_event_change = changes[0] if len(changes) == 1 and hasattr(changes[0], 'event_id') else None
+                    ids = [c.event_id for c in changes if hasattr(c, 'event_id')]
+                    dates = getattr(self._hint, 'affected_dates', ())
+                    self.notify(dict(cursor=self.cursor(), type='events' if ids else 'invalidate',
+                                     ids=ids[:100], visibleInvalidated=True, operation=self._operation,
+                                     first=min(dates).isoformat() if dates else None,
+                                     last=max(dates).isoformat() if dates else None))
+        return self.executor(observe)
+
+    def _summary(self, item, day):
+        if isinstance(item, Event):
+            return dict(id=item.id, title=item.title, type=item.event_type, done=item.done,
+                        color=self._store.effective_event_color(item))
+        return dict(id=item.id, title=item.title, type='habit', done=item.is_done_on(day))
+
+    def _month(self, day):
+        first = Calendar().monthdatescalendar(day.year, day.month)[0][0]
+        buckets, ddl = self._store.month_grid_events(first, first + timedelta(days=41))
+        model = build_month_timeline(self._store, day.year, day.month)
+        layout = build_calendar_flow_layout(model)
+        return dict(days={d.isoformat(): [e.id for e in items] for d, items in buckets.items()},
+                    deadlines=sorted(d.isoformat() for d in ddl),
+                    events={e.id: self._summary(e, d) for d, items in buckets.items() for e in items},
+                    blocks=[dict(id=b.item.id, start=b.start_date.isoformat(), end=b.end_date.isoformat(),
+                                 lane=b.lane) for week in layout.weeks for b in week.blocks])
+
+    def request(self, method, params):
+        return self._call(lambda: self._request(method, params))
+
+    def _request(self, method, p):
+        fields = {'health': (), 'subscribe': (), 'month': ('date',), 'day': ('date',),
+                  'renderMonth': ('date','page'), 'renderEvent': ('date','id'),
+                  'receipt': ('operation',), 'create': ('date','title'), 'edit': ('id','title'),
+                  'delete': ('id',), 'undo': ()}
+        if method not in fields:
+            raise ChatError('unknown_method', '未知方法')
+        write = method in ('create','edit','delete','undo')
+        expected = set(fields[method])
+        if write:
+            expected.update(('cursor','operation'))
+        if set(p) != expected:
+            raise ValueError('字段无效')
+        for key in expected - {'cursor'}:
+            if not isinstance(p[key], str) or not 1 <= len(p[key].strip()) <= 200:
+                raise ValueError('字段无效')
+        if 'date' in p:
+            day = date.fromisoformat(p['date'])
+            if not 1900 <= day.year <= 2200:
+                raise ValueError('日期超出实验范围')
+        if 'operation' in p:
+            if not re.fullmatch(r'[a-zA-Z0-9_-]{8,64}', p['operation']):
+                raise ValueError('操作标识无效')
+            key = 'bridge:' + str(self.cursor()['epoch']) + ':' + p['operation']
+            receipt = getattr(self._store.repository, 'receipt', None)
+        if method == 'receipt':
+            row = receipt(key) if receipt else None
+            return dict(persistent=bool(receipt), committedRevision=row['committed_revision'] if row else None)
+        if method in ('health','subscribe'):
+            return dict(cursor=self.cursor(), storage='sqlite' if self.storage_session.sqlite else 'json',
+                        authority=self.storage_session.state['state'])
+        if method == 'month':
+            return dict(cursor=self.cursor(), **self._month(day))
+        if method == 'renderMonth':
+            if not re.fullmatch(r'[0-9]{1,8}', p['page']):
+                raise ValueError('页码无效')
+            return self.render_view.query(self._store, day, self.cursor(), page=int(p['page']))
+        if method == 'renderEvent':
+            return self.render_view.query(self._store, day, self.cursor(), identifier=p['id'],
+                                          change=self.last_event_change)
+        if method == 'day':
+            return dict(cursor=self.cursor(), items=[self._summary(x, day) for x in self._store.agenda_items_on(day)])
+        if p['cursor'] != self.cursor():
+            raise ChatError('stale_snapshot', '会话或版本已变化，请重新查询')
+        if receipt and receipt(key):
+            raise ChatError('already_committed', '操作已有回执，请重新查询')
+        self._operation = p['operation']
+        if method == 'undo':
+            change = self.undo(operation_id=key)
+            return dict(changed=change is not None)
+        if method == 'create':
+            candidate = self._store.make_quick_event(p['title'], day)
+            preview = self._core.events.preview_upsert(candidate)
+        elif method == 'edit':
+            preview = self._core.events.preview_patch(p['id'], {'title':p['title']})
+        else:
+            preview = self._core.events.preview_bulk([p['id']], 'delete')
+        result = self._core.events.commit(preview, operation_id=key)
+        if result.changed:
+            self._event_changed(result.change)
+        return dict(ids=list(result.event_ids), changed=result.changed)

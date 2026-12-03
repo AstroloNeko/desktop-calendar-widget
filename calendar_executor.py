@@ -1,15 +1,15 @@
 """Single-owner execution without Tk or platform APIs. Never retries a callable."""
 from concurrent.futures import Future, TimeoutError, CancelledError
-from queue import Queue
+from queue import Full, Queue
 import threading
 
 from desktop_calendar.assistant.calendar_chat_tools import ChatError
 
 
 class SerialExecutor:
-    def __init__(self, timeout=10):
+    def __init__(self, timeout=10, *, capacity=0):
         self.timeout = timeout
-        self._queue = Queue()
+        self._queue = Queue(maxsize=capacity)
         self._lock = threading.Lock()
         self._accepting = True
         self.owner = None
@@ -37,7 +37,10 @@ class SerialExecutor:
         with self._lock:
             if not self._accepting:
                 raise ChatError('service_stopped', '业务执行器已停止接收操作。')
-            self._queue.put((future, function))
+            try:
+                self._queue.put_nowait((future, function))
+            except Full:
+                raise ChatError('service_unavailable', '业务队列已满，操作尚未开始。') from None
         try:
             return future.result(timeout=self.timeout)
         except CancelledError:

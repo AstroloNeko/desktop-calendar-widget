@@ -1,0 +1,100 @@
+/** Isolated headless production React benchmark. CDP transport substitutes for Electron preload. */
+import {spawn,execFileSync} from 'node:child_process'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import os from 'node:os'
+import http from 'node:http'
+import {once} from 'node:events'
+import assert from 'node:assert/strict'
+import {Bridge} from '../bridge.js'
+
+const cwd=import.meta.dirname
+const pause=ms=>new Promise(r=>setTimeout(r,ms))
+const chrome=process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const python=process.env.SHELL_LAB_PYTHON || 'python.exe'
+async function one(count){
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'render-bench-'))
+  const bridge=new Bridge(path.join(dir,'bridge-profile'),{python,timeout:60000})
+  const staticFiles=new Map()
+  for(const name of ['index.html',...(await fs.readdir(path.join(cwd,'dist/assets'))).map(n=>'assets/'+n)])
+    staticFiles.set('/'+name,await fs.readFile(path.join(cwd,'dist',name)))
+  const server=http.createServer((req,res)=>{
+    const data=staticFiles.get(req.url)
+    res.writeHead(data?200:404,{'Content-Type':req.url.endsWith('.js')?'text/javascript':req.url.endsWith('.css')?'text/css':'text/html'})
+    res.end(data)
+  })
+  let child,ws,send,closed
+  try{
+    execFileSync(python,['-I','-B',path.join(cwd,'seed.py'),String(count),'--temporary-parent',dir],{windowsHide:true})
+    server.listen(0,'127.0.0.1');await once(server,'listening')
+    const profile=path.join(dir,'browser')
+    child=spawn(chrome,['--headless','--no-first-run','--disable-extensions','--disable-background-networking',
+      '--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'})
+    closed=once(child,'close')
+    let port
+    for(let n=0;n<150&&!port;n++){
+      try{port=Number((await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0])}catch{await pause(100)}
+    }
+    assert.ok(port,'Headless DevTools port missing')
+    const targets=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json()
+    ws=new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl)
+    await once(ws,'open')
+    let serial=0
+    const pending=new Map()
+    send=(method,params={})=>new Promise((resolve,reject)=>{
+      pending.set(++serial,{resolve,reject});ws.send(JSON.stringify({id:serial,method,params}))
+    })
+    const evaluate=async expression=>{
+      const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true})
+      if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text)
+      return r.result.value
+    }
+    ws.addEventListener('message',async e=>{
+      const msg=JSON.parse(e.data)
+      if(msg.id){const p=pending.get(msg.id);pending.delete(msg.id);if(p)(msg.error?p.reject:p.resolve)(msg.error||msg.result);return}
+      if(msg.method!=='Runtime.bindingCalled')return
+      const {id,method,p}=JSON.parse(msg.params.payload)
+      let result,error
+      try{
+        if(method==='connect')result=bridge.online?bridge.hello:await bridge.start()
+        else if(method==='resources')result={electron:[],python:await bridge.request('resources'),wire:{...bridge.wire}}
+        else if(['renderMonth','renderEvent','edit','create','delete','undo'].includes(method))result=await bridge.request(method,p)
+        else throw Error('unsupported')
+      }catch(e){error=String(e)}
+      await evaluate('reply('+JSON.stringify({id,result,error})+')')
+    })
+    bridge.on('change',data=>void evaluate('change('+JSON.stringify(data)+')'))
+    await send('Runtime.enable');await send('Page.enable');await send('Runtime.addBinding',{name:'rpc'})
+    await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+      let serial=0, pending=new Map(), subscribers=new Set()
+      window.reply=({id,result,error})=>{let p=pending.get(id);pending.delete(id);error?p.reject(Error(error)):p.resolve(result)}
+      window.change=c=>subscribers.forEach(f=>f(c))
+      window.bridge={fixtureDate:'2026-08-01',changed:f=>{subscribers.add(f);return ()=>subscribers.delete(f)},offline:()=>()=>{}}
+      for(const method of ['connect','renderMonth','renderEvent','edit','create','delete','undo','resources'])
+        bridge[method]=p=>new Promise((resolve,reject)=>{pending.set(++serial,{resolve,reject});rpc(JSON.stringify({id:serial,method,p}))})
+    `})
+    await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/index.html'})
+    async function until(expr,ms=60000){
+      const start=Date.now()
+      while(Date.now()-start<ms){if(await evaluate(expr))return;await pause(100)}
+      throw Error('Timed out: '+expr+' '+await evaluate('document.body.innerText.slice(-500)'))
+    }
+    await until("document.querySelectorAll('.day').length===42")
+    await evaluate(`(()=>{const el=document.querySelector('input[type=month]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'2026-08');el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))})()`)
+    await until("document.querySelector('h1').textContent.includes('08') && document.querySelectorAll('.day').length===42")
+    await evaluate("document.querySelector('main > footer button:last-of-type').click()")
+    await until("Boolean(document.querySelector('pre'))",120000)
+    const report=JSON.parse(await evaluate("document.querySelector('pre').textContent"))
+    assert.equal(report.selection.projectionRequests,0)
+    assert.equal(report.selection.cells,60);assert.equal(report.selection.agenda,30)
+    assert.equal(report.editDelta.cells,6);assert.equal(report.editDelta.agenda,6)
+    console.log(JSON.stringify({count,...report}))
+  }finally{
+    if(ws?.readyState===1){ws.send(JSON.stringify({id:100000,method:'Browser.close'}))}
+    if(child && child.exitCode===null){const timer=setTimeout(()=>child.kill(),5000);await closed;clearTimeout(timer)}
+    ws?.close();await bridge.stop();server.close()
+    await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:300})
+  }
+}
+for(const count of process.argv.slice(2).length?process.argv.slice(2).map(Number):[100,300,1000,10000])await one(count)
+

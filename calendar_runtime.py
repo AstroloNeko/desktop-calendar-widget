@@ -82,6 +82,13 @@ class CalendarRuntime:
             self.http.stop(wait_requests=wait, timeout=timeout)
             self.http = None
         if wait:
+            if self.remote:
+                for producer in (self.remote, getattr(self.remote, 'notifications', None)):
+                    thread = getattr(producer, 'thread', None)
+                    if thread:
+                        thread.join(timeout)
+                        if thread.is_alive():
+                            raise ChatError('service_unavailable', '远程任务仍在退出。')
             if not self.service.lock.acquire(timeout=timeout):
                 raise ChatError('service_unavailable', '模型请求尚未结束，关闭未完成。')
             self.service.lock.release()
@@ -210,27 +217,38 @@ class HeadlessRuntime:
     executor. Use events/mutations/query/snapshot/undo/redo instead of raw Store.
     """
     def __init__(self, data_file, *, provider=None, protector=None, configuration=None,
-                 journal=None, clock=time.time, notification_backend=None, timeout=10, repository_factory=None):
+                 journal=None, clock=time.time, notification_backend=None, timeout=10, repository_factory=None,
+                 session_factory=None, queue_capacity=0):
+        if session_factory and (data_file is not None or repository_factory is not None):
+            raise ValueError('A storage session owns the Store and Repository.')
+        self.storage_session = None
         self.state = 'starting'
         self._stop_lock = threading.Lock()
-        self.executor = SerialExecutor(timeout)
+        # A leased opener must finish transferring ownership before cleanup can run.
+        self.executor = SerialExecutor(None if session_factory else timeout, capacity=queue_capacity)
         self._core = None
         self._repository_closed = False
         try:
             def compose():
-                self._store = Store(Path(data_file), repository_factory=repository_factory)
+                self.storage_session = session_factory() if session_factory else None
+                self._store = self.storage_session.store if self.storage_session else Store(
+                    Path(data_file), repository_factory=repository_factory)
                 self._history = EventCommandHistory(self._store)
                 self._reminders = None
                 if notification_backend is not None:
                     from desktop_calendar.reminders.reminder_engine import ReminderEngine
                     self._reminders = ReminderEngine(self._store, notification_backend)
                 config = configuration or AIConfiguration(self._store.data_file.parent / 'ai-assistant', protector)
-                self._core = CalendarRuntime(self._store, self._history, self.executor,
-                    configuration=config, journal=journal, provider=provider, clock=clock,
+                active_journal = journal
+                if self.storage_session and active_journal is None:
+                    active_journal = ChatJournal(self.storage_session.journal_path, config.protector)
+                self._core = CalendarRuntime(self._store, self._history, self._dispatch,
+                    configuration=config, journal=active_journal, provider=provider, clock=clock,
                     writable=lambda: self.state == 'running',
-                    refresh=lambda change: self._invalidate_reminders(), habit_refresh=self._invalidate_reminders,
+                    refresh=self._event_changed, habit_refresh=self._invalidate_reminders,
                     reminders=self._reminders)
             self.executor(compose)
+            self.executor.timeout = timeout
             self.events = _OwnedService(self, self._core.events)
             self.mutations = _OwnedService(self, self._core.mutations)
             self.service = self._core.service
@@ -250,9 +268,15 @@ class HeadlessRuntime:
                 raise ChatError('service_unavailable', self._store.load_error or '运行时正在关闭。')
             result = function()
             if getattr(result, 'changed', False):
-                self._invalidate_reminders()
+                self._event_changed(getattr(result, 'change', None))
             return deepcopy(result)
-        return self.executor(owned)
+        return self._dispatch(owned)
+
+    def _dispatch(self, function):
+        return self.executor(function)
+
+    def _event_changed(self, change):
+        self._invalidate_reminders()
 
     def query(self, arguments):
         return self._call(lambda: self._core.gateway.query(deepcopy(arguments)))
@@ -266,8 +290,8 @@ class HeadlessRuntime:
                 categories=[asdict(c) for c in snapshot['categories']], date_states=snapshot['date_states'])
         return self._call(read)
 
-    def undo(self):
-        return self._call(lambda: self._history_change(self._history.undo))
+    def undo(self, *, operation_id=None):
+        return self._call(lambda: self._history_change(lambda: self._history.undo(operation_id=operation_id)))
 
     def redo(self):
         return self._call(lambda: self._history_change(self._history.redo))
@@ -275,7 +299,7 @@ class HeadlessRuntime:
     def _history_change(self, operation):
         result = operation()
         if result is not None:
-            self._invalidate_reminders()
+            self._event_changed(result)
         return result
 
     def _invalidate_reminders(self):
@@ -299,18 +323,17 @@ class HeadlessRuntime:
             if self.state == 'stopped':
                 return
             self.state = 'stopping'
-            try:
-                self._core.stop(wait=True, timeout=timeout)
-            finally:
-                try:
-                    if not self._repository_closed:
-                        self.executor(self._close_repository)
-                finally:
-                    self.executor.stop(timeout)
+            self._core.stop(wait=True, timeout=timeout)
+            if not self._repository_closed:
+                self.executor(self._close_repository)
+            self.executor.stop(timeout)
             self.state = 'stopped'
 
     def _close_repository(self):
-        self._store.repository.close()
+        if self.storage_session:
+            self.storage_session.close()
+        else:
+            self._store.repository.close()
         self._repository_closed = True
 
     def __enter__(self):
