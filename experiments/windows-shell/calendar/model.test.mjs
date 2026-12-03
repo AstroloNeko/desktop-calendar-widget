@@ -42,6 +42,21 @@ test('late month response cannot overwrite navigation or revive disposed view',a
   const late=v.load('old');await Promise.resolve();v.dispose();finish(f.page());await late
   assert.equal(v.month,null)
 })
+
+test('a consecutive presentation commit advances the cursor without reprojecting; a gap reloads',async()=>{
+  const f=fixture(),v=f.view
+  await v.load('current')
+  const month=v.month,tick=v.domainTick
+  await v.change({type:'presentation',ids:[],cursor:cursor(2)})
+  assert.equal(v.month,month)
+  assert.equal(v.month.cursor.seq,2)
+  assert.equal(v.domainTick,tick)
+  assert.equal(f.pages,1)
+  f.setSeq(4)
+  await v.change({type:'presentation',ids:[],cursor:cursor(4)})
+  assert.equal(f.pages,2)
+  v.dispose()
+})
 test('mixed revisions across pages and changed era trigger current-view reload',async()=>{
   const f=fixture(),v=f.view
   let calls=0

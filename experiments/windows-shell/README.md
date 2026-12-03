@@ -164,7 +164,7 @@ node experiments/windows-shell/calendar/bench.mjs
 
 ## Phase 4A · Compact
 
-**Pending Acceptance**。从仓库根目录启动和退出，使用已有 Electron、锁定的前端依赖和隔离的 bridge-profile。若同一实验档案的旧诊断壳仍在运行，先从其菜单退出，再启动 Compact。托盘隐藏、切换窗口或关闭调试面板均保留同一后端会话。
+**GO**。用户已完成真实 Electron 人工验收，未发现重大功能性 Bug；视觉表现阶段性接受，后续统一精修。从仓库根目录启动和退出，使用已有 Electron、锁定的前端依赖和隔离的 bridge-profile。若同一实验档案的旧诊断壳仍在运行，先从其菜单退出，再启动 Compact。托盘隐藏、切换窗口或关闭调试面板均保留同一后端会话。
 
 ~~~powershell
 npm.cmd --prefix experiments/windows-shell run compact
@@ -189,8 +189,36 @@ npm.cmd --prefix experiments/windows-shell run stop
 3. 切换月份与日期。需要已填充样本时，按 Phase 3 的 seed 步骤准备独立规模档案，启动和退出命令均附加 `-- --fixture=10000`。
 4. 用另一普通窗口覆盖挂件，点击挂件再失焦，检查桌面归位、普通模式和置顶。隐藏到托盘并唤回，退出重开后核对窗口偏好。
 
-离线验证使用 372 DIP 宽、1.5 倍缩放的无窗口 Chrome，检查 Modern/Slate 强调色、折叠、快速输入保留和页面横向溢出。最终万项样本 30 次切日 P50/P95 为 16.7/16.8 ms，业务 IPC 为零；60 个日期格与 30 次议程提交。6 次单日改标题只补查 6 个事项、展开 6 次有效日期，未重建月份。屏幕观感及 Win32 窗口行为仍待上述人工验收。
+离线验证使用 372 DIP 宽、1.5 倍缩放的无窗口 Chrome，检查 Modern/Slate 强调色、折叠、快速输入保留和页面横向溢出。最终万项样本 30 次切日 P50/P95 为 16.7/16.8 ms，业务 IPC 为零；60 个日期格与 30 次议程提交。6 次单日改标题只补查 6 个事项、展开 6 次有效日期，未重建月份。实际窗口验收结论见本节开头。
 
 ~~~powershell
 node experiments/windows-shell/calendar/bench.mjs --compact 10000
+~~~
+
+## Phase 4B · Global 工作台
+
+**Pending Acceptance**。沿用 Phase 4A 的隔离启动方式。在 Compact 的“···”菜单选择“打开 Global 工作台”，或从托盘打开 Global。在 Global 标题栏选择“返回 Compact”。这两个入口使用原有的两个 BrowserWindow 和同一个 Python 子进程。退出整套实验使用 stop 命令。
+
+~~~powershell
+npm.cmd --prefix experiments/windows-shell run compact
+npm.cmd --prefix experiments/windows-shell run stop
+~~~
+
+| Tk 工作台中的行为 | 本轮 Web 实现 |
+| --- | --- |
+| GlobalHeader、GlobalSidebar、Flow 和 Timeline 切换 | 标题栏保留切窗、置顶和隐藏；工具栏切月、回今天、切换三个视图。两窗口独立保存几何与置顶；隐藏窗口卸载业务视图并释放订阅，再显示时按新快照恢复 |
+| 月格和当日日程 | 复用六周 View、Day 和 Agenda。日期与事项分开选择，右栏展示日程、选中事项和可用的写入入口 |
+| TimelineMonth、CalendarFlowLayout | Python 处理有效日期、工作日中断、月界、跨周分段、占道及折叠风险。Flow 显示可见三道及每日隐藏计数；连续单事项提交仅展开该事项、重排旧/新有效日期涉及的周。序号缺口或会话变化重建可见月份 |
+| 时间轴固定名称列、按事项排序、日期滚动 | CSS 固定名称列与可横滚日期轴，显示连续有效日期段和 DDL，每页最多 32 个事项。分页代替 Tk Canvas 的滚动行窗口 |
+| 分类栏、搜索定位 | 分类多选收纳到工具栏。显式搜索复用 EventSearchIndex，每次最多 20 个事项及日期导航结果，可跨月并临时显示被过滤的目标。完整命令面板、编辑对话框和批量操作尚未迁移 |
+| 右侧详情、拖宽和窄窗布局 | 宽窗停靠，窄窗堆叠。分隔条支持指针及方向键。拖动更新 CSS 变量，释放时沿 Store.save_preferences 保存宽度；支持折叠、快速新增、改名、删除和 Undo。AI 侧栏及复杂编辑留待后续阶段 |
+
+Bridge 新增 workspace（按月、视图、分类、分页和可选目标定位）、workspaceState、workspaceSearch、setDisplay 和 setSidebar。偏好写入校验游标；仅表现偏好变化时推进现有游标。业务写入沿用已有服务和回执。显示模块按需加载，工作台缓存一个期间和筛选组合，搜索仅在提交时构建索引。
+
+300 项 Slate 合成夹具使用无窗口 Chrome、真实 Python/SQLite 和测试传输。10 次 Flow 单击、改变视口、侧栏拖动期间均为零业务查询和零 Python 排道；拖动释放后 1 次偏好写入。10 次同月切日零业务 IPC，原有 42 个日期格 DOM 节点保留，选中属性共变化 20 次。Timeline 首页面 32 行。3 轮隐藏/恢复后每轮监听器数量均为 0/1，Python PID 保持一致。历史 Tk PERF-001 的 165 / 690 / 707 ms 采用其他计时边界，不作倍数比较。
+
+**实机验收**：在两个主题下切换 Compact / Global，检查任务栏、Alt+Tab、置顶、焦点和重开后的各自几何；在月历切日，在 Flow 点击跨周块，在 Timeline 翻页、横滚并选择事项；用分类与搜索定位，核对右栏日期、标题、DDL 和自定义颜色。尝试拖宽、折叠、缩窄窗口及改名/撤销，再从另一窗口核对更新。专项视觉精修留待 UI Polish Sprint。
+
+~~~powershell
+node experiments/windows-shell/calendar/bench.mjs --global 300
 ~~~

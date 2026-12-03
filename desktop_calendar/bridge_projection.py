@@ -23,7 +23,7 @@ class CalendarProjection:
         offsets = [(d-first).days for d in dates if first <= d <= last]
         if offsets:
             return dict(id=event.id, title=event.title, color=store.effective_event_color(event),
-                        kind=event.event_type, rank=EVENT_TYPE_RANK[event.event_type], order=order,
+                        kind=event.event_type, category=event.category_id, rank=EVENT_TYPE_RANK[event.event_type], order=order,
                         days=offsets, done=offsets if event.done else [], span=len(dates)>1,
                         deadline=(dates[-1]-first).days if store.event_has_deadline(event) and not event.done else -1)
 

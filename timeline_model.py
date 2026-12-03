@@ -187,6 +187,10 @@ def _timeline_item(store: Store, event: Event, period_start: date, period_end: d
     )
 
 
+def timeline_sort_key(item):
+    return item.completed, item.start_date, EVENT_TYPE_RANK[item.task_type], item.created_at, item.id
+
+
 def build_month_timeline(
     store: Store,
     year: int,
@@ -222,13 +226,7 @@ def build_month_timeline(
     items = tuple(
         sorted(
             items,
-            key=lambda item: (
-                item.completed,
-                item.start_date,
-                EVENT_TYPE_RANK[item.task_type],
-                item.created_at,
-                item.id,
-            ),
+            key=timeline_sort_key,
         )
     )
     return TimelineMonth(year, month, period_start, period_end, days, items)

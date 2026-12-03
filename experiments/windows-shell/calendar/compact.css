@@ -1,4 +1,4 @@
-.compact {
+.compact,.workspace {
   --background:#f7f6f2; --surface:#faf9f6; --text:#25262b; --muted:#686b73;
   --line:#d8d7d2; --accent:#6273d9; --selected:#f1f2f7; --hover:#ececf3;
   --pressed:#e0e1ea; --control:#f2f1ed; --disabled:#777a83; --today:#f1f2fc;
@@ -8,7 +8,7 @@
   margin:0; padding:8px 10px; min-height:100vh; max-width:none;
   color:var(--text); background:var(--background); font:var(--body-size) var(--font);
 }
-.compact[data-theme="slate"] {
+:is(.compact,.workspace)[data-theme="slate"] {
   --background:#fafaf8; --surface:#fcfcfa; --text:#0f172a; --muted:#475569;
   --line:#e2e8f0; --accent:#4f46e5; --selected:#f1f5f9; --hover:#eef2ff;
   --pressed:#e0e7ff; --control:#f0f1ef; --disabled:#68798d; --today:#eef2ff;

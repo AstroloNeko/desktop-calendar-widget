@@ -33,6 +33,7 @@ if (compactClient) {
     if (saved && typeof saved==='object') geometry=saved
   } catch { /* First launch or unreadable window preferences. */ }
   if (geometry.pinned === true) pinned.add('compact')
+  if (geometry.global?.pinned===true) pinned.add('global')
   autoLower=geometry.autoLower !== false
 }
 function storedSize(value, fallback, min, max) {
@@ -157,18 +158,19 @@ async function start() {
   log('start', { electron: process.versions.electron, windows: require('node:os').release() })
   for (const target of ['compact', 'global']) {
     const compact = target === 'compact'
-    const calendar = compact && compactClient
-    const savedPosition = calendar && Number.isInteger(geometry.x) && Number.isInteger(geometry.y) &&
-      screen.getAllDisplays().some(({workArea:a})=>geometry.x>=a.x && geometry.x<a.x+a.width-60 &&
-        geometry.y>=a.y && geometry.y<a.y+a.height-28)
+    const calendar = compactClient
+    const bounds=compact?geometry:(geometry.global||{})
+    const savedPosition = calendar && Number.isInteger(bounds.x) && Number.isInteger(bounds.y) &&
+      screen.getAllDisplays().some(({workArea:a})=>bounds.x>=a.x && bounds.x<a.x+a.width-60 &&
+        bounds.y>=a.y && bounds.y<a.y+a.height-28)
     const win = new BrowserWindow({ title: name + ' ' + target, show: false, frame: false,
-      ...(savedPosition?{x:geometry.x,y:geometry.y}:{}),
-      width: calendar ? storedSize(geometry.width,372,320,6000) : compact ? 400 : 720,
-      height: calendar ? storedSize(geometry.height,548,315,4000) : compact ? 370 : 520,
+      ...(savedPosition?{x:bounds.x,y:bounds.y}:{}),
+      width: calendar ? storedSize(bounds.width,compact?372:1100,320,6000) : compact ? 400 : 720,
+      height: calendar ? storedSize(bounds.height,compact?548:720,315,4000) : compact ? 370 : 520,
       minWidth: calendar ? 320 : undefined, minHeight: calendar ? 315 : undefined,
       resizable: calendar || !compact, skipTaskbar: compact, backgroundColor: '#f7f6f2',
       webPreferences: { preload: path.join(__dirname, calendar ? 'bridge-preload.js' : 'preload.js'),
-        additionalArguments: calendar ? ['--compact-client', ...(fixture ? ['--render-fixture'] : [])] : [],
+        additionalArguments: calendar ? ['--'+target+'-client', ...(fixture ? ['--render-fixture'] : [])] : [],
         sandbox: true, contextIsolation: true, nodeIntegration: false } })
     wins.set(target, win)
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -181,6 +183,8 @@ async function start() {
     for (const event of ['focus', 'blur', 'hide', 'show', 'minimize', 'restore', 'moved', 'resized']) {
       win.on(event, () => {
         if (!ready || closing) return
+        if (calendar && ['show','hide','minimize','restore'].includes(event))
+          win.webContents.send('lab-active',win.isVisible()&&!win.isMinimized())
         if (calendar && (event==='moved'||event==='resized')) {
           clearTimeout(geometryTimer)
           geometryTimer=setTimeout(()=>sample(win,'snapshot','geometry-settled'),200)
@@ -199,11 +203,12 @@ async function start() {
       })
     }
     if (calendar) {
-      backendPanel = require('./bridge-panel').bridgePanel(root)
-      backendPanel.attachCompact(win)
+      backendPanel ??= require('./bridge-panel').bridgePanel(root)
+      if(compact)backendPanel.attachCompact(win)
+      else backendPanel.attachGlobal(win)
       await win.loadFile(path.join(__dirname,'calendar','dist','index.html'))
-      win.setAlwaysOnTop(pinned.has('compact'))
-      win.setOpacity(geometry.opacity===0.8?0.8:1)
+      win.setAlwaysOnTop(pinned.has(target))
+      if(compact)win.setOpacity(geometry.opacity===0.8?0.8:1)
     } else await win.loadFile(path.join(__dirname, 'index.html'), { query: { mode: target } })
     const data = await sample(win, compact ? 'compact-style' : 'snapshot', 'created')
     if (closing) return
@@ -241,6 +246,10 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
     if (data.command === 'quit') app.quit()
     else if (argv.includes('--calendar')) openCalendar()
     else show(mode, true)
+  })
+  ipcMain.handle('lab-active',event=>{
+    const win=[...wins.values()].find(w=>w.webContents===event.sender)
+    return Boolean(win && event.senderFrame===win.webContents.mainFrame && win.isVisible()&&!win.isMinimized())
   })
   ipcMain.on('lab-action', (event, action) => {
     const win = wins.get(mode)
@@ -300,6 +309,7 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
     const compact=wins.get('compact')
     if (compactClient && compact && !compact.isDestroyed()) {
       try {fs.writeFileSync(compactSettings,JSON.stringify({...geometry,...compact.getBounds(),
+        global:{...wins.get('global').getBounds(),pinned:pinned.has('global')},
         opacity:compact.getOpacity(),autoLower,pinned:pinned.has('compact')}))}
       catch(error){log('compact-settings-error',{error:error.message})}
     }

@@ -11,9 +11,11 @@ function bridgePanel(root) {
   const calendarUrl = pathToFileURL(calendarFile).href
   let calendar
   let compact
+  let globalWindow
   let panel
   let connecting
   function publish(channel, data) {
+    if(globalWindow && !globalWindow.isDestroyed())globalWindow.webContents.send(channel,data)
     if (compact && !compact.isDestroyed()) compact.webContents.send(channel,data)
     if (panel && !panel.isDestroyed()) panel.webContents.send(channel, data)
     if (calendar && !calendar.isDestroyed()) calendar.webContents.send(channel, data)
@@ -21,6 +23,8 @@ function bridgePanel(root) {
   bridge.on('change', data => publish('bridge-change', data))
   bridge.on('offline', reason => publish('bridge-offline', reason))
   const shapes = {connect:[], disconnect:[], health:[], day:['date'], month:['date'],
+    workspaceSearch:['text'],
+    workspace:['date','mode','page','filter'],workspaceState:[],setDisplay:['mode','cursor'],setSidebar:['width','open','cursor'],
     renderMonth:['date','page'], renderEvent:['date','id'], resources:[], compactInfo:[],
     create:['date','title','operation','cursor'], edit:['id','title','operation','cursor'],
     delete:['id','operation','cursor'], undo:['operation','cursor'], receipt:['operation']}
@@ -28,8 +32,11 @@ function bridgePanel(root) {
     ipcMain.handle('bridge-' + method, async (event, p = {}) => {
       const trusted = (window, address) => window && event.sender === window.webContents &&
         event.senderFrame === window.webContents.mainFrame && event.senderFrame.url === address
-      if (!trusted(panel,url) && !trusted(calendar,calendarUrl) && !trusted(compact,calendarUrl)) throw new Error('unauthorized_frame')
-      const keys=method==='create' && p && Object.hasOwn(p,'kind') ? [...required,'kind','color'] : required
+      if (!trusted(panel,url) && !trusted(calendar,calendarUrl) && !trusted(compact,calendarUrl) &&
+          !trusted(globalWindow,calendarUrl)) throw new Error('unauthorized_frame')
+      let keys=required
+      if(method==='create' && p && Object.hasOwn(p,'kind'))keys=[...required,'kind','color']
+      if(method==='workspace' && p && Object.hasOwn(p,'focus'))keys=[...required,'focus']
       if (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).length !== keys.length ||
           keys.some(k => !Object.hasOwn(p,k))) throw new Error('invalid_params')
       for (const k of keys) {
@@ -39,7 +46,7 @@ function bridgePanel(root) {
               !Number.isSafeInteger(c.seq) || c.seq < 0 || !(c.epoch === null || /^[a-f0-9]{32}$/.test(c.epoch)) ||
               !c.revision || Object.keys(c.revision).length !== 2 || typeof c.revision.session !== 'string' ||
               c.revision.session.length > 128 || !Number.isSafeInteger(c.revision.generation)) throw new Error('invalid_cursor')
-        } else if (typeof p[k] !== 'string' || !p[k].trim() || p[k].length > 200) throw new Error('invalid_params')
+        } else if (typeof p[k] !== 'string' || !p[k].trim() || p[k].length > (k==='filter'?8192:200)) throw new Error('invalid_params')
       }
       if (method === 'connect') {
         if (bridge.closing && bridge.child) throw new Error('backend_stopping')
@@ -56,6 +63,7 @@ function bridgePanel(root) {
     })
   }
   return {
+    attachGlobal(win) { globalWindow=win },
     attachCompact(win) { compact = win },
     openCalendar() {
       if (calendar) { calendar.show(); return }

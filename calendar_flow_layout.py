@@ -114,13 +114,17 @@ def _candidate_blocks(model: TimelineMonth, weeks: list[list[date]]) -> list[lis
     return candidates
 
 
-def build_calendar_flow_layout(model: TimelineMonth, *, max_visible_lanes: int = 3) -> CalendarFlowLayout:
+def build_calendar_flow_layout(model: TimelineMonth, *, max_visible_lanes: int = 3,
+                               week_indexes: Optional[set[int]] = None) -> CalendarFlowLayout:
     """Project the existing Timeline model into weekly lanes without recalculating task dates."""
     max_visible_lanes = max(1, max_visible_lanes)
     weeks = calendar.Calendar(firstweekday=calendar.MONDAY).monthdatescalendar(model.year, model.month)
-    candidates = _candidate_blocks(model, weeks)
+    candidates = _candidate_blocks(model, [week if week_indexes is None or i in week_indexes else []
+                                            for i,week in enumerate(weeks)])
     flow_weeks: list[CalendarFlowWeek] = []
     for week_index, week in enumerate(weeks):
+        if week_indexes is not None and week_index not in week_indexes:
+            continue
         lane_ends: list[int] = []
         blocks: list[CalendarFlowBlock] = []
         hidden_counts = [0] * 7

@@ -51,6 +51,7 @@ export class Month {
   }
 }
 export class View {
+  domainTick=0
   ddlVersion=0
   api:API
   update:()=>void
@@ -90,6 +91,7 @@ export class View {
         first??=result;rows.push(...result.rows);page=result.next
       }while(page!==null)
       this.month=new Month(first.days,rows,first.cursor)
+      this.domainTick++
       this.ddlVersion++
     }catch(e){if(t===this.ticket)this.error=String(e)}
     finally{if(t===this.ticket){this.pending=false;this.update()}}
@@ -97,6 +99,10 @@ export class View {
   async change(c:Change){
     const m=this.month
     if(m && sameEra(c.cursor,m.cursor) && (equal(c.cursor,m.cursor)||c.cursor.seq<m.cursor.seq))return
+    if(m && !this.pending && c.type==='presentation' && sameEra(c.cursor,m.cursor) &&
+        c.cursor.seq===m.cursor.seq+1 && c.cursor.revision.generation>m.cursor.revision.generation){
+      m.cursor=c.cursor;this.update();return
+    }
     if(!m || this.pending || !sameEra(c.cursor,m.cursor)|| c.cursor.seq!==m.cursor.seq+1 ||
         c.cursor.revision.generation<=m.cursor.revision.generation || c.type!=='events'||c.ids.length!==1){
       if(this.date)await this.load(this.date)
@@ -110,6 +116,7 @@ export class View {
       if(t!==this.ticket)return
       if(p.reload||!equal(p.cursor,c.cursor)){await this.load(this.date);return}
       this.record(p.metrics,start);m.apply(c.ids[0],p)
+      this.domainTick++
       if('ddlChanged' in p && p.ddlChanged)this.ddlVersion++
     }catch(e){if(t===this.ticket){this.error=String(e);this.month=null}}
     finally{if(t===this.ticket){this.pending=false;this.update()}}

@@ -1,4 +1,4 @@
-import {Profiler,useCallback,useEffect,useLayoutEffect,useReducer,useRef,useState} from 'react'
+import {lazy,Profiler,Suspense,useCallback,useEffect,useLayoutEffect,useReducer,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {View,type API,type Row} from './model'
 import './modern.css'
@@ -10,10 +10,11 @@ import {Day,Agenda} from './calendar-components'
 import {iso,today} from './dates'
 import {commits} from './metrics'
 const empty:Row[]=[]
+let compactDate='',compactMonth=''
 function App(){
   const [,refresh]=useReducer(n=>n+1,0)
   const [view]=useState(()=>new View(window.bridge,refresh))
-  const [now,setNow]=useState(today),[selected,select]=useState(()=>window.bridge.fixtureDate||today())
+  const [now,setNow]=useState(today),[selected,select]=useState(()=>compactDate||window.bridge.fixtureDate||today())
   const [title,setTitle]=useState(''),[editing,setEditing]=useState(''),[message,msg]=useState('')
   const [kind,setKind]=useState('general'),[color,setColor]=useState('#6687f2')
   const [report,setReport]=useState(''),[measuring,measure]=useState(false)
@@ -32,9 +33,9 @@ function App(){
     setOpen(choice);localStorage.setItem('compact.agenda',choice)
     window.compactShell?.act(agendaOpen?'collapse-agenda':'expand-agenda')
   }
-  const choose=useCallback((date:string)=>{select(date);setEditing('');setTitle('')},[])
+  const choose=useCallback((date:string)=>{compactDate=date;select(date);setEditing('');setTitle('')},[])
   useEffect(()=>{
-    alive.current=true;view.mount();void view.load(window.bridge.fixtureDate||today())
+    alive.current=true;view.mount();void view.load(compactMonth||window.bridge.fixtureDate||today())
     const observer=new MutationObserver(records=>{commits.mutations+=records.length})
     if(!compact || window.bridge.fixtureDate)observer.observe(document.getElementById('root')!,{subtree:true,attributes:true,childList:true,characterData:true})
     let timer:ReturnType<typeof setTimeout>
@@ -46,6 +47,7 @@ function App(){
     firstCommit.current=performance.now();if(!compact || window.bridge.fixtureDate)cold.current=window.bridge.resources().catch(String)
   }},[m])
   const go=(date:string)=>{
+    compactMonth=date
     choose(date)
     if(!view.month || view.date.slice(0,7)!==date.slice(0,7))void view.load(date)
   }
@@ -104,5 +106,20 @@ function App(){
     {(!compact||window.bridge.fixtureDate)&&<button disabled={!m||measuring} onClick={()=>void run()}>{measuring?'测量中…':'测量切日与空闲资源'}</button>}
     <output role="status">{view.error||message||infoError||(view.pending?'正在读取…':compact?'':'合成档案')}</output></footer>{report&&<pre>{report}</pre>}</main>
 }
-createRoot(document.getElementById('root')!).render(<Profiler id="calendar" onRender={(_id,_phase,ms)=>{commits.reactMs+=ms}}><App/></Profiler>)
+declare global {interface Window {calendarHost?:{mode:'compact'|'global';active():Promise<boolean>;onActive(f:(v:boolean)=>void):()=>void}}}
+const Workspace=lazy(()=>import('./workspace'))
+function Host(){
+  const host=window.calendarHost
+  const [active,show]=useState(!host)
+  useEffect(()=>{
+    if(!host)return
+    let changed=false
+    const off=host.onActive(v=>{changed=true;show(v)})
+    void host.active().then(v=>{if(!changed)show(v)})
+    return ()=>{changed=true;off()}
+  },[host])
+  if(!active)return null
+  return host?.mode==='global'?<Suspense fallback={<p>正在打开工作台…</p>}><Workspace/></Suspense>:<App/>
+}
+createRoot(document.getElementById('root')!).render(<Profiler id="calendar" onRender={(_id,_phase,ms)=>{commits.reactMs+=ms}}><Host/></Profiler>)
 

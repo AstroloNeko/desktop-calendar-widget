@@ -11,6 +11,7 @@ from uuid import uuid4
 from calendar_core import Event
 from desktop_preferences import normalize_theme_name
 from desktop_calendar.bridge_projection import CalendarProjection
+from desktop_calendar.bridge_workspace import WorkspaceProjection
 from calendar_runtime import HeadlessRuntime
 from calendar_flow_layout import build_calendar_flow_layout
 from timeline_model import build_month_timeline
@@ -24,6 +25,7 @@ class BridgeRuntime(HeadlessRuntime):
         self.session_id = uuid4().hex
         self.sequence = 0
         self.render_view = CalendarProjection()
+        self.workspace = WorkspaceProjection()
         self.last_event_change = None
         self.notify = notify
         self._observing = False
@@ -82,6 +84,7 @@ class BridgeRuntime(HeadlessRuntime):
                 return function()
             self._observing = True
             self._hint = self._operation = None
+            self._presentation = False
             before = self._store.repository.revision()
             try:
                 result = function()
@@ -91,12 +94,17 @@ class BridgeRuntime(HeadlessRuntime):
             finally:
                 self._observing = False
                 if not self._store.load_error and self._store.repository.revision() != before:
+                    previous = dict(self.cursor(),revision=asdict(before))
                     self.sequence += 1
+                    if self._presentation:
+                        for cache in (self.workspace,self.render_view):
+                            if cache.cursor==previous:
+                                cache.cursor=self.cursor()
                     changes = getattr(self._hint, 'changes', (self._hint,))
                     self.last_event_change = changes[0] if len(changes) == 1 and hasattr(changes[0], 'event_id') else None
                     ids = [c.event_id for c in changes if hasattr(c, 'event_id')]
                     dates = getattr(self._hint, 'affected_dates', ())
-                    self.notify(dict(cursor=self.cursor(), type='events' if ids else 'invalidate',
+                    self.notify(dict(cursor=self.cursor(), type='presentation' if self._presentation else 'events' if ids else 'invalidate',
                                      ids=ids[:100], visibleInvalidated=True, operation=self._operation,
                                      first=min(dates).isoformat() if dates else None,
                                      last=max(dates).isoformat() if dates else None))
@@ -124,6 +132,9 @@ class BridgeRuntime(HeadlessRuntime):
 
     def _request(self, method, p):
         fields = {'health': (), 'subscribe': (), 'month': ('date',), 'day': ('date',),
+                  'workspace': ('date','mode','filter','page'), 'workspaceState': (), 'setDisplay': ('mode','cursor'),
+                  'setSidebar': ('width','open','cursor'),
+                  'workspaceSearch': ('text',),
                   'renderMonth': ('date','page'), 'renderEvent': ('date','id'), 'compactInfo': (),
                   'receipt': ('operation',), 'create': ('date','title'), 'edit': ('id','title'),
                   'delete': ('id',), 'undo': ()}
@@ -131,6 +142,8 @@ class BridgeRuntime(HeadlessRuntime):
             raise ChatError('unknown_method', '未知方法')
         write = method in ('create','edit','delete','undo')
         expected = set(fields[method])
+        if method=='workspace' and 'focus' in p:
+            expected.add('focus')
         if method == 'create' and 'kind' in p:
             expected.update(('kind','color'))
         if write:
@@ -138,7 +151,7 @@ class BridgeRuntime(HeadlessRuntime):
         if set(p) != expected:
             raise ValueError('字段无效')
         for key in expected - {'cursor'}:
-            if not isinstance(p[key], str) or not 1 <= len(p[key].strip()) <= 200:
+            if not isinstance(p[key], str) or not 1 <= len(p[key].strip()) <= (8192 if key=='filter' else 200):
                 raise ValueError('字段无效')
         if 'date' in p:
             day = date.fromisoformat(p['date'])
@@ -155,6 +168,36 @@ class BridgeRuntime(HeadlessRuntime):
         if method in ('health','subscribe'):
             return dict(cursor=self.cursor(), storage='sqlite' if self.storage_session.sqlite else 'json',
                         authority=self.storage_session.state['state'])
+        if method == 'workspace':
+            return self.workspace.query(self._store,day,p,self.cursor(),self.last_event_change)
+        if method=='workspaceSearch':
+            from event_search import EventSearchIndex
+            results=EventSearchIndex.from_store(self._store).query(p['text'],limit=20)
+            return dict(cursor=self.cursor(),rows=[
+                dict(id=r.key if r.document else '',title=r.title,date=str(r.document.start if r.document else r.target_date))
+                for r in results if r.document or r.target_date])
+        if method == 'workspaceState':
+            return dict(mode=self._store.settings.get('web_global_view',self._store.settings.get('global_display_mode','timeline')),
+                        theme=normalize_theme_name(self._store.settings.get('theme')),
+                        width=self._store.settings.get('web_sidebar_width',280),
+                        opened=self._store.settings.get('web_sidebar_open',True),
+                        categories=[dict(id=c.id,name=c.name) for c in self._store.categories])
+        if method in ('setDisplay','setSidebar'):
+            if p['cursor'] != self.cursor():
+                raise ChatError('stale_snapshot','视图快照已过期')
+            if method=='setSidebar':
+                if p['open'] not in ('yes','no') or not re.fullmatch(r'[0-9]{3}',p['width']) or not 200<=int(p['width'])<=540:
+                    raise ValueError('侧栏尺寸无效')
+                prefs=dict(web_sidebar_width=int(p['width']),web_sidebar_open=p['open']=='yes')
+            else:
+                if p['mode'] not in ('flow','timeline','calendar'):
+                    raise ValueError('视图无效')
+                prefs=dict(web_global_view=p['mode'])
+                if p['mode']!='calendar':
+                    prefs['global_display_mode']=p['mode']
+            self._presentation=True
+            self._store.save_preferences(prefs)
+            return {}
         if method == 'compactInfo':
             now = datetime.now()
             pinned, regular = self._store.grouped_ddl_events(now)

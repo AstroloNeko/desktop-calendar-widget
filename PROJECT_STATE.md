@@ -2,9 +2,13 @@
 
 当前发布版本为 v0.14.0，上一正式版为 `v0.13.1`（`adfc4af`）。发布从 `codex/v0140-integration` 和本地工作树 `build/v0140-integration` 完成。客户端功能来自 `133b3ff`，GitHub 主线治理来自 `05ece56`。云端运行时代码基线为 `a2b1d59`，由云端负责人维护。
 
+## Electron Phase 4B · Global 工作台（2026-12-03）
+
+从 `56d9d27` 接续。Global 原生窗口按需加载 React 工作台，与 Compact 共用同一个隔离 Runtime。月历复用六周索引，Flow 复用 Python 周排道，Timeline 复用 TimelineMonth 排序并按 32 项分页。右栏拖动只改变 CSS 宽度，释放时保存偏好。300 项 Slate 无窗口夹具中，Flow 单击、切日、缩放和拖宽过程均为零业务查询。**Pending Acceptance**，待真实 Electron 切窗、焦点、几何恢复及右栏操作验收。[迁移清单与实机步骤](experiments/windows-shell/README.md#phase-4b--global-工作台)
+
 ## Electron Phase 4A · Compact（2026-12-03）
 
-从已验收的 `f019c48` 接续。Compact 直接加载同一 React 工程，复用桌面壳、隔离档案、Backend Bridge 和六周增量投影，增加 Modern / Slate、DDL 分区、快速添加选项和可折叠日程。万项合成档案无窗口复验中，30 次切日产生 60 个日期格提交、30 次议程提交和零业务 IPC，P95 为 16.8 ms。**Pending Acceptance**，真实窗口的主题观感、DPI、拖动缩放和桌面层行为待用户验收。[迁移清单与启动方法](experiments/windows-shell/README.md#phase-4a--compact)
+从已验收的 `f019c48` 接续。Compact 直接加载同一 React 工程，复用桌面壳、隔离档案、Backend Bridge 和六周增量投影，增加 Modern / Slate、DDL 分区、快速添加选项和可折叠日程。万项合成档案无窗口复验中，30 次切日产生 60 个日期格提交、30 次议程提交和零业务 IPC，P95 为 16.8 ms。**GO**。用户已完成真实 Electron 人工验收，未发现重大功能性 Bug。当前视觉表现作为阶段性实现接受，统一留待 UI Polish Sprint。[迁移清单与启动方法](experiments/windows-shell/README.md#phase-4a--compact)
 
 ## Electron Phase 3 · Web 月历渲染（2026-12-03）
 
