@@ -29,10 +29,12 @@
   position: fixed;
   inset-inline-start: var(--gap, .5rem);
   bottom: var(--gap, .5rem);
-  z-index: 5;
+  z-index: var(--z-menu, 50);
   padding: var(--gap, .5rem);
-  background: var(--surface, Canvas);
-  border: 1px solid var(--line, GrayText);
+  background: var(--surface-popover, var(--surface, Canvas));
+  border: 1px solid var(--border-popover, var(--line, GrayText));
+  border-radius: var(--radius-md, .5rem);
+  box-shadow: var(--shadow-popover, none);
 }
 [data-schedule] { touch-action: none; }
 [data-preview]::after { content: ' → ' attr(data-preview); color: var(--text, CanvasText); }

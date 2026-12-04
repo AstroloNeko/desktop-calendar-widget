@@ -1,11 +1,18 @@
-import {useEffect,useState,type ReactNode} from 'react'
+import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react'
 import type {CompactInfo,DeadlineGroup} from './model'
+import {ChevronDownIcon,MoreHorizontalIcon} from './icons'
 
-interface Layer {pinned:boolean;autoLower:boolean}
+export interface Layer {pinned:boolean;autoLower:boolean}
 declare global {
   interface Window {
     compactShell?:{act(action:string):void;onLayer(listener:(s:Layer)=>void):()=>void}
   }
+}
+
+export function useWindowLayer(){
+  const [layer,setLayer]=useState<Layer>({pinned:false,autoLower:true})
+  useEffect(()=>window.compactShell?.onLayer(setLayer),[])
+  return layer
 }
 
 export function useCompactInfo(version:number,connected:boolean){
@@ -28,25 +35,150 @@ export function useCompactInfo(version:number,connected:boolean){
   return {info,error}
 }
 
-export function IconButton({label,onClick,children}:{label:string;onClick:()=>void;children:ReactNode}){
-  return <button type="button" title={label} aria-label={label} onClick={onClick}>{children}</button>
+export function IconButton({label,onClick,children,className,disabled,pressed}:{
+  label:string
+  onClick:()=>void
+  children:ReactNode
+  className?:string
+  disabled?:boolean
+  pressed?:boolean
+}){
+  return <button
+    type="button"
+    className={className}
+    title={label}
+    aria-label={label}
+    aria-pressed={pressed}
+    disabled={disabled}
+    onClick={onClick}
+  >{children}</button>
 }
 
-export function WindowMenu({theme,changeTheme,pin,opacity}:{theme:string;changeTheme:()=>void;pin:()=>void;opacity:()=>void}){
-  const [layer,setLayer]=useState<Layer>({pinned:false,autoLower:true})
-  useEffect(()=>window.compactShell?.onLayer(setLayer),[])
-  const act=(action:string)=>window.compactShell?.act(action)
-  return <details className="window-menu"><summary title="窗口菜单" aria-label="窗口菜单">···</summary>
-    <div><button onClick={changeTheme}>主题 · {theme==='modern'?'Modern':'Slate'}</button><button onClick={()=>act('switch')}>打开 Global 工作台</button>
-    <button aria-pressed={layer.pinned} onClick={pin}>{layer.pinned?'取消置顶':'置顶'}</button>
-    <button disabled={layer.pinned} onClick={()=>act('auto-lower')}>{layer.autoLower?'切换为普通窗口':'启用桌面归位'}</button>
-    <button onClick={opacity}>切换透明度</button><button onClick={()=>act('backend')}>后端诊断</button>
-    <button onClick={()=>act('chat')}>独立 AI 助理</button><button onClick={()=>act('quit')}>退出</button></div></details>
+export function WindowMenu({theme,layer,canEdit,changeTheme,pin,opacity,onCategories,onUndo,onRedo}:{
+  theme:string
+  layer:Layer
+  canEdit:boolean
+  changeTheme:()=>void
+  pin:()=>void
+  opacity:()=>void
+  onCategories?:()=>void
+  onUndo?:()=>void
+  onRedo?:()=>void
+}){
+  const ref=useRef<HTMLDetailsElement>(null)
+  useEffect(()=>{
+    const closeOutside=(e:MouseEvent)=>{
+      if(ref.current?.open && e.target instanceof Node && !ref.current.contains(e.target))ref.current.open=false
+    }
+    const closeEsc=(e:KeyboardEvent)=>{
+      if(e.key==='Escape' && ref.current?.open)ref.current.open=false
+    }
+    document.addEventListener('click',closeOutside)
+    document.addEventListener('keydown',closeEsc)
+    return ()=>{document.removeEventListener('click',closeOutside);document.removeEventListener('keydown',closeEsc)}
+  },[])
+  const act=(action:string)=>{if(ref.current)ref.current.open=false;window.compactShell?.act(action)}
+  const run=(fn?:()=>void)=>()=>{if(ref.current)ref.current.open=false;fn?.()}
+
+  return <details ref={ref} className="window-menu">
+    <summary className="icon-btn" title="窗口菜单" aria-label="窗口菜单">
+      <MoreHorizontalIcon size={14}/>
+    </summary>
+    <div role="menu" aria-label="窗口菜单">
+      {/* First button MUST stay theme toggle for contract compatibility */}
+      <button type="button" role="menuitem" onClick={run(changeTheme)}>
+        <span>主题 · {theme==='modern'?'Modern':'Slate'}</span>
+        <kbd>切换</kbd>
+      </button>
+      <button type="button" role="menuitem" onClick={()=>act('switch')}>
+        <span>打开 Global 工作台</span>
+      </button>
+      <button type="button" role="menuitem" onClick={()=>act('chat')}>
+        <span>独立 AI 助理</span>
+      </button>
+      <hr/>
+      {onCategories&&<button type="button" role="menuitem" disabled={!canEdit} onClick={run(onCategories)}>
+        <span>管理事项分类…</span>
+      </button>}
+      {onUndo&&<button type="button" role="menuitem" disabled={!canEdit} onClick={run(onUndo)}>
+        <span>撤销</span>
+        <kbd>Ctrl+Z</kbd>
+      </button>}
+      {onRedo&&<button type="button" role="menuitem" disabled={!canEdit} onClick={run(onRedo)}>
+        <span>重做</span>
+        <kbd>Ctrl+Y</kbd>
+      </button>}
+      <hr/>
+      <button type="button" role="menuitem" aria-pressed={layer.pinned} onClick={run(pin)}>
+        <span>{layer.pinned?'取消窗口置顶':'窗口置顶'}</span>
+      </button>
+      <button type="button" role="menuitem" disabled={layer.pinned} onClick={()=>act('auto-lower')}>
+        <span>{layer.autoLower?'切换为普通窗口':'启用桌面归位'}</span>
+      </button>
+      <button type="button" role="menuitem" onClick={run(opacity)}>
+        <span>切换窗口透明度</span>
+      </button>
+      <hr/>
+      <button type="button" role="menuitem" onClick={()=>act('backend')}>
+        <span>后端诊断</span>
+      </button>
+      <button type="button" role="menuitem" className="menu-danger" onClick={()=>act('quit')}>
+        <span>退出桌面月历</span>
+      </button>
+    </div>
+  </details>
 }
 
-export function Deadlines({group,title,edit}:{group?:DeadlineGroup;title:string;edit:(row:{id:string;kind:string})=>void}){
+function formatCnMd(isoDateTime:string){
+  const m=Number(isoDateTime.slice(5,7))
+  const d=Number(isoDateTime.slice(8,10))
+  return m && d ? `${m}月${d}日` : isoDateTime.slice(5,10)
+}
+
+export function Deadlines({group,title,variant='pinned',edit}:{
+  group?:DeadlineGroup
+  title:string
+  variant?:'pinned'|'regular'
+  edit:(row:{id:string;kind:string})=>void
+}){
   if(!group?.total)return null
-  return <section className="deadlines"><h3>{title} <small>{group.total}</small></h3>
-    {group.rows.map(r=><div key={r.id} style={{borderColor:r.color}}><button onClick={()=>edit({id:r.id,kind:'ddl'})}>{r.title}</button>
-      <time dateTime={r.end}>{r.end.slice(5).replace('T',' ')}</time></div>)}</section>
+
+  const items=<div className="deadlines-list">
+    {group.rows.map(r=>{
+      const md=formatCnMd(r.end)
+      const tierLabel=r.tier==='overdue'?' · 已逾期':r.tier==='due_soon'?' · 24小时内':''
+      return <button
+        type="button"
+        key={r.id}
+        className="deadline-row"
+        data-tier={r.tier}
+        style={{'--item-color':r.color} as CSSProperties}
+        onClick={()=>edit({id:r.id,kind:'ddl'})}
+      >
+        <span className="deadline-title" title={r.title}>{r.title}</span>
+        <time dateTime={r.end} className="deadline-time">{md}{tierLabel}</time>
+      </button>
+    })}
+  </div>
+
+  if(variant==='regular'){
+    return <details className="deadlines deadlines-regular">
+      <summary className="deadlines-head">
+        <span className="deadlines-title-wrap">
+          <ChevronDownIcon size={12} className="deadlines-chevron"/>
+          <h3>{title}</h3>
+        </span>
+        <span className="deadlines-count tabular-nums">{group.total} 项</span>
+      </summary>
+      {items}
+    </details>
+  }
+
+  return <section className="deadlines deadlines-pinned" aria-label={title}>
+    <div className="deadlines-head">
+      <h3>{title}</h3>
+      <span className="deadlines-count tabular-nums">{group.total} 项</span>
+    </div>
+    {items}
+  </section>
 }

@@ -1,0 +1,323 @@
+/* ==========================================================================
+   Desktop Calendar — Unified Design System Tokens (Phase 4G-1A)
+   Orthogonal dimensions:
+     [data-theme="modern" | "slate"]      (reserved: "frosted")
+     [data-color-mode="light"]            (reserved: "dark")
+     [data-material="solid"]              (reserved: "mica" | "acrylic")
+   Single source of truth for Compact, Global, Editor, Chat & Settings.
+   ========================================================================== */
+
+:root,
+[data-theme="modern"],
+[data-theme="modern"][data-color-mode="light"],
+[data-theme="modern"][data-material="solid"] {
+  /* --- Surface Ladder (Modern: warm paper elevation) --- */
+  --bg-window: #f5f4ef;
+  --surface-header: #faf9f6;
+  --surface-panel: #faf9f6;
+  --surface-card: #ffffff;
+  --surface-card-hover: #fafafe;
+  --surface-card-done: #f3f2ed;
+  --surface-secondary: #efeee9;
+  --surface-subtle: #ecebe5;
+  --surface-input: #ffffff;
+  --surface-popover: #ffffff;
+
+  /* --- Ink & Typography Hierarchy --- */
+  --text-primary: #25262b;
+  --text-secondary: #5c606a;
+  --text-muted: #696d78;
+  --text-outside: #a4a7b0;
+  --text-disabled: #8f929b;
+  --text-done: #858891;
+  --text-on-accent: #ffffff;
+
+  /* --- Borders & Hairlines --- */
+  --border-window: #d4d3cd;
+  --border-subtle: #e5e4de;
+  --border-control: #d3d1ca;
+  --border-control-hover: #bcbab2;
+  --border-input: #d2d0c9;
+  --border-popover: #d4d3cd;
+
+  /* --- Accent & Interaction States (exact #6273d9 contract for Modern) --- */
+  --accent: #6273d9;
+  --accent-hover: #5364ca;
+  --accent-pressed: #4656b8;
+  --accent-soft: #eaedf9;
+  --accent-border: #c5cdf0;
+  --state-hover: #ecebe7;
+  --state-pressed: #e2e1dc;
+  --state-selected: #eef0f9;
+  --focus-ring: color-mix(in srgb, var(--accent) 82%, transparent);
+
+  /* --- Calendar, DDL & Semantic Status --- */
+  --weekend-fg: #a65252;
+  --today-bg: #ebedfa;
+  --ddl-fg: #c63c49;
+  --ddl-ring: #d9515d;
+  --ddl-bg: #fcecef;
+  --ddl-border: #efc7cb;
+  --ddl-panel-bg: #fbf4f3;
+  --ddl-panel-border: #ebcbca;
+  --ddl-overdue-bg: #fae6e7;
+  --ddl-overdue-fg: #b6303d;
+  --ddl-soon-bg: #fbf1e3;
+  --ddl-soon-fg: #8c5416;
+  --urgent-fg: #9c5914;
+  --urgent-bg: #fbf1e4;
+  --urgent-border: #ecd1ae;
+  --habit-fg: #2a6f59;
+  --habit-bg: #eaf5f0;
+  --habit-border: #cde5da;
+  --todo-fg: #4e5b96;
+  --todo-bg: #eef0fa;
+  --todo-border: #d4daf2;
+  --status-leave-fg: #965c16;
+  --status-leave-bg: #f6efe4;
+  --status-holiday-fg: #a44d39;
+  --status-holiday-bg: #f6edea;
+  --status-festival-fg: #6b57a8;
+  --status-workday-fg: #586173;
+  --dot-done: #c4c6cd;
+  --danger-fg: #c23643;
+  --danger-bg: #fcebed;
+  --danger-border: #efc4c9;
+
+  /* --- Typography Scale & Windows Native Font Stack --- */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --text-2xs: 10px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-md: 14px;
+  --text-title: 17px;
+
+  /* --- Geometry, Spacing & Elevation --- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --gap: 6px;
+  --control-height: 28px;
+  --control-height-sm: 24px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+  --shadow-card: 0 1px 2px rgba(37, 38, 43, 0.04);
+  --shadow-popover: 0 8px 22px rgba(37, 38, 43, 0.13), 0 1px 3px rgba(37, 38, 43, 0.07);
+
+  /* --- Controlled Layering (z-index) --- */
+  --z-sticky: 10;
+  --z-dropdown: 30;
+  --z-search: 40;
+  --z-menu: 50;
+  --z-toast: 60;
+
+  /* --- Restrained Motion --- */
+  --dur-fast: 90ms;
+  --dur-normal: 130ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* --- Theme Personality Switches (Modern: DDL ring + explicit control edges) --- */
+  --ddl-ring-width: 1.5px;
+  --ddl-selected-shadow: inset 0 0 0 1.5px var(--surface-panel), 0 0 0 1.5px var(--ddl-ring);
+  --ddl-dot-display: none;
+  --btn-secondary-border: var(--border-control);
+  --scrollbar-thumb: rgba(110, 112, 120, 0.28);
+  --scrollbar-thumb-hover: rgba(110, 112, 120, 0.48);
+
+  /* --- Legacy Token Aliases (compatibility for Workspace, Editor, Chat, Settings) --- */
+  --background: var(--bg-window);
+  --surface: var(--surface-panel);
+  --text: var(--text-primary);
+  --muted: var(--text-secondary);
+  --line: var(--border-subtle);
+  --selected: var(--state-selected);
+  --hover: var(--state-hover);
+  --pressed: var(--state-pressed);
+  --control: var(--surface-secondary);
+  --disabled: var(--text-disabled);
+  --today: var(--today-bg);
+  --weekend: var(--weekend-fg);
+  --deadline: var(--ddl-fg);
+  --habit: var(--habit-fg);
+  --shadow: rgba(37, 38, 43, 0.16);
+  --radius: var(--radius-md);
+  --control-radius: var(--radius-sm);
+  --font: var(--font-sans);
+  --body-size: var(--text-base);
+
+  color-scheme: light;
+}
+
+/* ==========================================================================
+   Slate Theme Override (crisp indigo ink, quiet borderless controls, DDL dot)
+   ========================================================================== */
+[data-theme="slate"],
+[data-theme="slate"][data-color-mode="light"],
+[data-theme="slate"][data-material="solid"] {
+  --bg-window: #fafaf8;
+  --surface-header: #fcfcfa;
+  --surface-panel: #fcfcfa;
+  --surface-card: #fdfcf9;
+  --surface-card-hover: #f8fafc;
+  --surface-card-done: #f4f6f8;
+  --surface-secondary: #f0f1ef;
+  --surface-subtle: #f3f4f2;
+  --surface-input: #ffffff;
+  --surface-popover: #ffffff;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-outside: #94a3b8;
+  --text-disabled: #68798d;
+  --text-done: #94a3b8;
+  --text-on-accent: #ffffff;
+
+  --border-window: #d8e0ea;
+  --border-subtle: #e2e8f0;
+  --border-control: #dbe3ed;
+  --border-control-hover: #cbd5e1;
+  --border-input: #cbd5e1;
+  --border-popover: #dbe3ed;
+
+  /* Exact #4f46e5 contract for Slate */
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-pressed: #3730a3;
+  --accent-soft: #eef2ff;
+  --accent-border: #c7d2fe;
+  --state-hover: #eef2ff;
+  --state-pressed: #e0e7ff;
+  --state-selected: #f1f5f9;
+
+  --weekend-fg: #af4854;
+  --today-bg: #eef2ff;
+  --ddl-fg: #b91c1c;
+  --ddl-ring: #dc2626;
+  --ddl-bg: #fef2f2;
+  --ddl-border: #fecaca;
+  --ddl-panel-bg: #fef6f6;
+  --ddl-panel-border: #f7d4d4;
+  --ddl-overdue-bg: #fee2e2;
+  --ddl-overdue-fg: #b91c1c;
+  --ddl-soon-bg: #fef3c7;
+  --ddl-soon-fg: #92400e;
+  --urgent-fg: #b45309;
+  --urgent-bg: #fef3c7;
+  --urgent-border: #fde68a;
+  --habit-fg: #047857;
+  --habit-bg: #ecfdf5;
+  --habit-border: #a7f3d0;
+  --todo-fg: #4338ca;
+  --todo-bg: #eef2ff;
+  --todo-border: #c7d2fe;
+  --status-leave-fg: #b45309;
+  --status-leave-bg: #fef9ee;
+  --status-holiday-fg: #be4a35;
+  --status-holiday-bg: #fdf2f0;
+  --status-festival-fg: #6d28d9;
+  --status-workday-fg: #475569;
+  --dot-done: #cbd5e1;
+  --danger-fg: #dc2626;
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-popover: 0 8px 24px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06);
+
+  /* Slate personality: top-right red dot + quiet borderless secondary controls */
+  --ddl-ring-width: 0px;
+  --ddl-selected-shadow: none;
+  --ddl-dot-display: block;
+  --btn-secondary-border: transparent;
+  --scrollbar-thumb: rgba(100, 116, 139, 0.28);
+  --scrollbar-thumb-hover: rgba(100, 116, 139, 0.48);
+
+  --shadow: rgba(15, 23, 42, 0.15);
+}
+
+/* Reserved future extension hooks:
+   [data-theme="frosted"] { ... }
+   [data-color-mode="dark"] { ... }
+   [data-material="mica"], [data-material="acrylic"] { ... }
+*/
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-normal: 0ms;
+  }
+}
+
+/* ==========================================================================
+   Global Base & Native Browser Surface Polish
+   ========================================================================== */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  color: var(--text-primary);
+  background: var(--bg-window);
+  font: var(--text-base)/1.4 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+input, textarea {
+  caret-color: var(--accent);
+}
+
+.tabular-nums,
+time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Restrained custom scrollbars (Chromium WebKit — omits scrollbar-width so OS arrow buttons stay hidden) */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Top-layer dialog backdrop consistency */
+dialog::backdrop {
+  background: rgba(24, 26, 32, 0.24);
+}

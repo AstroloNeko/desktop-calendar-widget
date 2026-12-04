@@ -32,6 +32,19 @@ export function useManagement(cursor:Cursor|undefined,day:string,report:(s:strin
     if(cursor)setRequest({kind:['habit','todo'].includes(row.kind)?'routine':'event',id:row.id,day,cursor,deleting:true})
   },[])
   const openRow=useCallback((row:{kind:string;id:string})=>open(['habit','todo'].includes(row.kind)?'routine':'event',row.id),[open])
+  const toggleDone=useCallback(async(row:{kind:string;id:string;done:number[]},dayIndex:number)=>{
+    const {cursor,day,report}=live.current
+    if(!cursor||pending.current)return
+    const routine=['habit','todo'].includes(row.kind)
+    const done=row.done.includes(dayIndex)
+    const req:Request={kind:routine?'routine':'event',id:row.id,day,cursor}
+    pending.current=true
+    try{
+      if(routine)await save('completeRoutine',req,{day,done:!done})
+      else await save('bulkEvents',req,{ids:[row.id],action:'complete',done:!done})
+    }catch(e){report(String(e))}finally{pending.current=false}
+  },[])
+  const clearSelection=useCallback(()=>setIds([]),[])
   useEffect(()=>{
     anchorId.current='';setIds(old=>old.length?[]:old);setMenu(null);drag.current?.abort()
     return ()=>drag.current?.abort()
@@ -146,7 +159,7 @@ export function useManagement(cursor:Cursor|undefined,day:string,report:(s:strin
     <button onClick={()=>{toggle(menu.request.id);setMenu(null)}}>切换多选</button></>}
     <button onClick={()=>{setRequest({...menu.request,deleting:true});setMenu(null)}}>删除…</button><button onClick={()=>setMenu(null)}>关闭</button></div>}
     {request&&<Suspense fallback={null}><Editor key={request.kind+request.id} request={request} current={cursor} close={()=>setRequest(null)} open={open}/></Suspense>}</>
-  return {root,runHistory,open,openRow,removeRow,addQuick,tools,overlay,handlers:{onClickCapture:click,onDoubleClick:(e:MouseEvent)=>{
+  return {root,runHistory,open,openRow,removeRow,toggleDone,selectedIds:ids,clearSelection,addQuick,tools,overlay,handlers:{onClickCapture:click,onDoubleClick:(e:MouseEvent)=>{
     const el=target(e.target)
     if(el?.dataset.schedule)open('event',el.dataset.record)
   },onContextMenu:context,onPointerDownCapture:pointer}}

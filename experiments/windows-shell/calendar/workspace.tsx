@@ -135,6 +135,11 @@ export default function Workspace(){
   const prefs=useAppearance()
   useCalendarKeys(prefs,date,navigate,move,()=>management.open('event'),management.runHistory)
   const theme=prefs?.theme||settings?.theme||'modern'
+  useEffect(()=>{
+    document.documentElement.dataset.theme=theme
+    document.documentElement.dataset.colorMode='light'
+    document.documentElement.dataset.material='solid'
+  },[theme])
   return <main ref={management.root} {...management.handlers} data-color-mode="light" data-material="solid" className="workspace" data-theme={theme}><header><h1>全局工作台</h1>
     <nav><SettingsEntry date={date}/><button onClick={()=>window.compactShell?.act('switch')}>返回 Compact</button>
     <button aria-pressed={pinned} onClick={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(String(e)))}>置顶</button>

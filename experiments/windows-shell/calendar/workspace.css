@@ -1,13 +1,13 @@
-.workspace{padding:12px;min-height:100vh}
+.workspace{margin:0;padding:12px;min-height:100vh;max-width:none;color:var(--text-primary);background:var(--bg-window);font:var(--text-base)/1.4 var(--font-sans)}
 .workspace header,.work-tools,.workspace footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .workspace header{justify-content:space-between;-webkit-app-region:drag;min-height:38px}
 .workspace header nav,.workspace button,.workspace input,.workspace summary{-webkit-app-region:no-drag}
 .workspace h1{font-size:18px;margin:0}.workspace h2{font-size:15px}
 .workspace button,.workspace input,.workspace summary{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:var(--control-radius);padding:4px 7px}
 .workspace button[aria-pressed=true]{border-color:var(--accent);background:var(--selected)}
-.work-tools{padding:8px 0}.work-tools details{position:relative}.work-tools fieldset{position:absolute;z-index:3;background:var(--surface);width:max-content;max-height:50vh;overflow:auto}
+.work-tools{padding:8px 0}.work-tools details{position:relative}.work-tools fieldset{position:absolute;z-index:var(--z-dropdown,30);background:var(--surface-popover,var(--surface));width:max-content;max-height:50vh;overflow:auto}
 .work-tools label{display:block}.work-layout{display:grid;position:relative;min-height:65vh}
-.work-search{position:absolute;right:0;z-index:4;width:min(300px,82vw);padding:6px;background:var(--surface);border:1px solid var(--line);max-height:50vh;overflow:auto}
+.work-search{position:absolute;right:0;z-index:var(--z-search,40);width:min(300px,82vw);padding:6px;background:var(--surface-popover,var(--surface));border:1px solid var(--border-popover,var(--line));max-height:50vh;overflow:auto}
 .work-search button{display:block}.work-search form{margin:2px;flex-wrap:wrap}
 .work-layout.with-side{grid-template-columns:minmax(0,1fr) minmax(190px,min(var(--side),45%))}
 .work-center{min-width:0}.workspace aside{position:relative;padding:10px 10px 10px 15px;overflow-wrap:anywhere;background:var(--surface);border-color:var(--line)}
@@ -18,6 +18,6 @@
 .flow-date .risk{color:var(--deadline)}
 .axis-scroll{max-height:70vh;overflow:auto;background:var(--surface);border:1px solid var(--line)}
 .axis{display:grid;grid-template-columns:150px repeat(var(--days),28px);grid-auto-rows:30px;gap:1px;width:max-content;min-height:40px}
-.axis-row{display:contents}.axis .axis-name{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.axis-row{display:contents}.axis .axis-name{position:sticky;left:0;z-index:var(--z-sticky,10);background:var(--surface);text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .axis-segment{height:17px;align-self:center}.axis-segment[aria-pressed=true]{outline:2px solid var(--text)}
 @media(max-width:740px){.work-layout.with-side{grid-template-columns:minmax(0,1fr)}.workspace aside{max-height:48vh;overflow:auto}.workspace .splitter{display:none}.workspace .agenda{max-height:none}}

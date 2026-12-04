@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useRef,useState,type ReactNode} from 'react'
 import './settings.css'
 import {equal,type Cursor} from './model'
 
@@ -7,7 +7,7 @@ const tiers={overdue:'已逾期',due_soon:'24 小时内',future:'后续',complet
 type Result={tier?:keyof typeof tiers;kind:string;id:string;title:string;date:string}
 type Page={rows:Result[];more:boolean;cursor:Cursor}
 export type CommandTarget=(result:Result)=>void
-export function CommandPanel({cursor,activate,shortcut='Ctrl+K'}:{cursor?:Cursor;activate:CommandTarget;shortcut?:string}){
+export function CommandPanel({cursor,activate,shortcut='Ctrl+K',renderTrigger}:{cursor?:Cursor;activate:CommandTarget;shortcut?:string;renderTrigger?:(open:(group:Group)=>void)=>ReactNode}){
   const [group,setGroup]=useState<Group|null>(null),[text,setText]=useState(''),[page,setPage]=useState(0)
   const [found,show]=useState<Page>(),[error,report]=useState('')
   const dialog=useRef<HTMLDialogElement>(null),input=useRef<HTMLInputElement>(null)
@@ -35,7 +35,7 @@ export function CommandPanel({cursor,activate,shortcut='Ctrl+K'}:{cursor?:Cursor
     return ()=>{live=false;clearTimeout(timer)}
   },[group,text,page,session,seq])
   const current=cursor&&found&&equal(cursor,found.cursor)?found:undefined
-  return <><button onClick={()=>open('search')}>搜索 / 命令</button>{group&&<dialog ref={dialog} className="settings-center" onCancel={()=>setGroup(null)}>
+  return <>{renderTrigger?renderTrigger(open):<button onClick={()=>open('search')}>搜索 / 命令</button>}{group&&<dialog ref={dialog} className="settings-center" onCancel={()=>setGroup(null)}>
     <nav>{(['search','week','ddl'] as const).map((g,i)=><button key={g} onClick={()=>open(g)}>{['搜索','未来 7 天','全部 DDL'][i]}</button>)}<button onClick={()=>setGroup(null)}>关闭</button></nav>
     {group==='search'&&<input ref={input} aria-label="搜索事项、日期或命令" maxLength={200} value={text} onChange={e=>{show(undefined);setText(e.target.value)}}/>}
     <div>{current?.rows.map(r=><p key={r.kind+r.id}><button onClick={()=>{
