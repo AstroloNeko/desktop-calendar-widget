@@ -3,7 +3,7 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { Bridge } = require('./bridge')
 
-function bridgePanel(root, onConnected, agentFixture=false) {
+function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   const bridge = new Bridge(path.join(root, 'bridge-profile'),{agentFixture})
   const file = path.join(__dirname, 'bridge.html')
   const url = pathToFileURL(file).href
@@ -15,6 +15,7 @@ function bridgePanel(root, onConnected, agentFixture=false) {
   let panel
   let chatWindow
   let connecting
+  let maintaining=false, settingsBusy=false
   function publish(channel, data) {
     if(chatWindow && !chatWindow.isDestroyed())chatWindow.webContents.send(channel,data)
     if(globalWindow && !globalWindow.isDestroyed())globalWindow.webContents.send(channel,data)
@@ -22,6 +23,7 @@ function bridgePanel(root, onConnected, agentFixture=false) {
     if (panel && !panel.isDestroyed()) panel.webContents.send(channel, data)
     if (calendar && !calendar.isDestroyed()) calendar.webContents.send(channel, data)
   }
+  bridge.on('remote',data=>{shellSettings?.remoteStatus(data.status);publish('remote-change',data)})
   bridge.on('agent',()=>publish('agent-change',{}))
   bridge.on('change', data => publish('bridge-change', data))
   bridge.on('offline', reason => publish('bridge-offline', reason))
@@ -35,6 +37,9 @@ function bridgePanel(root, onConnected, agentFixture=false) {
   shapes.redo=['operation','cursor']
   shapes.editorRead=['kind','id','date','page']
   shapes.previewSchedule=['id','payload','cursor']
+  Object.assign(shapes,{releaseHistory:['version'],dayStatus:['date'],setDayStatus:['date','end','status','cursor'],commandSearch:['text','group','page'],appearanceState:[],settingsState:[],holidayLabels:['date'],reminderStatus:['page'],cancelSnooze:['id','plan','cursor'],remoteHistory:[],briefPreview:['slot','payload'],deliveryTests:[],testDelivery:['slot','payload','channel','version'],remoteHealth:['url'],copyLocalToken:[],clearProvider:['version'],providerCheck:[],remoteCheck:[],
+    saveAppearance:['payload','version'],saveReminders:['payload','version'],saveProvider:['payload','version'],
+    saveRemote:['payload','version'],remoteBind:['url','code','version'],remoteUnbind:['version'],manageFile:['action']})
   const session=['sid','version']
   Object.assign(shapes,{agentWindow:['sid'],agentState:['sid','page'],agentResult:['sid','epoch','kind','ref'],agentNew:session,agentClear:session,
     agentSend:[...session,'message','request'],agentSelect:[...session,'candidate'],
@@ -44,7 +49,7 @@ function bridgePanel(root, onConnected, agentFixture=false) {
       const trusted = (window, address) => window && event.sender === window.webContents &&
         event.senderFrame === window.webContents.mainFrame && event.senderFrame.url === address
       if (!trusted(panel,url) && !trusted(calendar,calendarUrl) && !trusted(compact,calendarUrl) &&
-          !trusted(globalWindow,calendarUrl) && !(trusted(chatWindow,calendarUrl) && (method.startsWith('agent')||method==='connect'))) throw new Error('unauthorized_frame')
+          !trusted(globalWindow,calendarUrl) && !(trusted(chatWindow,calendarUrl) && (method.startsWith('agent')||method==='connect'||method==='appearanceState'))) throw new Error('unauthorized_frame')
       let keys=required
       if(method==='create' && p && Object.hasOwn(p,'kind'))keys=[...required,'kind','color']
       if(method==='workspace' && p && Object.hasOwn(p,'focus'))keys=[...required,'focus']
@@ -57,7 +62,44 @@ function bridgePanel(root, onConnected, agentFixture=false) {
               !Number.isSafeInteger(c.seq) || c.seq < 0 || !(c.epoch === null || /^[a-f0-9]{32}$/.test(c.epoch)) ||
               !c.revision || Object.keys(c.revision).length !== 2 || typeof c.revision.session !== 'string' ||
               c.revision.session.length > 128 || !Number.isSafeInteger(c.revision.generation)) throw new Error('invalid_cursor')
-        } else if (typeof p[k] !== 'string' || !p[k].trim() || p[k].length > (k==='message'?4000:k==='payload'?65536:k==='filter'?8192:200)) throw new Error('invalid_params')
+        } else if (typeof p[k] !== 'string' || (!p[k].trim()&&!(method==='commandSearch'&&k==='text')) || p[k].length > (k==='message'?4000:k==='payload'?65536:k==='filter'?8192:200)) throw new Error('invalid_params')
+      }
+      if(maintaining)throw new Error('档案操作进行中')
+      if(method==='settingsState'){
+        const state=await bridge.request(method)
+        return {...state,registered:shellSettings?.registered()}
+      }
+      if(method==='copyLocalToken'){
+        if(!trusted(compact,calendarUrl)&&!trusted(globalWindow,calendarUrl))throw new Error('unauthorized_frame')
+        const token=await bridge.request('localToken')
+        if(!token)throw new Error('请先保存本机 API 设置')
+        require('electron').clipboard.writeText(token)
+        return true
+      }
+      if(method==='manageFile'){
+        if(!trusted(compact,calendarUrl)&&!trusted(globalWindow,calendarUrl))throw new Error('unauthorized_frame')
+        if(settingsBusy)throw new Error('已有设置操作进行中')
+        settingsBusy=true
+        try{return await manageFile(BrowserWindow.fromWebContents(event.sender),p.action)}
+        finally{settingsBusy=false}
+      }
+      if(method==='saveAppearance'){
+        if(settingsBusy)throw new Error('已有设置操作进行中')
+        settingsBusy=true
+        let keys
+        try{
+          const values=JSON.parse(p.payload)
+          if(shellSettings&&('assistant_hotkey' in values||'global_view_hotkey' in values)){
+            const current=await bridge.request('settingsState')
+            if(['assistant_hotkey','global_view_hotkey'].some(k=>k in values&&values[k]!==current.appearance[k]))
+              keys=shellSettings.prepare(await bridge.request('checkAppearance',p))
+          }
+          const result=await bridge.request(method,p)
+          keys?.commit()
+          shellSettings?.apply(result.appearance)
+          publish('appearance-change',result.appearance)
+          return result
+        }finally{keys?.rollback();settingsBusy=false}
       }
       if(method==='agentWindow'){
         if(!trusted(globalWindow,calendarUrl)||!/^[a-zA-Z0-9_-]{16,64}$/.test(p.sid))throw new Error('invalid_chat_window_request')
@@ -67,7 +109,14 @@ function bridgePanel(root, onConnected, agentFixture=false) {
       if (method === 'connect') {
         if (bridge.closing && bridge.child) throw new Error('backend_stopping')
         if (bridge.online) return bridge.hello
-        connecting ??= bridge.start().then(hello=>{onConnected?.(hello.assistantHotkey);return hello}).finally(() => { connecting = null })
+        connecting ??= bridge.start().then(async hello=>{
+          if(shellSettings){
+            const {appearance}=await bridge.request('settingsState')
+            shellSettings.apply(appearance)
+            shellSettings.restore(await bridge.request('windowGeometry'))
+            shellSettings.start(appearance)
+          }else onConnected?.(hello.assistantHotkey)
+          return hello}).finally(() => { connecting = null })
         return connecting
       }
       if (method === 'disconnect') return bridge.stop()
@@ -77,6 +126,33 @@ function bridgePanel(root, onConnected, agentFixture=false) {
         python:await bridge.request('resources'), wire:{...bridge.wire}, mainUptimeMs:process.uptime()*1000}
       return bridge.request(method, p)
     })
+  }
+  async function manageFile(owner,action){
+    const {dialog}=require('electron')
+    if(!['backup','restore','import','upgrade'].includes(action))throw new Error('无效操作')
+    let file=''
+    if(action==='backup'){
+      const choice=await dialog.showSaveDialog(owner,{title:'创建新备份',defaultPath:'日历备份.dcalbackup',filters:[{name:'日历备份',extensions:['dcalbackup']}]})
+      if(choice.canceled)return false
+      return bridge.request('backupTo',{path:choice.filePath})
+    }
+    if(action!=='upgrade'){
+      const choice=await dialog.showOpenDialog(owner,{properties:['openFile'],filters:[{name:'日历文件',extensions:[action==='import'?'json':'dcalbackup']}]})
+      if(choice.canceled)return false
+      file=choice.filePaths[0]
+    }
+    await bridge.request('storageReview',{action,path:file})
+    const confirm=await dialog.showMessageBox(owner,{type:'warning',buttons:['取消','继续'],defaultId:0,cancelId:0,
+      message:'确认更换当前实验档案？',detail:'当前档案将先受保护。历史提醒可能再次投递，撤销历史及旧 AI 待确认操作将失效，窗口将重新加载。'})
+    if(confirm.response!==1)return false
+    maintaining=true
+    try{return await bridge.request('storageApply')}
+    finally{
+      try{await bridge.stop()}finally{
+        maintaining=false
+        for(const win of [compact,globalWindow,chatWindow,panel,calendar])if(win&&!win.isDestroyed())win.webContents.reload()
+      }
+    }
   }
   function openChat(sid) {
       if(chatWindow){if(sid)chatWindow.webContents.send('agent-session',sid);if(chatWindow.isMinimized())chatWindow.restore();chatWindow.show();chatWindow.focus();return}
@@ -115,7 +191,10 @@ function bridgePanel(root, onConnected, agentFixture=false) {
       panel.loadFile(file)
     },
     get running() { return Boolean(bridge.child) },
-    stop: () => bridge.stop()
+    stop: async geometry => {
+      try{if(geometry&&bridge.online)await bridge.request('saveGeometry',{geometry})}
+      finally{await bridge.stop()}
+    }
   }
 }
 module.exports = { bridgePanel }

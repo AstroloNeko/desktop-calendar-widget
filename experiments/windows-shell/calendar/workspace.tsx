@@ -5,6 +5,10 @@ import {iso,today} from './dates'
 import {View,equal,sameEra,type Cursor,type Row} from './model'
 import {Flow,Timeline} from './schedule'
 import {categoryFilter,type Item,type Mode,type Schedule,type Settings,type WorkspaceAPI} from './workspace-model'
+import {useCalendarKeys} from './shortcuts'
+import {CommandPanel} from './command-panel'
+import {SettingsEntry} from './settings-entry'
+import {useAppearance,useHolidayLabels,settingsClient} from './settings-client'
 import './workspace.css'
 
 const names:Record<Mode,string>={calendar:'月历',flow:'月度排期',timeline:'时间轴'}
@@ -22,9 +26,7 @@ export default function Workspace(){
   const [settings,configure]=useState<Settings|null>(null)
   const [mode,setMode]=useState<Mode>('timeline')
   const [page,setPage]=useState(0),[filters,filter]=useState<(string|null)[]|null>(null)
-  const [query,search]=useState(''),[found,results]=useState<Awaited<ReturnType<WorkspaceAPI['workspaceSearch']>>|null>(null)
   const [focus,locate]=useState('')
-  const searchTicket=useRef(0)
   const [response,setResponse]=useState<{key:string;data:Schedule;tick:number}|null>(null)
   const [selected,select]=useState(''),[input,setInput]=useState('')
   const [width,setWidth]=useState(280),[opened,open]=useState(true)
@@ -130,10 +132,13 @@ export default function Workspace(){
     schedule?.weeks?.flatMap(w=>w.blocks).find(b=>b.item.id===selected)?.item
   const dayItem=rows.find(r=>r.id===selected)
   const startEdit=management.openRow
-  const theme=localStorage.getItem('compact.theme')||settings?.theme||'modern'
+  const prefs=useAppearance()
+  useCalendarKeys(prefs,date,navigate,move,()=>management.open('event'),management.runHistory)
+  const theme=prefs?.theme||settings?.theme||'modern'
+  const holidays=useHolidayLabels(m?.dates[0],prefs?.show_holidays??false,view.settingsVersion)
   return <main ref={management.root} {...management.handlers} data-color-mode="light" data-material="solid" className="workspace" data-theme={theme}><header><h1>全局工作台</h1>
-    <nav><button onClick={()=>window.compactShell?.act('switch')}>返回 Compact</button>
-    <button aria-pressed={pinned} onClick={()=>window.compactShell?.act('pin')}>置顶</button>
+    <nav><SettingsEntry date={date}/><button onClick={()=>window.compactShell?.act('switch')}>返回 Compact</button>
+    <button aria-pressed={pinned} onClick={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(String(e)))}>置顶</button>
     <button onClick={()=>window.compactShell?.act('hide')}>隐藏</button></nav></header>
     {management.overlay}<div className="work-tools">{management.tools}<button aria-label="上月" onClick={()=>move(-1)}>‹</button>
     <input aria-label="月份" type="month" value={month} onChange={e=>e.target.value&&navigate(e.target.value+'-01')}/>
@@ -142,20 +147,17 @@ export default function Workspace(){
     <details><summary>分类筛选</summary><fieldset><button onClick={()=>{filter(null);setPage(0)}}>全部分类</button>
     {[...(settings?.categories??[]),{id:null,name:'未分类'}].map(c=><label key={c.id??''}><input type="checkbox" checked={filters===null||filters.includes(c.id)}
       onChange={e=>{const all=filters??[...(settings?.categories??[]).map(x=>x.id),null];filter(e.target.checked?[...all,c.id]:all.filter(id=>id!==c.id));setPage(0)}}/>{c.name}</label>)}</fieldset></details>
-    <details><summary>搜索</summary><div className="work-search"><form onSubmit={async e=>{
-      e.preventDefault();const ticket=++searchTicket.current
-      try{const data=await api.workspaceSearch({text:query});if(searchTicket.current===ticket)results(data)}
-      catch(error){msg(String(error))}
-    }}><input value={query} maxLength={200} aria-label="搜索事项或日期" onChange={e=>{searchTicket.current++;search(e.target.value);results(null)}}/>
-    <button disabled={!query.trim()||!m}>查找</button></form>
-    {found&&m&&equal(found.cursor,m.cursor)&&(!found.rows.length?'无匹配事项':found.rows.map(r=><button key={r.id+r.date} onClick={()=>{
-      navigate(r.date);if(r.id){select(r.id);locate(r.id)}open(true);results(null)
-    }}>{r.title} · {r.date}</button>))}</div></details>
+    <CommandPanel cursor={m?.cursor} activate={r=>{
+      if(r.kind==='event'||r.kind==='date'){navigate(r.date);if(r.kind==='event'){select(r.id);locate(r.id);open(true);management.open('event',r.id)}}
+      else if(r.id==='new'||r.id==='categories')management.open(r.id==='new'?'event':'categories')
+      else if(r.id==='flow'||r.id==='timeline')changeMode(r.id)
+      else if(r.id==='today')navigate(today())
+    }}/>
     <button aria-expanded={opened} onClick={()=>{open(!opened);saveSidebar(width,!opened)}}>{opened?'收起详情':'展开详情'}</button></div>
     <div className={'work-layout'+(opened?' with-side':'')} ref={layout} style={{'--side':width+'px'} as CSSProperties}>
     <section className="work-center">
     {mode==='calendar'&&<div className="grid">{['一','二','三','四','五','六','日'].map(x=><label key={x}>{x}</label>)}
-      {m?.dates.map((d,n)=>{const cell=visible(m.cells[n]);return <Day key={d} date={d} selected={date===d} current={d===currentDay} outside={!d.startsWith(month)}
+      {m?.dates.map((d,n)=>{const cell=visible(m.cells[n]);return <Day key={d} date={d} holiday={holidays[d]} selected={date===d} current={d===currentDay} outside={!d.startsWith(month)}
         rows={cell} deadline={filters?filteredDeadline(cell,n):m.deadlines[n]} onSelect={choose}/>})}</div>}
     {mode!=='calendar'&&!schedule&&<p>{view.error||message||'正在读取排期…'}</p>}
     {mode==='flow'&&schedule?.weeks&&<Flow data={schedule} selected={selected} date={date} choose={choose} pick={pick}/>}

@@ -16,7 +16,8 @@ async function one(count){
   const compact=process.argv.includes('--compact')
   const editor=process.argv.includes('--editor')
   const chat=process.argv.includes('--chat')
-  const globalView=chat || editor || process.argv.includes('--global')
+  const settings=process.argv.includes('--settings')
+  const globalView=settings || chat || editor || process.argv.includes('--global')
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'render-bench-'))
   const bridge=new Bridge(path.join(dir,'bridge-profile'),{python,timeout:60000,agentFixture:chat})
   const calls=[]
@@ -59,11 +60,12 @@ async function one(count){
       if(msg.id){const p=pending.get(msg.id);pending.delete(msg.id);if(p)(msg.error?p.reject:p.resolve)(msg.error||msg.result);return}
       if(msg.method!=='Runtime.bindingCalled')return
       const {id,method,p}=JSON.parse(msg.params.payload)
-      if(editor||chat)calls.push(method)
+      if(editor||chat||settings)calls.push(method)
       let result,error
       try{
         if(method==='connect')result=bridge.online?bridge.hello:await (connecting??=bridge.start().finally(()=>{connecting=null}))
         else if(method==='resources')result={electron:[],python:await bridge.request('resources'),wire:{...bridge.wire}}
+        else if(settings&&['settingsState','appearanceState','saveReminders','holidayLabels','commandSearch'].includes(method))result=await bridge.request(method,p)
         else if(chat&&['agentNew','agentSend','agentState'].includes(method))result=await bridge.request(method,p)
         else if(['renderMonth','renderEvent','edit','create','delete','undo','compactInfo','workspace','workspaceState','setDisplay','setSidebar','editorRead','previewSchedule','commitSchedule','saveEvent','redo'].includes(method))result=await bridge.request(method,p)
         else throw Error('unsupported')
@@ -80,6 +82,20 @@ async function one(count){
       for(const method of ['connect','renderMonth','renderEvent','edit','create','delete','undo','resources','compactInfo','workspace','workspaceState','setDisplay','setSidebar','editorRead','previewSchedule','commitSchedule','saveEvent','redo'])
         bridge[method]=p=>new Promise((resolve,reject)=>{pending.set(++serial,{resolve,reject});rpc(JSON.stringify({id:serial,method,p}))})
     `})
+    if(settings){
+      await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+        const appearanceListeners=new Set(),remoteListeners=new Set()
+        window.calendarSettings={onAppearance:f=>{appearanceListeners.add(f);return ()=>appearanceListeners.delete(f)},
+          onRemote:f=>{remoteListeners.add(f);return ()=>remoteListeners.delete(f)}}
+        for(const method of ['settingsState','appearanceState','saveReminders','holidayLabels','commandSearch']){
+          const call=p=>new Promise((resolve,reject)=>{pending.set(++serial,{resolve,reject});rpc(JSON.stringify({id:serial,method,p:p||{}}))})
+          if(method==='commandSearch')window.bridge[method]=call
+          else window.calendarSettings[method]=call
+        }
+        window.remoteUpdate=()=>remoteListeners.forEach(fn=>fn({status:'离线检查完成'}))
+        window.listenerSizes=()=>[appearanceListeners.size,remoteListeners.size]
+      `})
+    }
     if(chat){
       bridge.on('agent',()=>void evaluate('agentChanged()'))
       await send('Page.addScriptToEvaluateOnNewDocument',{source:`
@@ -116,6 +132,38 @@ async function one(count){
       await until("document.querySelectorAll('.axis-row').length>0")
       const timelineRows=await evaluate("document.querySelectorAll('.axis-row').length")
       assert.ok(timelineRows<=32)
+      if(settings){
+        await press('设置');await until("!!document.querySelector('dialog input[name=assistant_hotkey]')")
+        await press('远程');await until('listenerSizes()[1]===1')
+        await frame()
+        await evaluate("window.calendarMutations=0;window.observer=new MutationObserver(rs=>calendarMutations+=rs.length);observer.observe(document.querySelector('.work-center'),{subtree:true,childList:true,characterData:true,attributes:true});true")
+        const base=calls.length
+        await evaluate('remoteUpdate()');await frame()
+        await press('提醒');await until("!!document.querySelector('input[name=time]')")
+        await evaluate("document.querySelector('input[name=time]').value='11:22';document.querySelector('dialog form').requestSubmit()")
+        await until("document.querySelector('dialog output')?.textContent==='已保存'")
+        const changed=await bridge.request('settingsState')
+        assert.equal(changed.reminders.time,'11:22')
+        await frame()
+        const requests=calls.slice(base).filter(x=>['workspace','renderMonth','renderEvent','workspaceState'].includes(x))
+        assert.deepEqual(requests,[])
+        assert.equal(await evaluate('observer.disconnect();calendarMutations'),0)
+        await press('关闭')
+        await press('搜索 / 命令');await until("!![...document.querySelectorAll('dialog button')].find(b=>b.textContent.includes('跳转到今天'))")
+        await evaluate(`window.realSearch=bridge.commandSearch;window.releaseOld=null;
+          bridge.commandSearch=p=>p.text==='older'?new Promise(r=>{window.releaseOld=r}):realSearch(p);
+          window.searchFor=text=>{const input=document.querySelector('dialog input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,text);input.dispatchEvent(new Event('input',{bubbles:true}))};
+          searchFor('older');true`)
+        await until("typeof releaseOld==='function'")
+        await evaluate("searchFor('timeline');true")
+        await until("document.querySelector('dialog').textContent.includes('打开任务时间轴')")
+        const cursor=(await bridge.request('health')).cursor
+        await evaluate("releaseOld("+JSON.stringify({cursor,more:false,rows:[{kind:'command',id:'new',title:'迟到的旧结果',date:''}]})+");true")
+        await frame();assert.equal(await evaluate("document.querySelector('dialog').textContent.includes('迟到的旧结果')"),false)
+        await press('关闭');await evaluate('toggleVisible(false)');await until('listenerSizes().every(n=>n===0) && listenerCount()===0')
+        console.log(JSON.stringify({count,timelineRows,calendarRequests:0,calendarMutations:0,staleSearchIgnored:true,hiddenListeners:0}))
+        return
+      }
       if(chat){
         await until("agentListenerCount()===1 && !!document.querySelector('.agent-chat textarea:enabled')")
         await evaluate("window.calendarMutations=0;window.observer=new MutationObserver(rs=>calendarMutations+=rs.length);observer.observe(document.querySelector('.work-center'),{subtree:true,childList:true,characterData:true,attributes:true});true")
@@ -236,6 +284,6 @@ async function one(count){
     await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:300})
   }
 }
-const counts=process.argv.slice(2).filter(x=>!['--compact','--global','--editor','--chat'].includes(x)).map(Number)
+const counts=process.argv.slice(2).filter(x=>!['--compact','--global','--editor','--chat','--settings'].includes(x)).map(Number)
 for(const count of counts.length?counts:[100,300,1000,10000])await one(count)
 

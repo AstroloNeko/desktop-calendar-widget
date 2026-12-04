@@ -2,17 +2,25 @@
 
 当前发布版本为 v0.14.0，上一正式版为 `v0.13.1`（`adfc4af`）。发布从 `codex/v0140-integration` 和本地工作树 `build/v0140-integration` 完成。客户端功能来自 `133b3ff`，GitHub 主线治理来自 `05ece56`。云端运行时代码基线为 `a2b1d59`，由云端负责人维护。
 
+## Electron Phase 4E · 设置中心与外围功能
+
+从 4D 检查点 `693f9fe906cdd766f42e38d9be5c2c62af4da8e2` 接续。4C、4D 已由用户联合验收通过。**4E 为 Pending Acceptance**，等待真实 Windows Electron 验收。
+
+- **4E-1**　Compact 和 Global 共用按需加载的设置中心。外观、节假日、日期状态、窗口和快捷键复用 Python 偏好与业务服务；Electron 管理原生窗口、注册冲突和文件对话框。
+- **4E-2**　后台提醒、早晚简报、Provider、本机 API、设备绑定、远程启停和处理记录接入同一 Runtime。离线夹具验证了 Windows 替身投递和 QQ 替身回执，以及后台调度器、Worker 的共享与退出。
+- **4E-3**　搜索与命令面板复用 Python 索引。隔离子进程验证了备份、停服恢复、旧游标拒绝、空库导入及旧 JSON 升级。安装环境的原生通知激活、开机启动与正式档案接管留待 Phase 5。[实验记录与人工验收步骤](experiments/windows-shell/README.md#phase-4e--设置中心与外围功能)
+
 ## Electron Phase 4D · Calendar Agent（2026-12-04）
 
 从 4C 检查点 `fda300ba7294b4d87213690c449afc2c01d4bd65` 接续。Global AI 侧栏与独立聊天窗口共用一个 CalendarRuntime、CalendarChatService 和 ChatJournal。模型等待移到独立工作线程。定向测试中，模型等待期间日历查询与写入均完成；Agent 创建事项产生一次单事项通知，读取补丁时月份投影重建为零。
 
-300 项无窗口夹具中，聊天新增两条消息时，工作台中心 DOM 变更和日历查询均为零。隐藏后聊天订阅为零。**4C 与 4D 均为 Pending Acceptance**，等待真实 Windows 窗口联合验收。[联合验收命令、步骤及离线验证记录](experiments/windows-shell/README.md#phase-4d--calendar-agent)
+300 项无窗口夹具中，聊天新增两条消息时，工作台中心 DOM 变更和日历查询均为零。隐藏后聊天订阅为零。**4C 与 4D 均为 GO**。用户已完成真实 Windows Electron 联合人工验收，确认全部通过。[联合验收命令、步骤及离线验证记录](experiments/windows-shell/README.md#phase-4d--calendar-agent)
 
 ## Electron Phase 4C · 事项编辑与交互（2026-12-04）
 
 - **4C-1**　共享事项、DDL、习惯及分类编辑器已接入 Application Services。快速新增与完整编辑均经同一事项命令历史提交。已用隔离档案验证完整字段、历史、打卡和事务回执。
 - **4C-2**　Flow / Timeline 的移动和边缘调整、多选、批量事务与 Undo / Redo 已通过定向验证。300 项合成夹具中，拖动期间 16 次移动为零业务 IPC，取消为零写入，有效释放产生一次预检、一次提交和一次单事项补丁，整月重载为零。跨窗口旧游标提交被拒绝。
-- **Pending Acceptance**。等待用户在真实 Electron 窗口确认编辑器、打卡、拖拽和整批撤销。视觉差异留待 Phase 4G。[人工验收与测试记录](experiments/windows-shell/README.md#phase-4c--事项编辑与交互)
+- **GO**。用户已完成 4C 与 4D 联合人工验收。视觉差异留待 Phase 4G。[人工验收与测试记录](experiments/windows-shell/README.md#phase-4c--事项编辑与交互)
 
 ## Electron Phase 4B · Global 工作台（2026-12-03）
 

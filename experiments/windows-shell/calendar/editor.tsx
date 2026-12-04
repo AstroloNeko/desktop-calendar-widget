@@ -90,11 +90,17 @@ export default function Editor({request:r,current,close,open}:{request:Request;c
       close()
     }catch(e){setError(String(e));if(!String(e).includes('结果未知'))locked.current=false}finally{setBusy(false)}
   }
+  useEffect(()=>{
+    const element=dialog.current
+    const saveKey=(e:Event)=>{if(!r.deleting&&!list&&((e as CustomEvent).detail==='save_editor'||r.kind==='event'))void submit('save')}
+    element?.addEventListener('calendar-save',saveKey)
+    return ()=>element?.removeEventListener('calendar-save',saveKey)
+  })
   const categories=optionPage?(options?.rows??[]).map(x=>({id:x.id,name:x.title})):draft?.categories
   const selectedCategory=chosenCategory?.id===values.category_id?chosenCategory:draft?.categories?.find(x=>x.id===values.category_id)
   const choices=selectedCategory&&!categories?.some(x=>x.id===selectedCategory.id)?[selectedCategory,...(categories??[])]:categories
   const title={event:'事项',routine:'习惯 / 待办',category:'分类',categories:'分类管理',routines:'习惯清单',batch:'批量操作'}[r.kind]
-  return <dialog className="event-editor" ref={dialog} aria-label={title} onKeyDown={e=>{if(!r.deleting&&!list&&(e.ctrlKey||e.metaKey)&&(e.key==='Enter'||(r.kind==='event'&&e.key.toLowerCase()==='s'))){e.preventDefault();void submit('save')}}} onCancel={e=>{e.preventDefault();if(!busy)close()}}>
+  return <dialog className="event-editor" ref={dialog} aria-label={title} onKeyDown={e=>{if(!window.calendarSettings&&!r.deleting&&!list&&(e.ctrlKey||e.metaKey)&&(e.key==='Enter'||(r.kind==='event'&&e.key.toLowerCase()==='s'))){e.preventDefault();void submit('save')}}} onCancel={e=>{e.preventDefault();if(!busy)close()}}>
     <header><h2>{title}</h2><button disabled={busy} onClick={close}>关闭</button></header>
     {list&&draft?<><button onClick={()=>open(r.kind==='categories'?'category':'routine')}>新建</button>
       {draft.rows?.map(x=><button key={x.id} onClick={()=>open(r.kind==='categories'?'category':'routine',x.id)}>{x.title}</button>)}

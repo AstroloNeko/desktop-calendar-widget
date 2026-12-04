@@ -54,7 +54,7 @@ export function useManagement(cursor:Cursor|undefined,day:string,report:(s:strin
     const key=(e:KeyboardEvent)=>{
       if(request||e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable=true]'))return
       if(e.key==='Escape'){drag.current?.abort();setMenu(null);setIds([])}
-      if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){
+      if(!window.calendarSettings&&(e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){
         e.preventDefault();void runHistory(e.shiftKey||e.key.toLowerCase()==='y'?'redo':'undo')
       }
     }
@@ -146,7 +146,7 @@ export function useManagement(cursor:Cursor|undefined,day:string,report:(s:strin
     <button onClick={()=>{toggle(menu.request.id);setMenu(null)}}>切换多选</button></>}
     <button onClick={()=>{setRequest({...menu.request,deleting:true});setMenu(null)}}>删除…</button><button onClick={()=>setMenu(null)}>关闭</button></div>}
     {request&&<Suspense fallback={null}><Editor key={request.kind+request.id} request={request} current={cursor} close={()=>setRequest(null)} open={open}/></Suspense>}</>
-  return {root,openRow,removeRow,addQuick,tools,overlay,handlers:{onClickCapture:click,onDoubleClick:(e:MouseEvent)=>{
+  return {root,runHistory,open,openRow,removeRow,addQuick,tools,overlay,handlers:{onClickCapture:click,onDoubleClick:(e:MouseEvent)=>{
     const el=target(e.target)
     if(el?.dataset.schedule)open('event',el.dataset.record)
   },onContextMenu:context,onPointerDownCapture:pointer}}

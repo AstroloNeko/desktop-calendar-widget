@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import sys
 from threading import Condition, Lock, Thread
+from concurrent.futures import ThreadPoolExecutor
+from queue import SimpleQueue
 
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -22,11 +24,14 @@ def invalid_number(value):
 
 
 class LabNotifications:
+    def __init__(self):
+        self.submissions = SimpleQueue()
+
     def remove(self, tag):
         pass
 
-    def send(self, *args):
-        raise RuntimeError('Native delivery disabled in bridge lab')
+    def send(self, notice, title, text, actions):
+        self.submissions.put((notice.key, notice.attempt))
 
 
 class ChangeOutput:
@@ -88,8 +93,24 @@ def serve(directory, source, output, *, provider=None):
         if subscribed:
             changes.put(change)
 
-    with ChangeOutput(emit) as changes, BridgeRuntime(directory, notify, notification_backend=LabNotifications(), provider=provider) as runtime, closing(AgentPanel(runtime)) as chat:
-        runtime.start_producers()
+    with ChangeOutput(emit) as changes, BridgeRuntime(directory, notify, notification_backend=LabNotifications(), provider=provider) as runtime, closing(AgentPanel(runtime)) as chat, ThreadPoolExecutor(max_workers=1) as checks:
+        outstanding = None
+        core = runtime._core
+        if getattr(provider, 'install_remote_fixture', None):
+            provider.install_remote_fixture(core)
+        core.on_remote_status_change = lambda: emit(dict(method='remote.changed',params={'status':core.remote_tray_status()[1]}))
+        from desktop_calendar.reminders.qq_reminders import QQReminderBackend
+        from desktop_calendar.remote_transport import Client
+        transport = core.remote.client_factory if core.remote else Client
+        runtime.attach_delivery(QQReminderBackend(lambda: core.remote,client_factory=transport), runtime._reminders.backend.submissions)
+        runtime.start_producers(remote=True)
+        if core.configuration.load()['http_enabled']:
+            from desktop_calendar.assistant.calendar_chat_protocol import ChatError
+            try:
+                core.apply_http()
+            except ChatError:
+                pass  # Keep the settings center reachable if the saved port is occupied.
+        reviewed = None
         hello = False
         while line := source.readline(LIMIT + 2):
             rid = None
@@ -132,6 +153,143 @@ def serve(directory, source, output, *, provider=None):
                         raise ctypes.WinError()
                     result = dict(pid=os.getpid(), workingSetKiB=memory.rss//1024,
                                   cpuSeconds=time.process_time())
+                elif method in ('remoteBind','providerCheck','remoteHealth'):
+                    if outstanding and not outstanding.done():
+                        raise ValueError('连接操作进行中')
+                    expected = {'url','code','version'} if method=='remoteBind' else {'url'} if method=='remoteHealth' else set()
+                    if set(params)!=expected:
+                        raise ValueError('字段无效')
+                    def check(action=method,p=params,request_id=rid):
+                        try:
+                            if action=='remoteHealth':
+                                from desktop_calendar.remote_transport import normalize_url
+                                from desktop_calendar.remote_service import test_connection
+                                url=normalize_url(p['url'])
+                                result = True if getattr(provider,'install_remote_fixture',None) else test_connection(url)
+                            elif action=='providerCheck':
+                                core.service.provider.complete([{'role':'user','content':'连接测试'}], [])
+                                result = True
+                            else:
+                                from desktop_calendar.remote_transport import normalize_url
+                                from desktop_calendar.bridge_settings import snapshot
+                                url = normalize_url(p['url'])
+                                if runtime.request('settingsState',{})['version'] != p['version']:
+                                    raise ValueError('设置已变化')
+                                bind = getattr(provider,'bind',core.request_remote_binding)
+                                binding = bind(url,p['code'])
+                                def save_binding():
+                                    if snapshot(runtime)['version'] != p['version']:
+                                        raise ValueError('设置已变化')
+                                    core.save_remote_binding(url,binding)
+                                runtime.executor(save_binding)
+                                result = runtime.request('settingsState',{})
+                            emit(dict(id=request_id,result=result))
+                        except Exception:
+                            emit(dict(id=request_id,error=dict(code=-32000,message='连接或绑定未完成，请核对配置及设备状态')))
+                    outstanding = checks.submit(check)
+                    continue
+                elif method == 'checkAppearance' and set(params)=={'version','payload'}:
+                    from desktop_calendar.bridge_settings import validated_appearance
+                    current = runtime.request('settingsState',{})
+                    if current['version']!=params['version']:
+                        raise ValueError('设置已变化')
+                    result = validated_appearance(current['appearance'],json.loads(params['payload']))
+                elif method == 'windowGeometry' and not params:
+                    def geometry_snapshot():
+                        settings=runtime._store.settings
+                        return settings.get('web_window_geometry') or {
+                            mode:settings[k] for mode,k in [('compact','compact_geometry'),('global','global_geometry')]
+                            if isinstance(settings.get(k),dict)}
+                    result = runtime.executor(geometry_snapshot)
+                elif method == 'saveGeometry' and set(params)=={'geometry'}:
+                    geometry = params['geometry']
+                    if type(geometry) is not dict or set(geometry)!={'compact','global'}:
+                        raise ValueError('窗口位置无效')
+                    for bounds in geometry.values():
+                        if (type(bounds) is not dict or set(bounds)!={'x','y','width','height'} or
+                                any(type(n) is not int or abs(n)>100000 for n in bounds.values()) or
+                                not 320<=bounds['width']<=6000 or not 315<=bounds['height']<=4000):
+                            raise ValueError('窗口位置无效')
+                    def save_geometry():
+                        runtime._presentation = True
+                        runtime._store.save_preferences({'web_window_geometry':geometry})
+                    runtime._call(save_geometry)
+                    result = True
+                elif method == 'localToken' and not params:
+                    result = core.configuration.load()['token']
+                elif method == 'clearProvider' and set(params)=={'version'}:
+                    def clear_provider():
+                        from desktop_calendar.bridge_settings import snapshot
+                        if snapshot(runtime)['version'] != params['version']:
+                            raise ValueError('设置已变化')
+                        core.clear_ai_settings()
+                    runtime.executor(clear_provider)
+                    result = runtime.request('settingsState',{})
+                elif method == 'remoteUnbind' and set(params) == {'version'}:
+                    def unbind():
+                        from desktop_calendar.bridge_settings import snapshot
+                        if snapshot(runtime)['version'] != params['version']:
+                            raise ValueError('设置已变化')
+                        core.clear_remote_binding()
+                    runtime.executor(unbind)
+                    result = runtime.request('settingsState',{})
+                elif method == 'remoteCheck' and not params:
+                    result = bool(core.remote and core.remote.request_check())
+                elif method == 'storageReview' and set(params) == {'action','path'}:
+                    from desktop_calendar.storage.calendar_storage_lifecycle import digest, empty_calendar
+                    from desktop_calendar.storage.calendar_sqlite_backup import read_container
+                    from desktop_calendar.storage.calendar_migration_validation import validate_source
+                    action = params['action']
+                    path = runtime._store.data_file if action == 'upgrade' else Path(params['path'])
+                    fingerprint = digest(path)
+                    if action == 'restore':
+                        read_container(path)
+                    elif action in ('import','upgrade'):
+                        if not validate_source(path).valid:
+                            raise ValueError('旧 JSON 未通过校验')
+                        if action == 'import' and not runtime.executor(lambda: empty_calendar(runtime._store)):
+                            raise ValueError('导入旧 JSON 需要空的 SQLite 档案')
+                        if action == 'upgrade' and (runtime.storage_session.sqlite or path != runtime._store.data_file):
+                            raise ValueError('当前档案无法升级')
+                    else:
+                        raise ValueError('无效文件操作')
+                    reviewed = (action,path,fingerprint,runtime.request('health',{})['cursor'])
+                    result = True
+                elif method == 'storageApply' and not params:
+                    if outstanding and not outstanding.done():
+                        raise ValueError('连接操作进行中')
+                    if not reviewed:
+                        raise ValueError('请先检查数据文件')
+                    action,path,fingerprint,cursor = reviewed
+                    reviewed = None
+                    chat.close()
+                    manager = runtime.storage_session.manager
+                    try:
+                        if cursor != runtime.request('health',{})['cursor']:
+                            raise ValueError('档案已变化，请重新核对')
+                        runtime.stop()
+                        if runtime.final_cursor != cursor:
+                            raise ValueError('停止服务期间档案已变化，请重新核对')
+                        if action == 'restore':
+                            manager.restore(path, authorize_replacement=True, reminder_replay_reviewed=True, expected_backup_hash=fingerprint)
+                        elif action == 'import':
+                            manager.import_legacy_json(path, authorize_import=True, expected_source_hash=fingerprint)
+                        else:
+                            manager.migrate(expected_source_hash=fingerprint)
+                        emit(dict(id=rid,result=True))
+                    except Exception as exc:
+                        emit(dict(id=rid,error=dict(code=-32000,message=str(exc)[:200])))
+                    return
+                elif method == 'backupTo' and set(params) == {'path'}:
+                    from desktop_backup import export_sqlite
+                    from data_backup import create_backup
+                    def backup():
+                        if runtime.storage_session.sqlite:
+                            export_sqlite(runtime._store, Path(params['path']))
+                        else:
+                            create_backup(runtime._store.data_file.read_bytes(), Path(params['path']))
+                    runtime.executor(backup)
+                    result = True
                 elif method in CHAT_FIELDS:
                     def reply(result, error, request_id=rid):
                         emit(dict(id=request_id,error=dict(code=-32000,message=error)) if error else

@@ -1,0 +1,6 @@
+.settings-center{width:min(36rem,90vw);max-height:85vh;overflow:auto;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius, .5rem);font:inherit}
+.settings-center header,.settings-center nav,.settings-center footer{display:flex;align-items:center;justify-content:space-between;gap:var(--gap,.5rem);flex-wrap:wrap}
+.settings-center fieldset{display:grid;gap:var(--gap,.5rem);border:0}
+.settings-center label{display:flex;justify-content:space-between;align-items:center;gap:var(--gap,.5rem)}
+.settings-center input,.settings-center select{min-width:0;max-width:60%}
+.settings-center,.settings-center *{-webkit-app-region:no-drag}

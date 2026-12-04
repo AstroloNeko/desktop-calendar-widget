@@ -17,7 +17,20 @@ if(agent.standalone){
   agent.onSession=f=>{listener=f;if(target)f(target);return ()=>{listener=undefined}}
 }
 contextBridge.exposeInMainWorld('calendarAgent',agent)
+const settings={}
+for(const method of ['releaseHistory','dayStatus','setDayStatus','appearanceState','settingsState','holidayLabels','reminderStatus','cancelSnooze','remoteHistory','remoteHealth','briefPreview','testDelivery','deliveryTests','copyLocalToken','clearProvider','providerCheck','remoteCheck','saveAppearance',
+    'saveReminders','saveProvider','saveRemote','remoteBind','remoteUnbind','manageFile'])
+  settings[method]=(params={})=>ipcRenderer.invoke('bridge-'+method,params)
+for(const [key,channel] of [['onAppearance','appearance-change'],['onRemote','remote-change']]){
+  settings[key]=callback=>{
+    const fn=(_event,data)=>callback(data)
+    ipcRenderer.on(channel,fn)
+    return ()=>ipcRenderer.removeListener(channel,fn)
+  }
+}
+contextBridge.exposeInMainWorld('calendarSettings',settings)
 api.setSidebar=params=>ipcRenderer.invoke('bridge-setSidebar',params)
+api.commandSearch=params=>ipcRenderer.invoke('bridge-commandSearch',params)
 api.workspaceSearch=params=>ipcRenderer.invoke('bridge-workspaceSearch',params)
 for (const method of ['connect','disconnect','health','day','month','renderMonth','renderEvent','resources','compactInfo','create','edit','delete','undo','redo','editorRead','previewSchedule','saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule','receipt','workspace','workspaceState','setDisplay'])
   api[method] = params => ipcRenderer.invoke('bridge-' + method, params)

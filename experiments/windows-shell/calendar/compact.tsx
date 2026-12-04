@@ -32,15 +32,15 @@ export function IconButton({label,onClick,children}:{label:string;onClick:()=>vo
   return <button type="button" title={label} aria-label={label} onClick={onClick}>{children}</button>
 }
 
-export function WindowMenu({theme,changeTheme}:{theme:string;changeTheme:()=>void}){
+export function WindowMenu({theme,changeTheme,pin,opacity}:{theme:string;changeTheme:()=>void;pin:()=>void;opacity:()=>void}){
   const [layer,setLayer]=useState<Layer>({pinned:false,autoLower:true})
   useEffect(()=>window.compactShell?.onLayer(setLayer),[])
   const act=(action:string)=>window.compactShell?.act(action)
   return <details className="window-menu"><summary title="窗口菜单" aria-label="窗口菜单">···</summary>
     <div><button onClick={changeTheme}>主题 · {theme==='modern'?'Modern':'Slate'}</button><button onClick={()=>act('switch')}>打开 Global 工作台</button>
-    <button aria-pressed={layer.pinned} onClick={()=>act('pin')}>{layer.pinned?'取消置顶':'置顶'}</button>
+    <button aria-pressed={layer.pinned} onClick={pin}>{layer.pinned?'取消置顶':'置顶'}</button>
     <button disabled={layer.pinned} onClick={()=>act('auto-lower')}>{layer.autoLower?'切换为普通窗口':'启用桌面归位'}</button>
-    <button onClick={()=>act('opacity')}>切换透明度</button><button onClick={()=>act('backend')}>后端诊断</button>
+    <button onClick={opacity}>切换透明度</button><button onClick={()=>act('backend')}>后端诊断</button>
     <button onClick={()=>act('chat')}>独立 AI 助理</button><button onClick={()=>act('quit')}>退出</button></div></details>
 }
 

@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from calendar_core import Event
 from desktop_preferences import normalize_theme_name
-from desktop_calendar import bridge_editor
+from desktop_calendar import bridge_editor, bridge_settings
 from desktop_calendar.bridge_projection import CalendarProjection
 from desktop_calendar.bridge_workspace import WorkspaceProjection
 from calendar_runtime import HeadlessRuntime
@@ -24,17 +24,52 @@ class BridgeRuntime(HeadlessRuntime):
     def __init__(self, directory, notify, **options):
         directory = Path(directory)
         self.session_id = uuid4().hex
+        self.settings_nonce = uuid4().bytes
         self.sequence = 0
         self.render_view = CalendarProjection()
         self.workspace = WorkspaceProjection()
+        self.search_index = None
         self.last_event_change = None
         self.notify = notify
         self._observing = False
         self._wake = threading.Event()
+        self._reschedule = threading.Event()
         self._timer = None
+        self.notice_submissions = None
+        self.delivery_tests = {}
         self._operation = None
         super().__init__(None, session_factory=lambda: open_desktop_storage(
             StartupOptions(isolated_directory=directory)), queue_capacity=32, **options)
+
+    def attach_delivery(self, qq, submissions):
+        self.notice_submissions = submissions
+        self._reminders.delivery.qq = qq
+
+    def reminder_tick(self, now):
+        from queue import Empty
+        def tick():
+            self._presentation = True
+            engine = self._reminders
+            qq = engine.delivery.qq
+            for source in ('windows','qq'):
+                events = self.notice_submissions if source=='windows' else getattr(qq,'events',None)
+                for _ in range(32):
+                    if events is None:
+                        break
+                    try:
+                        entry = events.get_nowait()
+                    except Empty:
+                        break
+                    key, attempt, status, reason = (*entry,'submitted','') if source=='windows' else entry
+                    if source=='qq':
+                        key=key.removeprefix('brief-test:')
+                    if key in self.delivery_tests:
+                        self.delivery_tests[key] = {'channel':source,'status':status,'detail':str(reason)}
+                    else:
+                        engine.delivery.acknowledge(key,source,attempt,status,now,reason)
+            delay=engine.tick(now)
+            return min(delay,1000) if any(v['status']=='pending' for v in self.delivery_tests.values()) else delay
+        return self._call(tick)
 
     def start_producers(self, *, remote=False):
         with self._stop_lock:
@@ -48,7 +83,11 @@ class BridgeRuntime(HeadlessRuntime):
 
     def _schedule(self):
         delay = 0
-        while not self._wake.wait(delay):
+        while not self._wake.is_set():
+            self._reschedule.wait(delay)
+            self._reschedule.clear()
+            if self._wake.is_set():
+                return
             try:
                 delay = max(.1, self.reminder_tick(datetime.now()) / 1000)
             except Exception:
@@ -63,11 +102,24 @@ class BridgeRuntime(HeadlessRuntime):
                 return
             self.state = 'stopping'
             self._wake.set()
+            self._reschedule.set()
         if self._timer:
             self._timer.join(timeout)
             if self._timer.is_alive():
                 raise ChatError('service_unavailable', '提醒任务尚未退出')
+        if self._reminders and self._reminders.delivery.qq:
+            qq=self._reminders.delivery.qq
+            qq.close()
+            if qq.thread:
+                qq.thread.join(timeout)
+                if qq.thread.is_alive():
+                    raise ChatError('service_unavailable','远程提醒仍在退出')
         super().stop(timeout)
+
+    def _close_repository(self):
+        if self.storage_session is not None and hasattr(self,'_store'):
+            self.final_cursor = self.cursor()
+        super()._close_repository()
 
     def cursor(self):
         return dict(session=self.session_id, seq=self.sequence,
@@ -101,6 +153,8 @@ class BridgeRuntime(HeadlessRuntime):
                         for cache in (self.workspace,self.render_view):
                             if cache.cursor==previous:
                                 cache.cursor=self.cursor()
+                    if not self._presentation:
+                        self.search_index = None
                     changes = getattr(self._hint, 'changes', (self._hint,))
                     self.last_event_change = changes[0] if len(changes) == 1 and hasattr(changes[0], 'event_id') else None
                     ids = [c.event_id for c in changes if hasattr(c, 'event_id')]
@@ -139,6 +193,10 @@ class BridgeRuntime(HeadlessRuntime):
                   'renderMonth': ('date','page'), 'renderEvent': ('date','id'), 'compactInfo': (),
                   'receipt': ('operation',), 'create': ('date','title'), 'edit': ('id','title'),
                   'delete': ('id',), 'undo': ()}
+        fields.update(releaseHistory=('version',),appearanceState=(),settingsState=(), commandSearch=('text','group','page'), holidayLabels=('date',), reminderStatus=('page',), briefPreview=('slot','payload'),testDelivery=('slot','payload','channel','version'),deliveryTests=(),
+                      cancelSnooze=('id','plan','cursor'), remoteHistory=(),
+                      dayStatus=('date',),setDayStatus=('date','end','status','cursor'),saveAppearance=('payload','version'), saveReminders=('payload','version'),
+                      saveRemote=('payload','version'), saveProvider=('payload','version'))
         fields.update(bridge_editor.FIELDS)
         if method not in fields:
             raise ChatError('unknown_method', '未知方法')
@@ -153,6 +211,8 @@ class BridgeRuntime(HeadlessRuntime):
         if set(p) != expected:
             raise ValueError('字段无效')
         for key in expected - {'cursor'}:
+            if method=='commandSearch' and key=='text' and p[key]=='':
+                continue
             if not isinstance(p[key], str) or not 1 <= len(p[key].strip()) <= (65536 if key=='payload' else 8192 if key=='filter' else 200):
                 raise ValueError('字段无效')
         if 'date' in p:
@@ -170,6 +230,90 @@ class BridgeRuntime(HeadlessRuntime):
         if method in ('health','subscribe'):
             return dict(cursor=self.cursor(), storage='sqlite' if self.storage_session.sqlite else 'json',
                         authority=self.storage_session.state['state'])
+        if method=='releaseHistory':
+            from desktop_calendar.updates.release_notes import load_history,release_note_blocks
+            from version import __version__
+            entries=load_history(Path(__file__).resolve().parents[1]/'CHANGELOG.md',__version__)
+            selected=next((e for e in entries if e.version==p['version']),entries[0])
+            return dict(versions=[e.version for e in entries],current=selected.version,
+                        notes='\n'.join(b.text for b in release_note_blocks(selected.notes)))
+        if method == 'appearanceState':
+            return bridge_settings.appearance(self._store)
+        if method == 'settingsState':
+            return bridge_settings.snapshot(self)
+        if method in ('saveAppearance','saveReminders','saveRemote','saveProvider'):
+            return bridge_settings.save(self,method,p)
+        if method == 'dayStatus':
+            return dict(status=self._store.date_status(day),cursor=self.cursor())
+        if method == 'setDayStatus':
+            if self.cursor()!=p['cursor']:
+                raise ValueError('日历已变化，请重新读取')
+            end = date.fromisoformat(p['end'])
+            if not day<=end<=date(2200,12,31):
+                raise ValueError('日期范围无效')
+            result=self._core.mutations.set_date_status(day,p['status'],end)
+            if result.changed:
+                self._invalidate_reminders()
+            return result.changed
+        if method == 'holidayLabels':
+            return bridge_settings.holidays(self._store,day)
+        if method == 'reminderStatus':
+            if not p['page'].isascii() or not p['page'].isdigit():
+                raise ValueError('提醒页码无效')
+            overview = self._reminders.overview(datetime.now())
+            start = int(p['page'])*50
+            return dict(cursor=self.cursor(),total=len(overview.rows),rows=[dict(id=row.event_id,plan=row.plan_key,
+                snoozed=row.snoozed,title=row.title, when=row.when.isoformat(timespec='minutes'),status=row.status,
+                detail=row.detail,qq=row.qq,windows=row.windows) for row in overview.rows[start:start+50]])
+        if method == 'cancelSnooze':
+            if self.cursor()!=p['cursor']:
+                raise ValueError('提醒已变化，请重新读取')
+            self._presentation = True
+            return self._reminders.cancel_snooze(p['id'],key=p['plan'],now=datetime.now())
+        if method == 'remoteHistory':
+            worker = self._core.remote
+            processing = worker.snapshot().processing_id if worker else ''
+            return [asdict(r) for r in self._core.recent_remote_history(self._core.configuration.load(),processing)]
+        if method == 'deliveryTests':
+            return list(self.delivery_tests.values())
+        if method in ('briefPreview','testDelivery'):
+            from desktop_calendar.reminders.notification_model import BRIEF_CLOCKS,brief_content,brief_settings
+            import json
+            if p['slot'] not in BRIEF_CLOCKS and not (method=='testDelivery' and p['slot']=='test'):
+                raise ValueError('简报类型无效')
+            draft = json.loads(p['payload'])
+            config = brief_settings(draft['brief'])
+            private = self._reminders.config()['private'] or draft['private'] is not False
+            hour,minute = map(int,config[BRIEF_CLOCKS.get(p['slot'],'time')].split(':'))
+            at = datetime.now().replace(hour=hour,minute=minute,second=0,microsecond=0)
+            items,progress = ((),None) if p['slot']=='test' else brief_content(self._store,at,config,slot=p['slot'])
+            if method=='testDelivery':
+                from desktop_calendar.reminders.notification_model import Notice
+                if p['version']!=bridge_settings.snapshot(self)['version'] or p['channel'] not in ('windows','qq'):
+                    raise ValueError('设置已变化或通道无效')
+                if any(row['status']=='pending' and row['channel']==p['channel'] for row in self.delivery_tests.values()):
+                    raise ValueError('上一条试发仍在处理中')
+                now=datetime.now()
+                notice=Notice(uuid4().hex,'test' if p['slot']=='test' else 'brief',now,now+timedelta(minutes=2),
+                    tuple({} for _ in items) if private else items,manual_test=True,brief_slot=p['slot'],
+                    progress=None if private else progress,brief_date=at.date())
+                if p['channel']=='qq':
+                    qq=self._reminders.delivery.qq
+                    binding=qq.binding() if qq else None
+                    if not binding:
+                        raise ValueError('请先启用并核验远程绑定')
+                    qq.send(notice,binding,private)
+                else:
+                    self._reminders.backend.send(notice,notice.title,notice.windows_summary(),[])
+                if len(self.delivery_tests)>=8:
+                    oldest=next(k for k,v in self.delivery_tests.items() if v['status']!='pending')
+                    del self.delivery_tests[oldest]
+                self.delivery_tests[notice.key] = {'channel':p['channel'],'status':'pending','detail':''}
+                self._reschedule.set()
+                return True
+            return dict(at=at.isoformat(timespec='minutes'),count=len(items),
+                titles=[] if private else [item['title'] for item in items[:20]],
+                progress=progress.summary() if progress and not private else '')
         if method == 'editorRead':
             return dict(cursor=self.cursor(), **bridge_editor.read(self._store,p,day))
         if method == 'workspace':
@@ -180,6 +324,21 @@ class BridgeRuntime(HeadlessRuntime):
             return dict(cursor=self.cursor(),rows=[
                 dict(id=r.key if r.document else '',title=r.title,date=str(r.document.start if r.document else r.target_date))
                 for r in results if r.document or r.target_date])
+        if method == 'commandSearch':
+            group = p['group']
+            if group == 'search':
+                from event_search import EventSearchIndex
+                if self.search_index is None:
+                    self.search_index = EventSearchIndex.from_store(self._store)
+                rows = self.search_index.query(p['text'].strip(),limit=20)
+                return dict(cursor=self.cursor(),more=False,rows=[dict(id=r.key,title=r.title,kind=r.kind,
+                    date=str(r.document.start if r.document else r.target_date or '')) for r in rows[:27]])
+            if group not in ('ddl','week') or not p['page'].isascii() or not p['page'].isdigit():
+                raise ValueError('列表页码无效')
+            events = self._store.ddl_events() if group=='ddl' else self._store.upcoming(7,include_overdue=True)
+            index = int(p['page'])*32
+            return dict(cursor=self.cursor(),more=index+32<len(events),rows=[dict(id=e.id,title=e.title,kind='event',
+                date=self._store.event_dates(e)[0].isoformat()) for e in events[index:index+32]])
         if method == 'workspaceState':
             return dict(mode=self._store.settings.get('web_global_view',self._store.settings.get('global_display_mode','timeline')),
                         theme=normalize_theme_name(self._store.settings.get('theme')),

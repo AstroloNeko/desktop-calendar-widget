@@ -26,17 +26,45 @@ let closing = false
 let pending = Promise.resolve()
 let activeHelper
 let backendPanel, draining = false
-let agentKey=''
-function registerAgentShortcut(shortcut){
-  if(!compactClient||closing||typeof shortcut!=='string'||shortcut===agentKey)return
-  if(agentKey){globalShortcut.unregister(agentKey);agentKey=''}
-  if(!shortcut||globalShortcut.isRegistered(shortcut))return
-  if(globalShortcut.register(shortcut,()=>{
-    if(!ready||closing)return
+let appearance
+const bindings=require('./shortcut-bindings').shortcutBindings(globalShortcut,action=>{
+  if(!ready||closing)return
+  if(action==='global')show('global',true)
+  if(action==='assistant'){
     if(!wins.get(mode).isVisible()||wins.get(mode).isMinimized())show(mode,true)
     backendPanel?.openChat()
-  }))agentKey=shortcut
-  else log('agent-shortcut-unavailable',{shortcut})
+  }
+})
+const shellSettings={
+  prepare:bindings.prepare,
+  registered:bindings.current,
+  remoteStatus(status){tray?.setToolTip(status?name+'\n'+status:name)},
+  restore(bounds){
+    for(const [target,win] of wins){
+      const b=bounds[target]
+      if(!b||!Number.isInteger(b.x)||!Number.isInteger(b.y))continue
+      if(screen.getAllDisplays().some(({workArea:a})=>b.x>=a.x&&b.x<a.x+a.width-60&&b.y>=a.y&&b.y<a.y+a.height-28))
+        win.setBounds({x:b.x,y:b.y,width:storedSize(b.width,win.getSize()[0],320,6000),height:storedSize(b.height,win.getSize()[1],315,4000)})
+    }
+  },
+  start(prefs){
+    const partial={global_view_hotkey:'',assistant_hotkey:''}
+    for(const field of Object.keys(partial)){
+      partial[field]=prefs[field]
+      try{this.prepare(partial).commit()}catch(error){partial[field]='';log('shortcut-unavailable',{message:String(error)})}
+    }
+  },
+  apply(prefs){
+    appearance=prefs
+    for(const [target,win] of wins){
+      if(win.isDestroyed())continue
+      const pin=target==='compact'?prefs.window_mode==='pinned':prefs.global_pinned
+      if(pin)pinned.add(target);else pinned.delete(target)
+      if(win.isAlwaysOnTop()!==pin)win.setAlwaysOnTop(pin)
+      if(Math.abs(win.getOpacity()-prefs.opacity)>.005)win.setOpacity(prefs.opacity)
+      win.webContents.send('lab-layer',{pinned:pin,autoLower})
+    }
+  }
 }
 const compactSettings = path.join(root,'compact-window.json')
 let geometry = {}
@@ -148,6 +176,7 @@ function makeTray() {
       { label: '显示 Compact', click: () => show('compact') },
       { label: '将 Compact 带到前台', click: () => show('compact', true) },
       { label: '打开 Global', click: () => show('global', true) },
+      ...(compactClient?[{label:'AI 私人助理',click:()=>backendPanel?.openChat()}]:[]),
       { label: '隐藏', click: () => wins.get(mode).hide() },
       { label: '退出实验', click: () => app.quit() }
     ]))
@@ -216,12 +245,13 @@ async function start() {
       })
     }
     if (calendar) {
-      backendPanel ??= require('./bridge-panel').bridgePanel(root,registerAgentShortcut,agentFixture)
+      backendPanel ??= require('./bridge-panel').bridgePanel(root,undefined,agentFixture,shellSettings)
       if(compact)backendPanel.attachCompact(win)
       else backendPanel.attachGlobal(win)
       await win.loadFile(path.join(__dirname,'calendar','dist','index.html'))
       win.setAlwaysOnTop(pinned.has(target))
-      if(compact)win.setOpacity(geometry.opacity===0.8?0.8:1)
+      if(appearance)shellSettings.apply(appearance)
+      else if(compact)win.setOpacity(geometry.opacity===0.8?0.8:1)
     } else await win.loadFile(path.join(__dirname, 'index.html'), { query: { mode: target } })
     const data = await sample(win, compact ? 'compact-style' : 'snapshot', 'created')
     if (closing) return
@@ -246,7 +276,7 @@ async function start() {
 }
 
 function openCalendar() {
-  backendPanel ??= require('./bridge-panel').bridgePanel(root,registerAgentShortcut,agentFixture)
+  backendPanel ??= require('./bridge-panel').bridgePanel(root,undefined,agentFixture,shellSettings)
   backendPanel.openCalendar()
 }
 
@@ -283,7 +313,7 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
       case 'chat': backendPanel?.openChat(); break
       case 'calendar': openCalendar(); break
       case 'backend':
-        backendPanel ??= require('./bridge-panel').bridgePanel(root,registerAgentShortcut,agentFixture)
+        backendPanel ??= require('./bridge-panel').bridgePanel(root,undefined,agentFixture,shellSettings)
         backendPanel.open()
         break
       case 'switch': show(mode === 'compact' ? 'global' : 'compact', true); break
@@ -315,16 +345,14 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
       event.preventDefault()
       if (!draining) {
         draining = true
-        backendPanel.stop().catch(error => log('backend-stop-error', { error:error.message })).finally(() => app.quit())
+        backendPanel.stop(compactClient&&wins.size===2?Object.fromEntries([...wins].map(([k,w])=>[k,w.getNormalBounds()])):null).catch(error => log('backend-stop-error', { error:error.message })).finally(() => app.quit())
       }
       return
     }
     closing = true
     const compact=wins.get('compact')
-    if (compactClient && compact && !compact.isDestroyed()) {
-      try {fs.writeFileSync(compactSettings,JSON.stringify({...geometry,...compact.getBounds(),
-        global:{...wins.get('global').getBounds(),pinned:pinned.has('global')},
-        opacity:compact.getOpacity(),autoLower,pinned:pinned.has('compact')}))}
+    if (compactClient && compact && !compact.isDestroyed() && appearance) {
+      try {fs.writeFileSync(compactSettings,JSON.stringify({openHeight:geometry.openHeight,closedHeight:geometry.closedHeight,autoLower}))}
       catch(error){log('compact-settings-error',{error:error.message})}
     }
     activeHelper?.kill()
