@@ -1,8 +1,9 @@
 export interface Cursor {session:string; seq:number; revision:{session:string;generation:number}; epoch:string|null}
 export interface Row {id:string;title:string;color:string;kind:string;rank:number;order:number;days:number[];done:number[];span:boolean;deadline:number}
 export interface Change {cursor:Cursor;type:string;ids:string[]}
-export interface Page {cursor:Cursor;days:string[];rows:Row[];next:string|null;metrics:Metrics}
-export interface Patch {cursor:Cursor;row:Row|null;positions:Record<number,number>;reload?:boolean;metrics:Metrics}
+export interface DayState {custom:'normal'|'leave'|'holiday';weekend:boolean;holidayKind:'festival'|'day_off'|'workday'|null;holidayLabel:string}
+export interface Page {dayStates?:DayState[];dots?:string[][];cursor:Cursor;days:string[];rows:Row[];next:string|null;metrics:Metrics}
+export interface Patch {dots?:Record<number,string[]>;cursor:Cursor;row:Row|null;positions:Record<number,number>;reload?:boolean;metrics:Metrics}
 export interface Metrics {scans:number;expansions:number;projections:number;backendMs:number}
 export interface API {
   compactInfo():Promise<CompactInfo>
@@ -16,7 +17,7 @@ export interface API {
   resources():Promise<{electron:unknown[];wire:unknown;mainUptimeMs:number;python:{cpuSeconds:number;workingSetKiB:number}}>
 }
 interface Write {operation:string;cursor:Cursor}
-export interface DeadlineGroup {total:number;rows:{id:string;title:string;color:string;end:string}[]}
+export interface DeadlineGroup {total:number;rows:{tier:'overdue'|'due_soon'|'future';id:string;title:string;color:string;end:string}[]}
 export interface CompactInfo {theme:'modern'|'slate';agendaOpen:boolean;pinned:DeadlineGroup;regular:DeadlineGroup;nextBoundary:number|null}
 export const sameEra=(a:Cursor,b:Cursor)=>a.session===b.session && a.epoch===b.epoch && a.revision.session===b.revision.session
 export const equal=(a:Cursor,b:Cursor)=>sameEra(a,b) && a.seq===b.seq && a.revision.generation===b.revision.generation
@@ -27,7 +28,11 @@ export class Month {
   deadlines:boolean[]
   index:Map<string,Row>
   cursor:Cursor
-  constructor(days:string[], rows:Row[], cursor:Cursor) {
+  readonly dayStates:DayState[]
+  readonly dots:string[][]
+  constructor(days:string[], rows:Row[], cursor:Cursor, dayStates:DayState[]=[], dots:string[][]=[]) {
+    this.dayStates=dayStates
+    this.dots=dots
     this.dates=days; this.cursor=cursor; this.cells=days.map(()=>[]); this.index=new Map()
     for(const row of rows) {
       if(!routine(row))this.index.set(row.id,row)
@@ -47,6 +52,7 @@ export class Month {
     }
     this.index.delete(id)
     if(p.row) this.index.set(id,p.row)
+    for(const [offset,ids] of Object.entries(p.dots??{}))this.dots[Number(offset)]=ids
     this.cursor=p.cursor
   }
 }
@@ -91,7 +97,7 @@ export class View {
         if(first && !equal(result.cursor,first.cursor)){await this.load(date);return}
         first??=result;rows.push(...result.rows);page=result.next
       }while(page!==null)
-      this.month=new Month(first.days,rows,first.cursor)
+      this.month=new Month(first.days,rows,first.cursor,first.dayStates,first.dots)
       this.domainTick++
       this.ddlVersion++
     }catch(e){if(t===this.ticket)this.error=String(e)}

@@ -40,6 +40,8 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   Object.assign(shapes,{releaseHistory:['version'],dayStatus:['date'],setDayStatus:['date','end','status','cursor'],commandSearch:['text','group','page'],appearanceState:[],settingsState:[],holidayLabels:['date'],reminderStatus:['page'],cancelSnooze:['id','plan','cursor'],remoteHistory:[],briefPreview:['slot','payload'],deliveryTests:[],testDelivery:['slot','payload','channel','version'],remoteHealth:['url'],copyLocalToken:[],clearProvider:['version'],providerCheck:[],remoteCheck:[],
     saveAppearance:['payload','version'],saveReminders:['payload','version'],saveProvider:['payload','version'],
     saveRemote:['payload','version'],remoteBind:['url','code','version'],remoteUnbind:['version'],manageFile:['action']})
+  const settingsActions = new Set(['saveAppearance','saveReminders','saveProvider','saveRemote','remoteBind',
+    'remoteUnbind','remoteHealth','remoteCheck','copyLocalToken','clearProvider','providerCheck','testDelivery','manageFile'])
   const session=['sid','version']
   Object.assign(shapes,{agentWindow:['sid'],agentState:['sid','page'],agentResult:['sid','epoch','kind','ref'],agentNew:session,agentClear:session,
     agentSend:[...session,'message','request'],agentSelect:[...session,'candidate'],
@@ -50,6 +52,8 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
         event.senderFrame === window.webContents.mainFrame && event.senderFrame.url === address
       if (!trusted(panel,url) && !trusted(calendar,calendarUrl) && !trusted(compact,calendarUrl) &&
           !trusted(globalWindow,calendarUrl) && !(trusted(chatWindow,calendarUrl) && (method.startsWith('agent')||method==='connect'||method==='appearanceState'))) throw new Error('unauthorized_frame')
+      if(settingsActions.has(method) && !trusted(compact,calendarUrl) && !trusted(globalWindow,calendarUrl))
+        throw new Error('unauthorized_frame')
       let keys=required
       if(method==='create' && p && Object.hasOwn(p,'kind'))keys=[...required,'kind','color']
       if(method==='workspace' && p && Object.hasOwn(p,'focus'))keys=[...required,'focus']
@@ -70,14 +74,12 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
         return {...state,registered:shellSettings?.registered()}
       }
       if(method==='copyLocalToken'){
-        if(!trusted(compact,calendarUrl)&&!trusted(globalWindow,calendarUrl))throw new Error('unauthorized_frame')
         const token=await bridge.request('localToken')
         if(!token)throw new Error('请先保存本机 API 设置')
         require('electron').clipboard.writeText(token)
         return true
       }
       if(method==='manageFile'){
-        if(!trusted(compact,calendarUrl)&&!trusted(globalWindow,calendarUrl))throw new Error('unauthorized_frame')
         if(settingsBusy)throw new Error('已有设置操作进行中')
         settingsBusy=true
         try{return await manageFile(BrowserWindow.fromWebContents(event.sender),p.action)}

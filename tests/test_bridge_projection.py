@@ -20,11 +20,18 @@ class ProjectionTests(unittest.TestCase):
             store._commit_fields(**fixture.fixture(300))
             view = CalendarProjection()
             day = date(2026, 8, 1)
+            store.set_date_status(day,'leave')
             cursor = dict(session='test', epoch='test', seq=0, revision=dict(session='r', generation=1))
             page = view.query(store, day, cursor)
+            dots = page['dots']
+            self.assertEqual(page['dayStates'][page['days'].index(str(day))]['custom'], 'leave')
+            buckets,_ = store.month_grid_events(view.days[0],view.days[-1])
+            self.assertEqual(dots, [[e.id for e in buckets.get(d, [])[:3]] for d in view.days])
             rows = list(page['rows'])
             while page['next']:
                 page = view.query(store, day, cursor, page=int(page['next']))
+                self.assertNotIn('dots',page)
+                self.assertNotIn('dayStates',page)
                 self.assertEqual(page['metrics']['projections'], 0)
                 rows.extend(page['rows'])
             for i, iso in enumerate(page['days']):
@@ -47,7 +54,11 @@ class ProjectionTests(unittest.TestCase):
                 self.assertEqual(store.agenda_items_on(view.days[i])[position].id,event.id)
             event.due = '2026-09-03T15:00'
             moved = {**later, 'seq':2, 'revision':dict(session='r',generation=3)}
-            view.query(store,day,moved,identifier=event.id,change=hint)
+            moved_patch=view.query(store,day,moved,identifier=event.id,change=hint)
+            self.assertEqual(set(moved_patch['dots']),set(patch['positions']) | set(moved_patch['positions']))
+            buckets,_=store.month_grid_events(view.days[0],view.days[-1])
+            for offset,ids in moved_patch['dots'].items():
+                self.assertEqual(ids,[e.id for e in buckets.get(view.days[offset],[])[:3]])
             for d, cell in zip(view.days,view.cells):
                 self.assertEqual([r['id'] for r in cell],[r.id for r in store.agenda_items_on(d)])
             self.assertTrue(view.query(store,day,{**later,'epoch':'restored'},identifier=event.id)['reload'])

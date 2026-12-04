@@ -312,3 +312,35 @@ npm.cmd --prefix experiments/windows-shell run agent:stop
 3. 在提醒页修改并保存提前时间；预览晨间或晚间简报，试发 Windows 替身通知后查看回执。隐藏主窗口并重新唤起，核对提醒状态。
 4. 在 AI 页用虚构字符串测试录入、保存、重开和清除；输入框应保持为空。远程页使用 `https://offline.invalid` 和绑定码 `LAB-4E`，绑定后启用、测试连接、试发 QQ、查看结果，再关闭和解绑。
 5. 在数据页创建一个新的 `.dcalbackup`，添加一条临时事项，再选择该备份。先取消恢复并核对事项仍在，再确认恢复并核对原数据、旧编辑会话和聊天上下文。最后用退出命令结束实验。
+
+## Phase 4F · 功能冻结与视觉交接
+
+**Pending Acceptance**。基线为 4E 的 `89dddfc`。Gemini 的 `DesktopCalendar-UI-Research/UI-RESEARCH.md` 记录了 4D 时的界面。沿用其中的 Tk 截图和 Modern / Slate 参考；设置、搜索及数据管理入口以本节映射为准。
+
+| 展示内容 | 可直接使用的字段及语义 |
+| --- | --- |
+| Compact 日期格圆点、分类图例 | `renderMonth` 首页的 `dots[日偏移]` 按旧版顺序给出最多三个事项 ID。以 `Month.index` 查对应行的有效 `color` 与 `done`，完成色取主题 Token。习惯和待办例程不占圆点。单事项补丁只替换新旧日期涉及的圆点。筛选图例用 `workspaceState.categories[].color`。 |
+| 日期状态 | `dayStates` 与首页 42 个日期同序。手动状态为 `custom`，系统节日、放假和调休用 `holidayKind/holidayLabel`，另有 `weekend`。按用户偏好显示系统标签，缺省回退到手动请假或放假。`Day` 已接收选中、今日、月外及截止日状态。 |
+| DDL 分级 | `compactInfo` 提供前四个可见条目的 `tier` 与下次时间边界。`commandSearch` 的 `ddl` 组复用 `Store.complete_ddl_groups`，按逾期、24 小时内、未来、已完成分页，每页 32 条。完成组按截止时间倒序。 |
+| 月度统计 | Flow / Timeline 的 `workspace.total/unfinished/deadlines` 对应当前筛选月份的事项总数、未完成数和未完成 DDL 数。单事项补丁从旧、新记录更新计数。`item.effectiveDays` 由 Python 有效日期算法提供。 |
+| 跨周延续 | 直接用可见排期块的 `before/after`；`left/right/lane` 是权威排道输出。Timeline 使用 `item.segments`。 |
+| 折叠 DDL 风险 | `week.hidden` 按列给出隐藏数量，`week.risk` 是有隐藏截止风险的 ISO 日期。两个字段均来自现有 Flow 布局。 |
+| Agent 操作风险 | `card.destructive/confirmLabel` 来自 Python Pending 预览及确认阶段。按钮继续调用现有确认与取消方法；展示层无权推进阶段或判定执行成功。 |
+
+**4E 组件映射与可修改范围**
+
+| 入口 | 展示文件 | 保留的交互契约 |
+| --- | --- | --- |
+| Compact / Global 设置 | `calendar/settings-entry.tsx` 按需加载 `settings.tsx`，其中 `Controls` 生成表单 | 外观、日期、提醒、AI、远程、数据、帮助共用弹窗。保留表单字段名、密钥空值语义、保存版本和原生文件选择与确认。 |
+| 搜索、未来七天、全部 DDL | `calendar/command-panel.tsx` | 保留搜索输入焦点、分页、过期结果抑制、结果定位和打开编辑器。快捷键由 `shortcuts.ts` 和窗口主进程分工处理。 |
+| 日期、工作台、事项与聊天 | `calendar-components.tsx`、`compact.tsx`、`workspace.tsx`、`schedule.tsx`、`editor.tsx`、`chat.tsx`（均在 `calendar/`） | 保留稳定 key、局部订阅、对话框键盘行为、标题栏 drag / no-drag 及拖动命中区域。排期依赖 `.axis-name`、`.axis`、`.flow-week`、`data-axis-day`、`data-record/entity/schedule/start/end` 对应的各个属性。 |
+
+4G 获授权后可改独立 CSS、语义 Token、视觉资源及纯展示 JSX。保留现有 client、Python 投影、游标、通知、存储、窗口策略与快捷键注册。圆点、跨周符号、折叠风险和月度统计的最终画法交给 Gemini。安装环境的通知点击激活、正式档案接管、开机启动与更新仍依赖 Phase 5。
+
+**冻结验证。** Python 3 项覆盖日期投影与局部补丁、工作台与原排道等价、DDL 跨页及 Agent 风险。Node 5 项覆盖日期格实际 HTML、局部更新与展示通知、设置 IPC 来源、慢速档案替换退出。TypeScript 检查与 Vite 生产构建通过。无窗口 Compact 夹具补上了 4E 的外观接口；300 项下，30 次同月切日共提交 60 个日期格，业务 IPC 为 0；6 次单事项编辑更新 6 个日期格，后端扫描及月份重建均为 0。
+
+**人工验收。** 在仓库根目录运行 `npm.cmd --prefix experiments/windows-shell run agent`。另一终端运行 `npm.cmd --prefix experiments/windows-shell run agent:stop` 可退出。
+
+1. 在实验档案创建并完成一条 DDL。从 Compact 和 Global 打开「搜索 / 命令 → 全部 DDL」，检查已完成分级及点击定位。Compact 临近截止区域只列未完成事项。
+2. 将一天设为请假，关闭系统节假日显示，在两个窗口检查该日期。重新打开系统节假日显示，核对法定假日标题。
+3. 在 Flow / Timeline 切换月份和分类，选择跨周事项、修改完成状态，检查日期选择、详情与事项同步。用脚本助理预览删除，核对确认文案后取消，检查事项仍在。

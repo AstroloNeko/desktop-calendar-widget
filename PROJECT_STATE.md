@@ -2,6 +2,12 @@
 
 当前发布版本为 v0.14.0，上一正式版为 `v0.13.1`（`adfc4af`）。发布从 `codex/v0140-integration` 和本地工作树 `build/v0140-integration` 完成。客户端功能来自 `133b3ff`，GitHub 主线治理来自 `05ece56`。云端运行时代码基线为 `a2b1d59`，由云端负责人维护。
 
+## Electron Phase 4F · 功能冻结
+
+**Pending Acceptance**。4E 的真实窗口验收已记录为 GO（`7ab6811`）。4F 修复「全部 DDL」缺少已完成事项、关闭系统节假日后请假标记消失，并为 Gemini 核对了七类展示字段。设置操作限定到 Compact / Global 主框架，档案替换期间正常退出等待 Python 释放租约。
+
+8 项定向离线测试及 TypeScript / Vite 构建通过。300 项无窗口 Compact 实验中，30 次同月切日的业务查询为 0，6 次单事项编辑的整月重建为 0。实际窗口验收和 4G 授权待用户确认。[字段、组件映射与验收步骤](experiments/windows-shell/README.md#phase-4f--功能冻结与视觉交接)
+
 ## Electron Phase 4E · 设置中心与外围功能
 
 从 4D 检查点 `693f9fe906cdd766f42e38d9be5c2c62af4da8e2` 接续。4C、4D 已由用户联合验收通过。**4E 为 GO**，用户已确认真实 Electron 人工验收全部通过。

@@ -8,6 +8,22 @@ const { once } = require('node:events')
 const { Bridge } = require('./bridge')
 
 const date = '2026-12-02'
+test('storage replacement retains its lease during a slow shutdown',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const bridge=new Bridge('fixture')
+  let killed=0,finish
+  bridge.child={stdin:{end(){},write(){}},kill(){killed++}}
+  bridge.closed=new Promise(resolve=>{finish=resolve})
+  const request=bridge.request('storageApply')
+  const stop=bridge.stop()
+  t.mock.timers.tick(15001)
+  assert.equal(killed,0)
+  const entry=bridge.pending.get(1)
+  clearTimeout(entry.timer)
+  entry.resolve(true)
+  finish(0)
+  await Promise.all([request,stop])
+})
 async function fixture(t) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(),'calendar-bridge-test-'))
   const profile = path.join(temp,'profile')
@@ -163,6 +179,8 @@ test('Main IPC routes reject other frames and paths; panel reload obtains curren
     {sender:win.webContents,senderFrame:win.webContents.mainFrame},p)
   await assert.rejects(handlers.get('bridge-connect')({sender:{},senderFrame:{}}), /unauthorized_frame/)
   await assert.rejects(invoke('connect',{profile:'elsewhere'}),/invalid_params/)
+  for(const name of ['saveProvider','remoteHealth','testDelivery','manageFile'])
+    await assert.rejects(invoke(name),/unauthorized_frame/)
   assert.equal(handlers.has('bridge-hello'), false)
   const [a,b] = await Promise.all([invoke('connect'),invoke('connect')])
   assert.equal(a.cursor.session,b.cursor.session)

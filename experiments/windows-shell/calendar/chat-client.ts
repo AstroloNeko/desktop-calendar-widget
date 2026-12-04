@@ -1,5 +1,5 @@
 export interface Candidate {id:string;title:string;date?:string;end?:string;schedule?:string;time?:string;done?:boolean}
-export interface Card {operation_id:string;revision:string|number;status:string;stage?:string;description:string;lines:string[]}
+export interface Card {destructive:boolean;confirmLabel:string;operation_id:string;revision:string|number;status:string;stage?:string;description:string;lines:string[]}
 export interface Snapshot {
   busy:false;sid:string;epoch:string;version:string;page:number;total:number;status:string;feedback:string;errorCode?:string
   sessions:{session_id:string;label:string}[];messages:{message_id:string;role:string;content:string}[]

@@ -3,7 +3,8 @@ import './settings.css'
 import {equal,type Cursor} from './model'
 
 type Group='search'|'ddl'|'week'
-type Result={kind:string;id:string;title:string;date:string}
+const tiers={overdue:'已逾期',due_soon:'24 小时内',future:'后续',completed:'已完成'}
+type Result={tier?:keyof typeof tiers;kind:string;id:string;title:string;date:string}
 type Page={rows:Result[];more:boolean;cursor:Cursor}
 export type CommandTarget=(result:Result)=>void
 export function CommandPanel({cursor,activate,shortcut='Ctrl+K'}:{cursor?:Cursor;activate:CommandTarget;shortcut?:string}){
@@ -41,7 +42,7 @@ export function CommandPanel({cursor,activate,shortcut='Ctrl+K'}:{cursor?:Cursor
       if(r.kind==='command'&&r.id==='ddl'){open('ddl');return}
       if(r.kind==='command'&&r.id==='date'){setText('');input.current?.focus();report('请输入 YYYY-MM-DD');return}
       setGroup(null);activate(r)
-    }}>{r.title}　{r.date}</button></p>)}</div>
+    }}>{r.tier&&tiers[r.tier]+' · '}{r.title}　{r.date}</button></p>)}</div>
     {group!=='search'&&<nav><button disabled={!page} onClick={()=>setPage(page-1)}>上一页</button><button disabled={!current?.more} onClick={()=>setPage(page+1)}>下一页</button></nav>}
     <output>{error||(!current?.rows.length?'暂无结果':'')}</output></dialog>}</>
 }

@@ -70,12 +70,3 @@ export function useAppearance(){
   },[])
   return prefs
 }
-export function useHolidayLabels(first:string|undefined, enabled:boolean,revision=0){
-  const [names,set]=useState<Record<string,string>>({})
-  useEffect(()=>{
-    let active=true
-    if(first&&enabled&&window.calendarSettings)window.calendarSettings.holidayLabels({date:first}).then(v=>{if(active)set(v)}).catch(()=>{})
-    return ()=>{active=false}
-  },[first,enabled,revision])
-  return enabled?names:{}
-}

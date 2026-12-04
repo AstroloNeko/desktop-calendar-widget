@@ -8,7 +8,7 @@ import {categoryFilter,type Item,type Mode,type Schedule,type Settings,type Work
 import {useCalendarKeys} from './shortcuts'
 import {CommandPanel} from './command-panel'
 import {SettingsEntry} from './settings-entry'
-import {useAppearance,useHolidayLabels,settingsClient} from './settings-client'
+import {useAppearance,settingsClient} from './settings-client'
 import './workspace.css'
 
 const names:Record<Mode,string>={calendar:'月历',flow:'月度排期',timeline:'时间轴'}
@@ -135,7 +135,6 @@ export default function Workspace(){
   const prefs=useAppearance()
   useCalendarKeys(prefs,date,navigate,move,()=>management.open('event'),management.runHistory)
   const theme=prefs?.theme||settings?.theme||'modern'
-  const holidays=useHolidayLabels(m?.dates[0],prefs?.show_holidays??false,view.settingsVersion)
   return <main ref={management.root} {...management.handlers} data-color-mode="light" data-material="solid" className="workspace" data-theme={theme}><header><h1>全局工作台</h1>
     <nav><SettingsEntry date={date}/><button onClick={()=>window.compactShell?.act('switch')}>返回 Compact</button>
     <button aria-pressed={pinned} onClick={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(String(e)))}>置顶</button>
@@ -157,7 +156,7 @@ export default function Workspace(){
     <div className={'work-layout'+(opened?' with-side':'')} ref={layout} style={{'--side':width+'px'} as CSSProperties}>
     <section className="work-center">
     {mode==='calendar'&&<div className="grid">{['一','二','三','四','五','六','日'].map(x=><label key={x}>{x}</label>)}
-      {m?.dates.map((d,n)=>{const cell=visible(m.cells[n]);return <Day key={d} date={d} holiday={holidays[d]} selected={date===d} current={d===currentDay} outside={!d.startsWith(month)}
+      {m?.dates.map((d,n)=>{const cell=visible(m.cells[n]);return <Day key={d} date={d} state={m.dayStates[n]} showHolidays={prefs?.show_holidays} selected={date===d} current={d===currentDay} outside={!d.startsWith(month)}
         rows={cell} deadline={filters?filteredDeadline(cell,n):m.deadlines[n]} onSelect={choose}/>})}</div>}
     {mode!=='calendar'&&!schedule&&<p>{view.error||message||'正在读取排期…'}</p>}
     {mode==='flow'&&schedule?.weeks&&<Flow data={schedule} selected={selected} date={date} choose={choose} pick={pick}/>}

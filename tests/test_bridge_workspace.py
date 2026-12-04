@@ -30,6 +30,9 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertEqual(len(expected),len(weeks))
                 for actual, old in zip(weeks,expected):
                     self.assertEqual(actual['hidden'],old.hidden_counts)
+                    self.assertEqual(actual['risk'],sorted(map(str,old.folded_risk_dates)))
+                    self.assertEqual([(b['before'],b['after']) for b in actual['blocks']],
+                                     [(b.continues_before,b.continues_after) for b in old.blocks if b.visible])
                     self.assertEqual([(b['item']['id'],b['left'],b['right'],b['lane'],b['ddl']) for b in actual['blocks']],
                         [(b.item.id,b.start_column,b.end_column,b.lane,str(b.ddl_date) if b.ddl_date else None)
                          for b in old.blocks if b.visible])
@@ -37,15 +40,21 @@ class WorkspaceTests(unittest.TestCase):
             rows=query('timeline')['rows']+query('timeline',1)['rows']
             self.assertEqual([i.id for i in timeline.items],[r['id'] for r in rows])
             for r,i in zip(rows,timeline.items):
+                self.assertEqual(r['effectiveDays'],i.effective_days_count)
                 self.assertEqual(r['segments'],[[str(s.start_date),str(s.end_date)] for s in i.segments])
             reference(query('flow')['weeks'])
             self.assertEqual(query('flow')['metrics'],dict(monthBuilds=0,weeksPacked=0))
             event=store.events[0]
+            event.done=True
             event.due='2026-08-20T12:00'
             cursor={**cursor,'seq':2,'revision':dict(session='r',generation=2)}
             hint=SimpleNamespace(event_id=event.id,after=SimpleNamespace(event=lambda:event))
             result=query('flow',change=hint)
             reference(result['weeks'])
+            expected=build_month_timeline(store,day.year,day.month).items
+            self.assertEqual((result['total'],result['unfinished'],result['deadlines']),
+                             (len(expected),sum(not i.completed for i in expected),
+                              sum(not i.completed and i.ddl_date is not None for i in expected)))
             self.assertEqual(result['metrics']['monthBuilds'],0)
             self.assertTrue(0<result['metrics']['weeksPacked']<len(result['weeks']))
             cursor={**cursor,'seq':5}

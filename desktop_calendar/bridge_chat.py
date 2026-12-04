@@ -60,7 +60,12 @@ def operation_card(op):
         lines.append(str(preview['schedule']))
     if preview.get('instances'):
         lines.append(f'涉及 {len(preview["instances"])} 项提醒')
-    return dict(**pick(op, ('operation_id','revision','status','stage','expires')),
+    destructive = op.get('status')=='pending' and after is None and bool(before)
+    label = '确认执行'
+    if destructive:
+        label = {'reviewing_batch':f"删除这{len(preview.get('event_ids',()))}项",
+                 'awaiting_final_confirmation':'最终确认删除'}.get(op.get('stage'),'确认删除')
+    return dict(destructive=destructive,confirmLabel=label,**pick(op, ('operation_id','revision','status','stage','expires')),
                 description=preview.get('description','待确认操作'), lines=lines)
 
 

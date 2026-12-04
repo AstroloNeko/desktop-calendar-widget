@@ -8,7 +8,8 @@ import unittest
 from unittest.mock import Mock, patch
 import urllib.request
 
-from calendar_core import Store
+from calendar_core import Event, Store
+from desktop_calendar.bridge_chat import operation_card
 from calendar_executor import SerialExecutor
 from desktop_calendar.bridge_runtime import BridgeRuntime
 from desktop_calendar.remote_service import RemoteWorker
@@ -31,6 +32,28 @@ class BridgeTests(unittest.TestCase):
                                 protector=self.protector, **options)
         self.addCleanup(runtime.stop)
         return runtime
+
+    def test_freeze_ddl_pages_and_agent_risk(self):
+        runtime = self.open()
+        events = [Event(id=str(i),title=str(i),event_type='ddl',due='2020-01-01T09:00',done=i>=31)
+                  for i in range(35)]
+        runtime._call(lambda: runtime._store._commit_fields(events=events))
+        def page(n):
+            return runtime.request('commandSearch',dict(group='ddl',text='',page=str(n)))
+        first, last = page(0), page(1)
+        self.assertTrue(first['more'])
+        self.assertFalse(last['more'])
+        self.assertEqual([(r['id'],r['tier']) for r in first['rows']+last['rows']],
+                         [(e.id,'completed' if e.done else 'overdue') for e in events])
+        self.assertEqual(runtime.request('compactInfo',{})['pinned']['rows'][0]['tier'],'overdue')
+        operation=dict(status='pending',stage='reviewing_batch',preview=dict(
+            before=[dict(title='测试')],after=None,event_ids=['a']))
+        self.assertEqual(operation_card(operation)['confirmLabel'],'删除这1项')
+        self.assertTrue(operation_card(operation)['destructive'])
+        operation['stage']='awaiting_final_confirmation'
+        self.assertEqual(operation_card(operation)['confirmLabel'],'最终确认删除')
+        operation['status']='succeeded'
+        self.assertFalse(operation_card(operation)['destructive'])
 
     def test_direct_agent_http_and_undo_share_commit_stream(self):
         r = self.open()

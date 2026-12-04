@@ -6,6 +6,18 @@ from itertools import islice
 from time import perf_counter
 
 from calendar_core import EVENT_TYPE_RANK
+from holiday_data import holiday_for
+
+
+def day_state(store, day):
+    holiday = holiday_for(day)
+    return dict(custom=store.date_status(day),weekend=day.weekday()>=5,
+                holidayKind=holiday.kind if holiday else None,
+                holidayLabel=holiday.short_name if holiday else '')
+
+
+def dot_ids(cell):
+    return [r['id'] for r in islice((r for r in cell if r['kind'] not in ('habit','todo')),3)]
 
 
 class CalendarProjection:
@@ -71,7 +83,8 @@ class CalendarProjection:
                 cell.insert(index, row)
                 positions[offset] = index
         self.cursor = cursor
-        return dict(row=row, positions=positions)
+        affected=set(previous['days'] if previous else ()) | set(positions)
+        return dict(row=row, positions=positions,dots={i:dot_ids(self.cells[i]) for i in affected})
 
     def _month(self, store, first, cursor, page):
         if first != self.first or cursor != self.cursor:
@@ -97,7 +110,9 @@ class CalendarProjection:
             for offset, cell in enumerate(self.cells):
                 cell.sort(key=lambda r: self._key(r, offset))
             self.cursor = cursor
-        return dict(days=[d.isoformat() for d in self.days],
+        meta = {} if page else dict(dayStates=[day_state(store,d) for d in self.days],
+                                    dots=[dot_ids(cell) for cell in self.cells])
+        return dict(**meta,days=[d.isoformat() for d in self.days],
                       rows=list(islice(self.rows.values(), page, page+128)),
                       next=str(page+128) if page+128 < len(self.rows) else None)
 

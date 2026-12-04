@@ -1,7 +1,7 @@
 import {lazy,Profiler,Suspense,useCallback,useEffect,useLayoutEffect,useReducer,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {View,type API,type Row} from './model'
-import {settingsClient,useAppearance,useHolidayLabels} from './settings-client'
+import {settingsClient,useAppearance} from './settings-client'
 import {useCalendarKeys} from './shortcuts'
 import {CommandPanel} from './command-panel'
 import {SettingsEntry} from './settings-entry'
@@ -33,7 +33,6 @@ function App(){
   const prefs=useAppearance()
   const theme=prefs?.theme??info?.theme??'modern'
   const agendaOpen=!compact||(prefs?.agenda_open??info?.agendaOpen??true)
-  const holidays=useHolidayLabels(m?.dates[0],prefs?.show_holidays??false,view.settingsVersion)
   const quick=(patch:Parameters<typeof settingsClient.quick>[0])=>settingsClient.quick(patch).catch(e=>msg(String(e)))
   function toggleAgenda(){
     void settingsClient.quick({agenda_open:!agendaOpen}).then(()=>window.compactShell?.act(agendaOpen?'collapse-agenda':'expand-agenda')).catch(e=>msg(String(e)))
@@ -82,7 +81,7 @@ function App(){
       if(!compact || !e.deltaY || e.ctrlKey || performance.now()-lastWheel.current<300)return
       lastWheel.current=performance.now();move(Math.sign(e.deltaY))
     }}>{['一','二','三','四','五','六','日'].map(x=><label key={x}>{compact?'':'周'}{x}</label>)}
-    {m?.dates.map((d,i)=><Day key={d} date={d} holiday={holidays[d]} deadline={m.deadlines[i]} rows={m.cells[i]} current={d===now} outside={d.slice(0,7)!==view.date.slice(0,7)} selected={d===selected} onSelect={choose}/>)}</section>
+    {m?.dates.map((d,i)=><Day key={d} date={d} state={m.dayStates[i]} showHolidays={prefs?.show_holidays} deadline={m.deadlines[i]} rows={m.cells[i]} current={d===now} outside={d.slice(0,7)!==view.date.slice(0,7)} selected={d===selected} onSelect={choose}/>)}</section>
     <aside>{compact&&<Deadlines edit={management.openRow} title="临近截止" group={info?.pinned}/>}
     <form onSubmit={e=>{e.preventDefault();void management.addQuick(title,compact?{kind,color}:undefined).then(ok=>{if(ok)setTitle('')})}}>
     <input aria-label="事项标题" placeholder="事项标题" maxLength={200} value={title} onChange={e=>setTitle(e.target.value)}/>

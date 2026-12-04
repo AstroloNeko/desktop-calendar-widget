@@ -335,7 +335,18 @@ class BridgeRuntime(HeadlessRuntime):
                     date=str(r.document.start if r.document else r.target_date or '')) for r in rows[:27]])
             if group not in ('ddl','week') or not p['page'].isascii() or not p['page'].isdigit():
                 raise ValueError('列表页码无效')
-            events = self._store.ddl_events() if group=='ddl' else self._store.upcoming(7,include_overdue=True)
+            if group=='ddl':
+                groups=self._store.complete_ddl_groups()
+                index=int(p['page'])*32
+                rows=[]
+                for tier in ('overdue','due_soon','future','completed'):
+                    items=getattr(groups,tier)
+                    for event in items[index:index+32-len(rows)]:
+                        rows.append(dict(id=event.id,title=event.title,kind='event',tier=tier,
+                                         date=self._store.event_start_date(event).isoformat()))
+                    index=max(0,index-len(items))
+                return dict(cursor=self.cursor(),more=(int(p['page'])+1)*32<groups.total,rows=rows)
+            events = self._store.upcoming(7,include_overdue=True)
             index = int(p['page'])*32
             return dict(cursor=self.cursor(),more=index+32<len(events),rows=[dict(id=e.id,title=e.title,kind='event',
                 date=self._store.event_dates(e)[0].isoformat()) for e in events[index:index+32]])
@@ -344,7 +355,7 @@ class BridgeRuntime(HeadlessRuntime):
                         theme=normalize_theme_name(self._store.settings.get('theme')),
                         width=self._store.settings.get('web_sidebar_width',280),
                         opened=self._store.settings.get('web_sidebar_open',True),
-                        categories=[dict(id=c.id,name=c.name) for c in self._store.categories])
+                        categories=[dict(id=c.id,name=c.name,color=c.color) for c in self._store.categories])
         if method in ('setDisplay','setSidebar'):
             if p['cursor'] != self.cursor():
                 raise ChatError('stale_snapshot','视图快照已过期')
@@ -364,15 +375,18 @@ class BridgeRuntime(HeadlessRuntime):
         if method == 'compactInfo':
             now = datetime.now()
             pinned, regular = self._store.grouped_ddl_events(now)
-            def group(events):
+            def group(events,soon):
                 return dict(total=len(events), rows=[
                     dict(id=e.id,title=e.title,color=self._store.effective_event_color(e),
+                         tier=('overdue' if self._store.is_event_overdue(e,now) else 'due_soon') if soon else 'future',
                          end=self._store.event_ends_at(e).isoformat(timespec='minutes')) for e in events[:4]])
+            boundaries=[self._store.event_ends_at(e) for e in pinned[:4] if not self._store.is_event_overdue(e,now)]
+            if regular:
+                boundaries.append(self._store.event_ends_at(regular[0])-timedelta(hours=24))
             return dict(theme=normalize_theme_name(self._store.settings.get('theme')),
                         agendaOpen=self._store.settings.get('agenda_open',True),
-                        pinned=group(pinned),regular=group(regular),cursor=self.cursor(),
-                        nextBoundary=(self._store.event_ends_at(regular[0])-timedelta(hours=24)).timestamp()*1000
-                        if regular else None)
+                        pinned=group(pinned,True),regular=group(regular,False),cursor=self.cursor(),
+                        nextBoundary=min(boundaries).timestamp()*1000 if boundaries else None)
         if method == 'month':
             return dict(cursor=self.cursor(), **self._month(day))
         if method == 'renderMonth':

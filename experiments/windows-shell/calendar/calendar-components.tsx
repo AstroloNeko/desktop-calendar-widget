@@ -1,11 +1,13 @@
 import {memo,useLayoutEffect,useState} from 'react'
-import type {Row} from './model'
+import type {DayState,Row} from './model'
 import {commits} from './metrics'
 const fmt=new Intl.DateTimeFormat('zh-CN',{weekday:'long'})
 function isRoutine(row:Row){return row.kind==='habit'||row.kind==='todo'}
-export const Day=memo(function Day({date,holiday,deadline,rows,selected,current,outside,onSelect}:{date:string;holiday?:string;deadline:boolean;rows:Row[];selected:boolean;current:boolean;outside:boolean;onSelect:(s:string)=>void}){
+export const Day=memo(function Day({date,state,showHolidays,deadline,rows,selected,current,outside,onSelect}:{date:string;state?:DayState;showHolidays?:boolean;deadline:boolean;rows:Row[];selected:boolean;current:boolean;outside:boolean;onSelect:(s:string)=>void}){
   useLayoutEffect(()=>{commits.cells++})
-  return <button className={'day'+(outside?' outside':'')} aria-label={date+'，'+rows.length+' 项'+(deadline?'，截止日':'')} aria-pressed={selected} aria-current={current?'date':undefined} onClick={()=>onSelect(date)}>
+  const customLabel=state?.custom==='leave'?'请假':state?.custom==='holiday'?'放假':''
+  const holiday=(showHolidays&&state?.holidayLabel)||customLabel
+  return <button data-date-status={state?.custom} data-weekend={state?.weekend} data-holiday-kind={showHolidays?state?.holidayKind:undefined} className={'day'+(outside?' outside':'')} aria-label={date+'，'+rows.length+' 项'+(deadline?'，截止日':'')} aria-pressed={selected} aria-current={current?'date':undefined} onClick={()=>onSelect(date)}>
     <strong>{Number(date.slice(-2))}</strong>{current&&<small>今天</small>}
     {holiday&&<small>{holiday}</small>}{deadline&&<small className="ddl">截止</small>}
     {rows.slice(0,2).map(r=><span className="summary" title={r.title} key={Number(isRoutine(r))+r.id} style={{borderColor:r.color}}>{r.span?'↔ ':''}{r.title}</span>)}

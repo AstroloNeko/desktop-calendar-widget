@@ -41,6 +41,7 @@ class Bridge extends EventEmitter {
     child.on('error', () => failed('spawn_failed'))
     child.once('close', () => {
       failed('backend_exited')
+      this.storageReplacementChild = null
       this.child = null
       this.emit('offline', diagnostic.includes('directory_busy') ? 'directory_busy' : 'offline')
     })
@@ -105,6 +106,8 @@ class Bridge extends EventEmitter {
       this.pending.set(id, {method, timer, resolve, reject})
       this.wire.requests++
       this.wire.sent += Buffer.byteLength(data)
+      // This process exits after replacement. A timeout cannot prove its lease was released.
+      if (method === 'storageApply') this.storageReplacementChild = this.child
       this.child.stdin.write(data)
     })
   }
@@ -114,7 +117,7 @@ class Bridge extends EventEmitter {
     if (!child) return
     this.closing = true
     child.stdin.end() // Drain accepted frames, then Python closes producers, repository and lease on EOF.
-    const timer = setTimeout(() => child.kill(), 15000)
+    const timer = child === this.storageReplacementChild ? null : setTimeout(() => child.kill(), 15000)
     try {
       const code = await this.closed
       if (code !== 0) throw new Error('backend_exit_uncertain')

@@ -65,7 +65,7 @@ async function one(count){
       try{
         if(method==='connect')result=bridge.online?bridge.hello:await (connecting??=bridge.start().finally(()=>{connecting=null}))
         else if(method==='resources')result={electron:[],python:await bridge.request('resources'),wire:{...bridge.wire}}
-        else if(settings&&['settingsState','appearanceState','saveReminders','holidayLabels','commandSearch'].includes(method))result=await bridge.request(method,p)
+        else if((settings||compact)&&['settingsState','appearanceState','saveAppearance','saveReminders','holidayLabels','commandSearch'].includes(method))result=await bridge.request(method,p)
         else if(chat&&['agentNew','agentSend','agentState'].includes(method))result=await bridge.request(method,p)
         else if(['renderMonth','renderEvent','edit','create','delete','undo','compactInfo','workspace','workspaceState','setDisplay','setSidebar','editorRead','previewSchedule','commitSchedule','saveEvent','redo'].includes(method))result=await bridge.request(method,p)
         else throw Error('unsupported')
@@ -82,14 +82,17 @@ async function one(count){
       for(const method of ['connect','renderMonth','renderEvent','edit','create','delete','undo','resources','compactInfo','workspace','workspaceState','setDisplay','setSidebar','editorRead','previewSchedule','commitSchedule','saveEvent','redo'])
         bridge[method]=p=>new Promise((resolve,reject)=>{pending.set(++serial,{resolve,reject});rpc(JSON.stringify({id:serial,method,p}))})
     `})
-    if(settings){
+    if(settings||compact){
       await send('Page.addScriptToEvaluateOnNewDocument',{source:`
         const appearanceListeners=new Set(),remoteListeners=new Set()
         window.calendarSettings={onAppearance:f=>{appearanceListeners.add(f);return ()=>appearanceListeners.delete(f)},
           onRemote:f=>{remoteListeners.add(f);return ()=>remoteListeners.delete(f)}}
-        for(const method of ['settingsState','appearanceState','saveReminders','holidayLabels','commandSearch']){
+        for(const method of ['settingsState','appearanceState','saveAppearance','saveReminders','holidayLabels','commandSearch']){
           const call=p=>new Promise((resolve,reject)=>{pending.set(++serial,{resolve,reject});rpc(JSON.stringify({id:serial,method,p:p||{}}))})
           if(method==='commandSearch')window.bridge[method]=call
+          else if(method==='saveAppearance')window.calendarSettings[method]=async p=>{
+            const state=await call(p);appearanceListeners.forEach(f=>f(state.appearance));return state
+          }
           else window.calendarSettings[method]=call
         }
         window.remoteUpdate=()=>remoteListeners.forEach(fn=>fn({status:'离线检查完成'}))

@@ -44,9 +44,9 @@ export default function Chat(){
     {data?.errorCode&&<small>{data.errorCode}</small>}
     {!!data?.candidates.length&&<div className="agent-candidates">{data.candidates.map((c,i)=><button key={c.id??i} disabled={disabled||!c.id}
       onClick={()=>void client.action('agentSelect',{candidate:c.id})}>{i+1}. {c.title} · {c.schedule??[c.date,c.end!==c.date&&c.end,c.time].filter(Boolean).join(' ')}</button>)}</div>}
-    {card&&<section className="agent-card"><strong>{card.description} · {statuses[card.status]??card.status}</strong>
+    {card&&<section className="agent-card" data-destructive={card.destructive}><strong>{card.description} · {statuses[card.status]??card.status}</strong>
       {card.lines.map((line,i)=><p key={i}>{line}</p>)}<small>操作号 {card.operation_id}</small>
-      {card.status==='pending'&&<nav><button disabled={disabled} onClick={()=>void client.decide(true)}>{card.stage==='awaiting_final_confirmation'?'最终确认删除':'确认执行'}</button>
+      {card.status==='pending'&&<nav><button disabled={disabled} onClick={()=>void client.decide(true)}>{card.confirmLabel}</button>
         <button disabled={disabled} onClick={()=>void client.decide(false)}>取消操作</button></nav>}</section>}
     {data?.result.goal_satisfied&&<small>业务回执已核验</small>}
     {client.receipt&&<button onClick={()=>void client.inspectReceipt()}>核对操作回执</button>}
