@@ -4,9 +4,11 @@
 
 ## Electron Phase 4F · 功能冻结
 
-**Pending Acceptance**。4E 的真实窗口验收已记录为 GO（`7ab6811`）。4F 修复「全部 DDL」缺少已完成事项、关闭系统节假日后请假标记消失，并为 Gemini 核对了七类展示字段。设置操作限定到 Compact / Global 主框架，档案替换期间正常退出等待 Python 释放租约。
+**GO**。2026-12-05，用户确认 Phase 4F 真实 Electron 人工验收全部通过。已验收的功能冻结基线为 `482419c21e049206cfdbd1945ded9f3c0a236263`。4F 修复「全部 DDL」缺少已完成事项、关闭系统节假日后请假标记消失，并核对了七类展示字段。设置操作限定到 Compact / Global 主框架，档案替换期间正常退出等待 Python 释放租约。
 
-8 项定向离线测试及 TypeScript / Vite 构建通过。300 项无窗口 Compact 实验中，30 次同月切日的业务查询为 0，6 次单事项编辑的整月重建为 0。实际窗口验收和 4G 授权待用户确认。[字段、组件映射与验收步骤](experiments/windows-shell/README.md#phase-4f--功能冻结与视觉交接)
+冻结前已通过 8 项定向离线测试及 TypeScript / Vite 构建。300 项无窗口 Compact 实验中，30 次同月切日的业务查询为 0，6 次单事项编辑的整月重建为 0。
+
+**写入权交接**。Codex 已结束 4F 开发，将仓库根工作树（`main`）的唯一写入权移交 Antigravity，供 Phase 4G 视觉精修使用。交接时工作区留有原有的未提交 `.gitignore` 修改。[展示字段、4E 组件映射与交互契约](experiments/windows-shell/README.md#phase-4f--功能冻结与视觉交接)
 
 ## Electron Phase 4E · 设置中心与外围功能
 

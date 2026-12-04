@@ -315,7 +315,7 @@ npm.cmd --prefix experiments/windows-shell run agent:stop
 
 ## Phase 4F · 功能冻结与视觉交接
 
-**Pending Acceptance**。基线为 4E 的 `89dddfc`。Gemini 的 `DesktopCalendar-UI-Research/UI-RESEARCH.md` 记录了 4D 时的界面。沿用其中的 Tk 截图和 Modern / Slate 参考；设置、搜索及数据管理入口以本节映射为准。
+**GO**。2026-12-05，用户确认 4F 真实 Electron 人工验收全部通过。Antigravity 的 4G 视觉精修以已验收的功能提交 `482419c21e049206cfdbd1945ded9f3c0a236263` 为基线。Gemini 的 `DesktopCalendar-UI-Research/UI-RESEARCH.md` 记录了 4D 时的界面，可沿用其中的 Tk 截图和 Modern / Slate 参考。设置、搜索及数据管理入口以本节映射为准。
 
 | 展示内容 | 可直接使用的字段及语义 |
 | --- | --- |
