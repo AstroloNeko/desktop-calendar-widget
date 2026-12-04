@@ -4,7 +4,7 @@
 
 ## Electron Phase 4E · 设置中心与外围功能
 
-从 4D 检查点 `693f9fe906cdd766f42e38d9be5c2c62af4da8e2` 接续。4C、4D 已由用户联合验收通过。**4E 为 Pending Acceptance**，等待真实 Windows Electron 验收。
+从 4D 检查点 `693f9fe906cdd766f42e38d9be5c2c62af4da8e2` 接续。4C、4D 已由用户联合验收通过。**4E 为 GO**，用户已确认真实 Electron 人工验收全部通过。
 
 - **4E-1**　Compact 和 Global 共用按需加载的设置中心。外观、节假日、日期状态、窗口和快捷键复用 Python 偏好与业务服务；Electron 管理原生窗口、注册冲突和文件对话框。
 - **4E-2**　后台提醒、早晚简报、Provider、本机 API、设备绑定、远程启停和处理记录接入同一 Runtime。离线夹具验证了 Windows 替身投递和 QQ 替身回执，以及后台调度器、Worker 的共享与退出。

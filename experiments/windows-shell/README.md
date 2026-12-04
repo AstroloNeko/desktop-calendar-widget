@@ -283,7 +283,7 @@ npm.cmd --prefix experiments/windows-shell run agent:stop
 
 ## Phase 4E · 设置中心与外围功能
 
-**Pending Acceptance**。4C 与 4D 已通过联合人工验收。4E 的记录来自隔离测试，真实窗口由用户启动验收。
+**GO**。用户已完成 4E 真实 Electron 人工验收，全部通过。下列数字来自离线夹具。
 
 | 旧版入口 | Web 客户端入口与边界 |
 | --- | --- |
