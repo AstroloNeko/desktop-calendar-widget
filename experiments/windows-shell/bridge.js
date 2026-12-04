@@ -3,12 +3,13 @@ const { EventEmitter } = require('node:events')
 const path = require('node:path')
 
 const limit = 1024 * 1024
-const writes = new Set(['create', 'edit', 'delete', 'undo','redo','saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule'])
+const writes = new Set(['agentNew','agentSend','agentSelect','agentConfirm','agentCancel','agentClear','create', 'edit', 'delete', 'undo','redo','saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule'])
 
 class Bridge extends EventEmitter {
   constructor(profile, { python = process.env.SHELL_LAB_PYTHON || 'python.exe', timeout = 10000,
-    launch = spawn } = {}) {
+    launch = spawn, agentFixture=false } = {}) {
     super()
+    this.agentFixture=agentFixture
     this.profile = profile
     this.python = python
     this.timeout = timeout
@@ -21,7 +22,7 @@ class Bridge extends EventEmitter {
   async start() {
     if (this.child) throw new Error('backend_already_started')
     this.closing = false
-    const child = this.launch(this.python, ['-I', '-B', path.join(__dirname, 'backend.py'), '--profile', this.profile],
+    const child = this.launch(this.python, ['-I', '-B', path.join(__dirname, 'backend.py'), '--profile', this.profile,...(this.agentFixture?['--agent-fixture']:[])],
       { windowsHide: true, stdio: ['pipe','pipe','pipe'] })
     this.child = child
     this.closed = new Promise(resolve => child.once('close', resolve))
@@ -54,6 +55,7 @@ class Bridge extends EventEmitter {
           buffer = buffer.subarray(end + 1)
           if (msg.jsonrpc !== '2.0') throw new Error('invalid_protocol')
           if (msg.method === 'calendar.changed' && !('id' in msg)) this.emit('change', msg.params)
+          else if (msg.method === 'agent.changed' && !('id' in msg)) this.emit('agent')
           else {
             if (!Number.isSafeInteger(msg.id) || ('error' in msg) === ('result' in msg))
               throw new Error('invalid_response')
@@ -98,7 +100,7 @@ class Bridge extends EventEmitter {
       const timer = setTimeout(() => {
         this.pending.delete(id)
         reject(new Error(writes.has(method) ? 'execution_uncertain' : 'request_timeout'))
-      }, this.timeout)
+      }, method==='agentSend'||method==='agentSelect'?Math.max(this.timeout,120000):this.timeout)
       this.pending.set(id, {method, timer, resolve, reject})
       this.wire.requests++
       this.wire.sent += Buffer.byteLength(data)

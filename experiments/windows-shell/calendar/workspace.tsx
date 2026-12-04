@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useMemo,useReducer,useRef,useState,type CSSProperties,type PointerEvent as ReactPointerEvent} from 'react'
+import {lazy,Suspense,useCallback,useEffect,useMemo,useReducer,useRef,useState,type CSSProperties,type PointerEvent as ReactPointerEvent} from 'react'
 import {useManagement} from './management'
 import {Day,Agenda} from './calendar-components'
 import {iso,today} from './dates'
@@ -11,7 +11,10 @@ const names:Record<Mode,string>={calendar:'月历',flow:'月度排期',timeline:
 const empty:Row[]=[]
 const api=window.bridge as WorkspaceAPI
 
+const Chat=lazy(()=>import('./chat'))
 export default function Workspace(){
+  const [chat,setChat]=useState(()=>sessionStorage.getItem('global.sidebarTab')==='chat')
+  const showChat=(value:boolean)=>{setChat(value);sessionStorage.setItem('global.sidebarTab',value?'chat':'day')}
   const [,refresh]=useReducer(n=>n+1,0)
   const [view]=useState(()=>new View(api,refresh))
   const [date,setDate]=useState(()=>sessionStorage.getItem('global.date')||api.fixtureDate||today())
@@ -164,7 +167,9 @@ export default function Workspace(){
       aria-valuemin={200} aria-valuemax={540} aria-valuenow={width}
       onPointerDown={startDrag}
       onKeyDown={e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();finishWidth(width+(e.key==='ArrowLeft'?10:-10))}}}/>
-      {item&&<section className="selected-item" style={{borderColor:item.color}}><h2>{item.title}</h2><p>{item.start} — {item.end}</p>
+      <nav aria-label="侧栏视图"><button aria-pressed={!chat} onClick={()=>showChat(false)}>日程详情</button>
+        <button aria-pressed={chat} onClick={()=>showChat(true)}>AI 助理</button></nav>
+      {chat?<Suspense fallback={<p>正在打开助理…</p>}><Chat/></Suspense>:<>{item&&<section className="selected-item" style={{borderColor:item.color}}><h2>{item.title}</h2><p>{item.start} — {item.end}</p>
         <small>{item.category||'未分类'} · {item.done?'已完成':'未完成'} {item.ddl&&' · DDL '+item.ddl}</small>
         {item.notes&&<p>{item.notes}</p>}<button onClick={()=>startEdit(item)}>编辑事项</button></section>}
       {!item&&dayItem&&<section className="selected-item" style={{borderColor:dayItem.color}}><h2>{dayItem.title}</h2>
@@ -172,6 +177,6 @@ export default function Workspace(){
       <Agenda key={date} date={date} rows={rows} i={i} edit={startEdit} remove={management.removeRow} inspect={r=>select(r.id)}/>
       <form onSubmit={e=>{e.preventDefault();void management.addQuick(input).then(ok=>{if(ok)setInput('')})}}><input value={input} maxLength={200} aria-label="事项标题"
         onChange={e=>setInput(e.target.value)} placeholder="事项标题"/><button disabled={!m||!input.trim()}>快速添加</button>
-      </form>
+      </form></>}
     </aside>}</div>{(view.error||message)&&<footer role="status">{view.error||message}<button onClick={()=>{msg('');again()}}>刷新 / 重连</button></footer>}</main>
 }

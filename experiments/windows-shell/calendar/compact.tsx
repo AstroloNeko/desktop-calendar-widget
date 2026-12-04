@@ -41,7 +41,7 @@ export function WindowMenu({theme,changeTheme}:{theme:string;changeTheme:()=>voi
     <button aria-pressed={layer.pinned} onClick={()=>act('pin')}>{layer.pinned?'取消置顶':'置顶'}</button>
     <button disabled={layer.pinned} onClick={()=>act('auto-lower')}>{layer.autoLower?'切换为普通窗口':'启用桌面归位'}</button>
     <button onClick={()=>act('opacity')}>切换透明度</button><button onClick={()=>act('backend')}>后端诊断</button>
-    <button onClick={()=>act('quit')}>退出</button></div></details>
+    <button onClick={()=>act('chat')}>独立 AI 助理</button><button onClick={()=>act('quit')}>退出</button></div></details>
 }
 
 export function Deadlines({group,title,edit}:{group?:DeadlineGroup;title:string;edit:(row:{id:string;kind:string})=>void}){

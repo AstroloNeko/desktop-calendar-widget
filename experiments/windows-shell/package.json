@@ -4,6 +4,8 @@
   "private": true,
   "main": "main.js",
   "scripts": {
+    "agent": "npm --prefix calendar run build && electron . --compact --agent-fixture",
+    "agent:stop": "electron . --lab-quit --agent-fixture",
     "compact": "npm --prefix calendar run build && electron . --compact",
     "calendar": "npm --prefix calendar run build && electron . --calendar",
     "start": "electron .",

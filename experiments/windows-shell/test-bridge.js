@@ -136,12 +136,18 @@ test('Main IPC routes reject other frames and paths; panel reload obtains curren
     constructor(options) {
       super()
       const {additionalArguments,...preferences}=options.webPreferences
-      if (additionalArguments) assert.deepEqual(Array.from(additionalArguments),[])
+      if (additionalArguments && options.title.includes('AI 助理')) {
+        assert.equal(additionalArguments[0],'--agent-client')
+        assert.match(additionalArguments[1],/^--agent-session=[a-zA-Z0-9_-]+$/)
+      }else if(additionalArguments)assert.deepEqual(Array.from(additionalArguments),[])
       assert.deepEqual({...preferences, preload:null},
         {preload:null, sandbox:true,contextIsolation:true,nodeIntegration:false})
       win = this
       this.webContents = {setWindowOpenHandler(){},on(){},send(){}}
     }
+    isMinimized(){return false}
+    show(){}
+    focus(){}
     loadFile(file) { this.webContents.mainFrame = {url:pathToFileURL(file).href} }
     isDestroyed() { return false }
   }
@@ -149,7 +155,8 @@ test('Main IPC routes reject other frames and paths; panel reload obtains curren
   const code = await fs.readFile(path.join(__dirname,'bridge-panel.js'),'utf8')
   vm.runInNewContext(code, {module:mod,__dirname,require:name=>name==='electron' ?
     {BrowserWindow:MockWindow,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)}} : require(name)})
-  const panel = mod.exports.bridgePanel(folder)
+  const hotkeys=[]
+  const panel = mod.exports.bridgePanel(folder,key=>hotkeys.push(key),true)
   t.after(async()=>{ await panel.stop(); await fs.rm(folder,{recursive:true,force:true}) })
   panel.open()
   const invoke = (method,p={}) => handlers.get('bridge-'+method)(
@@ -203,6 +210,20 @@ test('Main IPC routes reject other frames and paths; panel reload obtains curren
   await globalInvoke('saveEvent',editArgs)
   assert.equal((await compactInvoke('editorRead',editRequest)).values.notes,'跨窗可见')
   await assert.rejects(compactInvoke('saveEvent',{...editArgs,operation:'editor-stale'}),/stale_snapshot/)
+  const selectedChat=await globalInvoke('agentState',{sid:'latest',page:'0'})
+  await globalInvoke('agentWindow',{sid:selectedChat.sid})
+  const chat=win
+  panel.openChat()
+  assert.equal(win,chat)
+  assert.deepEqual(hotkeys,['Ctrl+Alt+J'])
+  await assert.rejects(invoke('disconnect'),/unauthorized_frame/)
+  const conversation=await invoke('agentState',{sid:'latest',page:'0'})
+  await assert.rejects(invoke('agentSend',{sid:conversation.sid,version:conversation.version,request:'invalid-key',message:'x',api_key:'ignored'}),/invalid_params/)
+  const response=await invoke('agentSend',{sid:conversation.sid,version:conversation.version,request:'panel-agent-create',message:'今天新增验收会议'})
+  assert.equal(response.status,'succeeded',JSON.stringify(response))
+  assert.equal(response.result.goal_satisfied,true)
+  chat.emit('closed')
+  assert.equal((await globalInvoke('agentState',{sid:conversation.sid,page:'0'})).version,response.version)
   original.emit('closed')
   panel.open()
   assert.equal((await invoke('connect')).cursor.session,b.cursor.session)

@@ -1,6 +1,7 @@
 """Private child entry point. stdout is reserved for JSON-RPC frames."""
 import argparse
 from collections import deque
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,8 @@ from threading import Condition, Lock, Thread
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from desktop_calendar.bridge_runtime import BridgeRuntime
+from desktop_calendar.bridge_chat import AgentPanel, FIELDS as CHAT_FIELDS
+from global_hotkey import saved_global_shortcuts
 
 LIMIT = 1024 * 1024
 
@@ -68,7 +71,7 @@ class ChangeOutput:
         self.thread.join(timeout=2)
 
 
-def serve(directory, source, output):
+def serve(directory, source, output, *, provider=None):
     lock = Lock()
     subscribed = False
 
@@ -85,7 +88,7 @@ def serve(directory, source, output):
         if subscribed:
             changes.put(change)
 
-    with ChangeOutput(emit) as changes, BridgeRuntime(directory, notify, notification_backend=LabNotifications()) as runtime:
+    with ChangeOutput(emit) as changes, BridgeRuntime(directory, notify, notification_backend=LabNotifications(), provider=provider) as runtime, closing(AgentPanel(runtime)) as chat:
         runtime.start_producers()
         hello = False
         while line := source.readline(LIMIT + 2):
@@ -110,7 +113,8 @@ def serve(directory, source, output):
                     if type(params.get('version')) is not int or params != {'version':1}:
                         raise ValueError('incompatible_protocol')
                     hello = True
-                    result = dict(version=1, **runtime.request('health', {}))
+                    result = dict(version=1, assistantHotkey=runtime.executor(lambda: saved_global_shortcuts(runtime._store.settings)['assistant']),
+                                  **runtime.request('health', {}))
                 elif not hello:
                     raise ValueError('handshake_required')
                 elif method == 'resources' and not params:
@@ -128,7 +132,14 @@ def serve(directory, source, output):
                         raise ctypes.WinError()
                     result = dict(pid=os.getpid(), workingSetKiB=memory.rss//1024,
                                   cpuSeconds=time.process_time())
+                elif method in CHAT_FIELDS:
+                    def reply(result, error, request_id=rid):
+                        emit(dict(id=request_id,error=dict(code=-32000,message=error)) if error else
+                             dict(id=request_id,result=result))
+                    chat.submit(method,params,reply,lambda: emit(dict(method='agent.changed',params={})))
+                    continue
                 elif method == 'shutdown' and not params:
+                    chat.close()
                     runtime.stop()
                     emit(dict(id=rid, result={'stopped':True}))
                     return
@@ -154,8 +165,14 @@ def serve(directory, source, output):
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--profile', type=Path, required=True)
+    cli.add_argument('--agent-fixture',action='store_true')
     args = cli.parse_args()
+    provider = None
+    if args.agent_fixture:
+        sys.path.insert(0,str(Path(__file__).resolve().parent))
+        from agent_fixture import AcceptanceProvider
+        provider = AcceptanceProvider()
     # Includes accidental writes to fd 1 by libraries, not only Python print().
     with os.fdopen(os.dup(1), 'wb') as protocol:
         os.dup2(2, 1)
-        serve(args.profile, sys.stdin.buffer, protocol)
+        serve(args.profile, sys.stdin.buffer, protocol,provider=provider)

@@ -2,6 +2,12 @@
 
 当前发布版本为 v0.14.0，上一正式版为 `v0.13.1`（`adfc4af`）。发布从 `codex/v0140-integration` 和本地工作树 `build/v0140-integration` 完成。客户端功能来自 `133b3ff`，GitHub 主线治理来自 `05ece56`。云端运行时代码基线为 `a2b1d59`，由云端负责人维护。
 
+## Electron Phase 4D · Calendar Agent（2026-12-04）
+
+从 4C 检查点 `fda300ba7294b4d87213690c449afc2c01d4bd65` 接续。Global AI 侧栏与独立聊天窗口共用一个 CalendarRuntime、CalendarChatService 和 ChatJournal。模型等待移到独立工作线程。定向测试中，模型等待期间日历查询与写入均完成；Agent 创建事项产生一次单事项通知，读取补丁时月份投影重建为零。
+
+300 项无窗口夹具中，聊天新增两条消息时，工作台中心 DOM 变更和日历查询均为零。隐藏后聊天订阅为零。**4C 与 4D 均为 Pending Acceptance**，等待真实 Windows 窗口联合验收。[联合验收命令、步骤及离线验证记录](experiments/windows-shell/README.md#phase-4d--calendar-agent)
+
 ## Electron Phase 4C · 事项编辑与交互（2026-12-04）
 
 - **4C-1**　共享事项、DDL、习惯及分类编辑器已接入 Application Services。快速新增与完整编辑均经同一事项命令历史提交。已用隔离档案验证完整字段、历史、打卡和事务回执。

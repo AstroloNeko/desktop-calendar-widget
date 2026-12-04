@@ -1,5 +1,22 @@
 const {contextBridge, ipcRenderer} = require('electron')
 const api = { fixtureDate:process.argv.includes('--render-fixture') ? '2026-08-01' : null }
+const agent={}
+for(const method of ['agentState','agentResult','agentNew','agentClear','agentSend','agentSelect','agentConfirm','agentCancel'])
+  agent[method]=params=>ipcRenderer.invoke('bridge-'+method,params)
+agent.changed=callback=>{
+  const listener=()=>callback()
+  ipcRenderer.on('agent-change',listener)
+  return ()=>ipcRenderer.removeListener('agent-change',listener)
+}
+agent.standalone=process.argv.includes('--agent-client')
+agent.open=sid=>ipcRenderer.invoke('bridge-agentWindow',{sid})
+if(agent.standalone){
+  let target=process.argv.find(arg=>arg.startsWith('--agent-session='))?.slice('--agent-session='.length)
+  let listener
+  ipcRenderer.on('agent-session',(_e,sid)=>{target=sid;listener?.(sid)})
+  agent.onSession=f=>{listener=f;if(target)f(target);return ()=>{listener=undefined}}
+}
+contextBridge.exposeInMainWorld('calendarAgent',agent)
 api.setSidebar=params=>ipcRenderer.invoke('bridge-setSidebar',params)
 api.workspaceSearch=params=>ipcRenderer.invoke('bridge-workspaceSearch',params)
 for (const method of ['connect','disconnect','health','day','month','renderMonth','renderEvent','resources','compactInfo','create','edit','delete','undo','redo','editorRead','previewSchedule','saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule','receipt','workspace','workspaceState','setDisplay'])
@@ -24,7 +41,7 @@ if (process.argv.some(arg=>arg==='--compact-client'||arg==='--global-client')) {
   })
   contextBridge.exposeInMainWorld('compactShell', {
     act(action) {
-      if (['switch','pin','auto-lower','opacity','hide','backend','quit','expand-agenda','collapse-agenda'].includes(action)) ipcRenderer.send('lab-action',action)
+      if (['chat','switch','pin','auto-lower','opacity','hide','backend','quit','expand-agenda','collapse-agenda'].includes(action)) ipcRenderer.send('lab-action',action)
     },
     onLayer(callback) {
       const fn=(_event,state)=>callback(state)

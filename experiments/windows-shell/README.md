@@ -256,3 +256,27 @@ npm.cmd --prefix experiments/windows-shell run stop
 5. 在 Modern 和 Slate 下检查弹窗可读、关闭后焦点可用、标题栏与排期拖拽互不干扰。退出实验。
 
 编辑器使用 HTML 表单和分页清单，排期预览显示指向的目标日期，最终有效范围由 Python 确定。既有工作台 CSS 仍有固定像素间距和尺寸，归入 Phase 4G 定向整理。原生材质另行验收。
+
+## Phase 4D · Calendar Agent
+
+**4C、4D 均为 Pending Acceptance。** Global 右栏可以在日程详情与 AI 助理之间切换。右栏的「独立窗口」打开同一对话，Compact 菜单也提供助理入口。独立窗口和侧栏共用聊天组件，均可输入、选择候选、核对操作预览、确认、取消、翻页、新建或清除对话。消息以纯文本显示，每页最多 20 条。模型按现有 Provider 的完整响应返回。
+
+**通信与恢复**　具名接口 `agentState`、`agentSend`、`agentSelect`、`agentConfirm`、`agentCancel`、`agentNew`、`agentClear`、`agentResult` 复用同一 Python 服务。聊天状态由独立通知同步，日历继续消费事务提交后的变更。确认绑定会话版本、操作号和 Pending 修订。发送中断时可以重连并按请求号或操作号核对原回执；结果未知时请先核对档案，避免重复发送。
+
+**离线验证**　3 项 Python Bridge 测试覆盖自然语言创建和修改、候选选择、取消、重复确认、历史恢复、单事项补丁，以及模型等待期间的日历查询和写入。另有 1 项候选快照过期测试、3 项聊天客户端测试及 1 项模拟 Electron Main IPC 测试通过。TypeScript 检查和 Vite 生产构建通过。300 项无窗口夹具保留 32 行 Timeline；收到两条聊天消息期间，工作台中心 DOM 变更 0 次、日历请求 0 次，隐藏后聊天监听器为 0。真实热键、窗口焦点及指针交互留待人工验收。
+
+### 4C 与 4D 联合人工验收
+
+从仓库根目录运行以下命令。第一条构建并启动，第二条可在另一终端退出。此入口使用固定模型回复和隔离档案，数据保存在 `%TEMP%\DesktopCalendarShellLab-Agent`，窗口日志为该目录的 `shell.jsonl`。重启可继续核对同一份实验历史。
+
+```powershell
+npm.cmd --prefix experiments/windows-shell run agent
+npm.cmd --prefix experiments/windows-shell run agent:stop
+```
+
+1. 在 Compact 创建分类和有时间、备注、颜色的跨日事项。在 Global 核对、另存为 DDL，再建每周习惯并打卡，核对历史与取消打卡。
+2. 在 Flow 和 Timeline 移动事项、调整端点，并试一次 Esc 取消。多选两项，批量移动或删除，一次撤销、重做后切回 Compact 核对。
+3. 打开 Global 的 AI 侧栏，发送「今天新增验收会议」。核对当天事项，再点「独立窗口」，检查同一对话。发送「查询今天的事项」，切换日程右栏、拖宽侧栏，随后重新打开聊天核对历史。
+4. 在当天用编辑器再创建一项同名「验收会议」，发送「把今天的验收会议改到16:00」，从候选中选择一项。核对只有目标事项变更。发送「删除今天的验收会议」，选择目标后在另一窗口取消；重新发起并按预览完成确认，核对只删除一次。
+5. 发送「模拟模型超时」，核对模型错误和日历内容。关闭独立窗口并重新唤起，检查历史、Pending 和焦点；默认助理快捷键为 Ctrl+Alt+J，如已被占用可用菜单打开。新建对话，核对清除指定对话的范围。
+6. 在 Modern 和 Slate 检查两种窗口的可读性与输入焦点。用退出命令结束实验，再启动核对保留的历史，最后退出。

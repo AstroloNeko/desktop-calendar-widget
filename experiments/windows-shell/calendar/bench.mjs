@@ -15,9 +15,10 @@ const python=process.env.SHELL_LAB_PYTHON || 'python.exe'
 async function one(count){
   const compact=process.argv.includes('--compact')
   const editor=process.argv.includes('--editor')
-  const globalView=editor || process.argv.includes('--global')
+  const chat=process.argv.includes('--chat')
+  const globalView=chat || editor || process.argv.includes('--global')
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'render-bench-'))
-  const bridge=new Bridge(path.join(dir,'bridge-profile'),{python,timeout:60000})
+  const bridge=new Bridge(path.join(dir,'bridge-profile'),{python,timeout:60000,agentFixture:chat})
   const calls=[]
   const staticFiles=new Map()
   for(const name of ['index.html',...(await fs.readdir(path.join(cwd,'dist/assets'))).map(n=>'assets/'+n)])
@@ -27,7 +28,7 @@ async function one(count){
     res.writeHead(data?200:404,{'Content-Type':req.url.endsWith('.js')?'text/javascript':req.url.endsWith('.css')?'text/css':'text/html'})
     res.end(data)
   })
-  let child,ws,send,closed
+  let child,ws,send,closed,connecting
   try{
     execFileSync(python,['-I','-B',path.join(cwd,'seed.py'),String(count),'--temporary-parent',dir],{windowsHide:true})
     server.listen(0,'127.0.0.1');await once(server,'listening')
@@ -58,11 +59,12 @@ async function one(count){
       if(msg.id){const p=pending.get(msg.id);pending.delete(msg.id);if(p)(msg.error?p.reject:p.resolve)(msg.error||msg.result);return}
       if(msg.method!=='Runtime.bindingCalled')return
       const {id,method,p}=JSON.parse(msg.params.payload)
-      if(editor)calls.push(method)
+      if(editor||chat)calls.push(method)
       let result,error
       try{
-        if(method==='connect')result=bridge.online?bridge.hello:await bridge.start()
+        if(method==='connect')result=bridge.online?bridge.hello:await (connecting??=bridge.start().finally(()=>{connecting=null}))
         else if(method==='resources')result={electron:[],python:await bridge.request('resources'),wire:{...bridge.wire}}
+        else if(chat&&['agentNew','agentSend','agentState'].includes(method))result=await bridge.request(method,p)
         else if(['renderMonth','renderEvent','edit','create','delete','undo','compactInfo','workspace','workspaceState','setDisplay','setSidebar','editorRead','previewSchedule','commitSchedule','saveEvent','redo'].includes(method))result=await bridge.request(method,p)
         else throw Error('unsupported')
       }catch(e){error=String(e)}
@@ -78,6 +80,18 @@ async function one(count){
       for(const method of ['connect','renderMonth','renderEvent','edit','create','delete','undo','resources','compactInfo','workspace','workspaceState','setDisplay','setSidebar','editorRead','previewSchedule','commitSchedule','saveEvent','redo'])
         bridge[method]=p=>new Promise((resolve,reject)=>{pending.set(++serial,{resolve,reject});rpc(JSON.stringify({id:serial,method,p}))})
     `})
+    if(chat){
+      bridge.on('agent',()=>void evaluate('agentChanged()'))
+      await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+        sessionStorage.setItem('global.sidebarTab','chat')
+        const agentListeners=new Set()
+        window.agentChanged=()=>agentListeners.forEach(f=>f())
+        window.agentListenerCount=()=>agentListeners.size
+        window.calendarAgent={standalone:false,changed:f=>{agentListeners.add(f);return ()=>agentListeners.delete(f)}}
+        for(const method of ['agentState','agentNew','agentSend'])calendarAgent[method]=p=>new Promise((resolve,reject)=>{
+          pending.set(++serial,{resolve,reject});rpc(JSON.stringify({id:serial,method,p}))})
+      `})
+    }
     if(compact){
       await send('Emulation.setDeviceMetricsOverride',{width:372,height:548,deviceScaleFactor:1.5,mobile:false})
       await send('Page.addScriptToEvaluateOnNewDocument',{source:'window.compactShell={act(){},onLayer(){return ()=>{}}}'})
@@ -102,6 +116,22 @@ async function one(count){
       await until("document.querySelectorAll('.axis-row').length>0")
       const timelineRows=await evaluate("document.querySelectorAll('.axis-row').length")
       assert.ok(timelineRows<=32)
+      if(chat){
+        await until("agentListenerCount()===1 && !!document.querySelector('.agent-chat textarea:enabled')")
+        await evaluate("window.calendarMutations=0;window.observer=new MutationObserver(rs=>calendarMutations+=rs.length);observer.observe(document.querySelector('.work-center'),{subtree:true,childList:true,characterData:true,attributes:true});true")
+        const base=calls.length
+        const snapshot=await bridge.request('agentState',{sid:'latest',page:'0'})
+        const response=await bridge.request('agentSend',{sid:snapshot.sid,version:snapshot.version,request:'chat-layout-query',message:'查询今天的事项'})
+        assert.ok(!response.errorCode,JSON.stringify(response))
+        await until("document.querySelectorAll('.agent-log article').length===2")
+        const observers=await evaluate("observer.disconnect();calendarMutations")
+        assert.equal(observers,0)
+        assert.deepEqual(calls.slice(base).filter(m=>!m.startsWith('agent')),[])
+        await evaluate('toggleVisible(false)')
+        await until('agentListenerCount()===0 && listenerCount()===0')
+        console.log(JSON.stringify({count,timelineRows,calendarMutations:observers,calendarRequests:0,messages:2,hiddenChatListeners:0}))
+        return
+      }
       await press('月度排期');await until("!!document.querySelector('.flow-block')")
       if(editor){
         const open=()=>press('完整新增')
@@ -206,6 +236,6 @@ async function one(count){
     await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:300})
   }
 }
-const counts=process.argv.slice(2).filter(x=>!['--compact','--global','--editor'].includes(x)).map(Number)
+const counts=process.argv.slice(2).filter(x=>!['--compact','--global','--editor','--chat'].includes(x)).map(Number)
 for(const count of counts.length?counts:[100,300,1000,10000])await one(count)
 

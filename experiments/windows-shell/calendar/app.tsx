@@ -97,6 +97,7 @@ function App(){
     <output role="status">{view.error||message||infoError||(view.pending?'正在读取…':compact?'':'合成档案')}</output></footer>{report&&<pre>{report}</pre>}</main>
 }
 declare global {interface Window {calendarHost?:{mode:'compact'|'global';active():Promise<boolean>;onActive(f:(v:boolean)=>void):()=>void}}}
+const Chat=lazy(()=>import('./chat'))
 const Workspace=lazy(()=>import('./workspace'))
 function Host(){
   const host=window.calendarHost
@@ -108,6 +109,8 @@ function Host(){
     void host.active().then(v=>{if(!changed)show(v)})
     return ()=>{changed=true;off()}
   },[host])
+  if(window.calendarAgent?.standalone)return <main className="workspace" data-theme={localStorage.getItem('compact.theme')||'modern'}
+    data-color-mode="light" data-material="solid"><Suspense fallback={<p>正在打开助理…</p>}><Chat/></Suspense></main>
   if(!active)return null
   return host?.mode==='global'?<Suspense fallback={<p>正在打开工作台…</p>}><Workspace/></Suspense>:<App/>
 }

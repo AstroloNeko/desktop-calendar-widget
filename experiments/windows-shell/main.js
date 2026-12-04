@@ -6,7 +6,8 @@ const { execFile } = require('node:child_process')
 
 const fixture = process.argv.find(s => /^--fixture=(100|300|1000|10000)$/.test(s))
 const compactClient = process.argv.includes('--compact')
-const name = 'DesktopCalendarShellLab' + (fixture ? '-Render-'+fixture.split('=')[1] : '')
+const agentFixture=process.argv.includes('--agent-fixture')
+const name = 'DesktopCalendarShellLab' + (agentFixture?'-Agent':'') + (fixture ? '-Render-'+fixture.split('=')[1] : '')
 const root = path.join(app.getPath('temp'), name)
 fs.mkdirSync(root, { recursive: true })
 app.setName(name)
@@ -25,6 +26,18 @@ let closing = false
 let pending = Promise.resolve()
 let activeHelper
 let backendPanel, draining = false
+let agentKey=''
+function registerAgentShortcut(shortcut){
+  if(!compactClient||closing||typeof shortcut!=='string'||shortcut===agentKey)return
+  if(agentKey){globalShortcut.unregister(agentKey);agentKey=''}
+  if(!shortcut||globalShortcut.isRegistered(shortcut))return
+  if(globalShortcut.register(shortcut,()=>{
+    if(!ready||closing)return
+    if(!wins.get(mode).isVisible()||wins.get(mode).isMinimized())show(mode,true)
+    backendPanel?.openChat()
+  }))agentKey=shortcut
+  else log('agent-shortcut-unavailable',{shortcut})
+}
 const compactSettings = path.join(root,'compact-window.json')
 let geometry = {}
 if (compactClient) {
@@ -203,7 +216,7 @@ async function start() {
       })
     }
     if (calendar) {
-      backendPanel ??= require('./bridge-panel').bridgePanel(root)
+      backendPanel ??= require('./bridge-panel').bridgePanel(root,registerAgentShortcut,agentFixture)
       if(compact)backendPanel.attachCompact(win)
       else backendPanel.attachGlobal(win)
       await win.loadFile(path.join(__dirname,'calendar','dist','index.html'))
@@ -233,7 +246,7 @@ async function start() {
 }
 
 function openCalendar() {
-  backendPanel ??= require('./bridge-panel').bridgePanel(root)
+  backendPanel ??= require('./bridge-panel').bridgePanel(root,registerAgentShortcut,agentFixture)
   backendPanel.openCalendar()
 }
 
@@ -267,9 +280,10 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
         win.setSize(width,storedSize(geometry[expand?'openHeight':'closedHeight'],expand?548:405,315,4000))
         break
       }
+      case 'chat': backendPanel?.openChat(); break
       case 'calendar': openCalendar(); break
       case 'backend':
-        backendPanel ??= require('./bridge-panel').bridgePanel(root)
+        backendPanel ??= require('./bridge-panel').bridgePanel(root,registerAgentShortcut,agentFixture)
         backendPanel.open()
         break
       case 'switch': show(mode === 'compact' ? 'global' : 'compact', true); break

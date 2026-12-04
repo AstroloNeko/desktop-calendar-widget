@@ -1,0 +1,10 @@
+.agent-chat { display:grid; gap:var(--gap); min-width:0; color:var(--text); background:var(--surface); overflow-wrap:anywhere; }
+.agent-chat header,.agent-chat nav,.agent-chat form {display:flex; flex-wrap:wrap; gap:var(--gap); align-items:center; -webkit-app-region:no-drag}
+.agent-chat select,.agent-chat textarea {max-width:100%; min-width:0; color:var(--text); background:var(--control); font:inherit}
+.agent-chat textarea {width:100%; min-height:4em; resize:vertical}
+.agent-log,.agent-card,.agent-candidates {max-height:40vh; overflow:auto}
+.agent-log article {display:block; padding:var(--gap); border-color:var(--line)}
+.agent-chat p {margin:var(--gap) 0; white-space:pre-wrap}
+.agent-chat small {color:var(--muted)}
+.agent-card {padding:var(--gap); border:1px solid var(--line); border-radius:var(--radius)}
+.agent-candidates {display:grid; gap:var(--gap)}
