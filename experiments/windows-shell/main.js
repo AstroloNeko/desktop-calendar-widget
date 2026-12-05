@@ -5,9 +5,9 @@ const path = require('node:path')
 const { execFile } = require('node:child_process')
 
 const fixture = process.argv.find(s => /^--fixture=(100|300|1000|10000)$/.test(s))
-const compactClient = process.argv.includes('--compact')
-const agentFixture=process.argv.includes('--agent-fixture')
-const name = 'DesktopCalendarShellLab' + (agentFixture?'-Agent':'') + (fixture ? '-Render-'+fixture.split('=')[1] : '')
+const compactClient = app.isPackaged || process.argv.includes('--compact')
+const agentFixture=app.isPackaged || process.argv.includes('--agent-fixture')
+const name = (app.isPackaged?'DesktopCalendarPhase5QA':'DesktopCalendarShellLab') + (agentFixture?'-Agent':'') + (fixture ? '-Render-'+fixture.split('=')[1] : '')
 const root = path.join(app.getPath('temp'), name)
 fs.mkdirSync(root, { recursive: true })
 app.setName(name)
@@ -132,8 +132,11 @@ async function probe(win, action, reason, requestedAt) {
   const hwnd = '0x' + address.toString(16)
   // User32 can synchronously message the owning UI thread during SetWindowPos.
   const native = await new Promise(resolve => {
-    activeHelper = execFile(process.env.SHELL_LAB_PYTHON || 'python.exe',
-      ['-I', '-B', path.join(__dirname, 'window_probe.py'), action, hwnd],
+    const executable = app.isPackaged
+      ? path.join(process.resourcesPath,'helpers','CalendarWindowProbe','CalendarWindowProbe.exe')
+      : process.env.SHELL_LAB_PYTHON || 'python.exe'
+    const entryArgs = app.isPackaged ? [] : ['-I', '-B', path.join(__dirname, 'window_probe.py')]
+    activeHelper = execFile(executable, [...entryArgs, action, hwnd],
       { windowsHide: true, encoding: 'utf8', timeout: 3000 }, (error, stdout, stderr) => {
         activeHelper = undefined
         try { resolve(JSON.parse(stdout)) } catch {

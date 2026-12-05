@@ -2,9 +2,13 @@
 
 当前发布版本为 v0.14.0，上一正式版为 `v0.13.1`（`adfc4af`）。发布从 `codex/v0140-integration` 和本地工作树 `build/v0140-integration` 完成。客户端功能来自 `133b3ff`，GitHub 主线治理来自 `05ece56`。云端运行时代码基线为 `a2b1d59`，由云端负责人维护。
 
-## PERF-002 · 性能基线检查点
+## Electron Phase 5 · Windows 产品集成
 
-对照基线为 v0.14.0 Tkinter 与 Electron `ec04601`。保留既有资源初测、两类 React 构建及无窗口数据，并完成 300 项 Slate 同尺寸 Windows 实机交互对照、12 次窗口隐藏与恢复、两端各 30 分钟隔离驻留。Electron 的切日、切月、缩放、拖宽更快，Flow 事项点击较慢。两端驻留均未见持续私有内存增长。本轮未复现性能发布阻断，等待用户决定是否进入 Phase 5。原始工件在 `build/perf002/`。[PERF-002 报告与复跑命令](docs/perf-002.md)
+用户已授权从 `eab2d02` 进入 Phase 5。当前先做普通 Production renderer 与包内 Python helper 的隔离打包演练。后续依次验证正式档案接管、原生通知和自启、升级与 Repair 及中断恢复。隔离验收通过后再冻结发行候选。
+
+## PERF-002 · GO
+
+用户已验收通过，性能检查点为 `eab2d02`。对照基线为 v0.14.0 Tkinter 与 Electron `ec04601`。已测 300 项 Slate 同尺寸原生交互、12 次窗口隐藏与恢复、两端各 30 分钟隔离驻留。采样窗口内未见持续私有内存增长，本轮未发现可确认的性能发布阻断。原始工件与测量工具继续保留。[PERF-002 报告与复跑命令](docs/perf-002.md)
 
 ## Electron Phase 4G · 视觉精修与双主题收口（GO，已移交 Astra）
 

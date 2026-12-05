@@ -4,7 +4,10 @@ const { pathToFileURL } = require('node:url')
 const { Bridge } = require('./bridge')
 
 function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
-  const bridge = new Bridge(path.join(root, 'bridge-profile'),{agentFixture})
+  const bundledBackend = app?.isPackaged
+    ? path.join(process.resourcesPath,'helpers','CalendarBackend','CalendarBackend.exe')
+    : undefined
+  const bridge = new Bridge(path.join(root, 'bridge-profile'),{agentFixture,bundledBackend})
   const file = path.join(__dirname, 'bridge.html')
   const url = pathToFileURL(file).href
   const calendarFile = path.join(__dirname,'calendar','dist','index.html')

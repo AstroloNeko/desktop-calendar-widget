@@ -33,7 +33,10 @@ async function fixture(t) {
     await fs.rm(temp,{recursive:true,force:true})
   })
   return options => {
-    const bridge = new Bridge(profile, options)
+    const bridge = new Bridge(profile, {
+      bundledBackend: process.env.CALENDAR_QA_BACKEND,
+      ...options,
+    })
     clients.push(bridge)
     return bridge
   }

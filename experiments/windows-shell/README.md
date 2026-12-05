@@ -371,6 +371,8 @@ npm.cmd --prefix experiments/windows-shell run agent:stop
 
 **当前代码冻结基线**：`ec04601`（含 Astra 的 `7a97952` 与全部 4G-1 / 4G-2 验收提交）。后续由 **Astra（Codex）** 接手推进 **`PERF-002` → `Phase 5` → 首个 Electron 正式版**；Frosted 毛玻璃材质与 Dark Mode 明确延期至首个 Electron 正式版之后。
 
+PERF-002 已从 `eab2d02` 验收通过，Windows 产品集成已开始。[Phase 5 隔离打包演练](../../docs/electron-phase-5.md)
+
 ### 1. 视觉文件与设计系统地图
 
 | 文件（位于 `experiments/windows-shell/calendar/`） | 职责边界 |

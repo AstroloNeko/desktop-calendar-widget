@@ -1,5 +1,7 @@
 # PERF-002 · Tkinter / Electron 性能对照
 
+用户已验收通过，性能检查点为 `eab2d02`。后续性能债务已登记至[路线图](../ROADMAP.md#electron-phase-5-后续性能债务)。
+
 ## 基线与状态
 
 本轮保留实机资源初测与无窗口扩展性基线，并补齐 300 项 Slate 同尺寸原生对照、窗口显示与隐藏循环及后台驻留采样。
@@ -58,7 +60,7 @@ Push-Location experiments/windows-shell/calendar
 foreach ($flavor in 'production','profiling') {
   $config = if ($flavor -eq 'production') {"$perf/production.config.mjs"} else {'vite.config.ts'}
   $env:PERF002_RENDERER_DIR = "$perf/$flavor"
-  npm.cmd exec --offline -- vite build --config $config --outDir $env:PERF002_RENDERER_DIR
+  npm.cmd exec --offline -- vite build --mode $flavor --config $config --outDir $env:PERF002_RENDERER_DIR
   foreach ($suite in 'compact','global','settings','editor','chat') {
     node bench.mjs "--$suite" 300 > "$perf/$flavor-$suite-300.jsonl"
   }
