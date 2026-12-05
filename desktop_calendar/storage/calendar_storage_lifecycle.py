@@ -243,11 +243,14 @@ class StorageLifecycle:
                 raise LifecycleError('source_changed')
             token=uuid.uuid4().hex
             if not self.witness.exists():durable_new(self.witness,b'Explicit isolated storage lifecycle v1\n')
+            previous_journal = state.get('journal_epoch')
             state=dict(format=1,state='PREPARING',operation='migration',epoch=token,source=source.name,
                 source_identity=[source.stat().st_dev,source.stat().st_ino],
                 source_hash=validation.source['sha256'],source_schema=validation.source['json_schema'],
                 protection='original-'+token+'.json',database='calendar-'+token+'.sqlite3',
                 created_at=datetime.now(timezone.utc).isoformat())
+            if previous_journal is not None:
+                state['journal_epoch'] = previous_journal
             self._write(state)
             durable_new(self._path(state['protection']),source.read_bytes());self._verify_source(state)
             self.checkpoint('PROTECTED')
@@ -293,7 +296,10 @@ class StorageLifecycle:
             if digest(source)!=state['source_hash']:raise LifecycleError('source_changed')
             if self._path(state['database']).exists():raise LifecycleError('unexpected_final_database')
             durable_new(self.root/('abandoned-'+uuid.uuid4().hex+'.json'),json.dumps(state).encode())
-            self._write(dict(format=1,state='NOT_STARTED'))
+            previous = dict(format=1,state='NOT_STARTED')
+            if 'journal_epoch' in state:
+                previous.update(epoch=state['journal_epoch'], journal_epoch=state['journal_epoch'])
+            self._write(previous)
 
     def restore(self,backup,*,authorize_replacement=False,reminder_replay_reviewed=False,expected_backup_hash=None):
         """Offline only. Explicit consent required even for a same-revision backup.

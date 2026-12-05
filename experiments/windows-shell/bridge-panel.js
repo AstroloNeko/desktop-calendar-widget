@@ -163,6 +163,10 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
     if(confirm.response!==1)return false
     maintaining=true
     try{return await bridge.request('storageApply')}
+    catch(error){
+      await dialog.showMessageBox(owner,{type:'error',message:'档案操作未确认完成',detail:error.message})
+      throw error
+    }
     finally{
       try{await bridge.stop()}finally{
         maintaining=false

@@ -35,6 +35,8 @@ class BridgeRuntime(HeadlessRuntime):
         self._wake = threading.Event()
         self._reschedule = threading.Event()
         self._timer = None
+        self._json_restore = None
+        self.restore_error = None
         self.notice_submissions = None
         self.delivery_tests = {}
         self._operation = None
@@ -119,7 +121,22 @@ class BridgeRuntime(HeadlessRuntime):
     def _close_repository(self):
         if self.storage_session is not None and hasattr(self,'_store'):
             self.final_cursor = self.cursor()
+            if self._json_restore is not None:
+                backup, fingerprint, cursor = self._json_restore
+                self._json_restore = None
+                try:
+                    if self.final_cursor != cursor:
+                        raise ValueError('停止服务期间档案已变化，请重新核对')
+                    self.storage_session.restore_json(backup, fingerprint)
+                except Exception as exc:
+                    self.restore_error = exc
         super()._close_repository()
+
+    def stop_and_restore_json(self, backup, fingerprint, cursor):
+        self._json_restore = (backup, fingerprint, cursor)
+        self.stop()
+        if self.restore_error is not None:
+            raise self.restore_error
 
     def cursor(self):
         return dict(session=self.session_id, seq=self.sequence,

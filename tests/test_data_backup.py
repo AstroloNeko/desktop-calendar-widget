@@ -202,6 +202,27 @@ class DataBackupTests(unittest.TestCase):
             restore_store(self.store, self.backup)
         self.assertEqual(self.store.data_file.read_bytes(), original)
 
+    def test_leased_json_restore_rolls_back_journal_rotation_on_failed_swap(self):
+        from desktop_storage_startup import StartupOptions, open_desktop_storage
+        from desktop_calendar.storage.calendar_storage_lifecycle import digest
+        import os
+        self.make()
+        original = b'{"events":[],"settings":{"theme":"slate"},"version":1}'
+        self.store.data_file.write_bytes(original)
+        session = open_desktop_storage(StartupOptions(isolated_directory=self.store.data_file.parent))
+        self.addCleanup(session.close)
+        replace = os.replace
+        def fail_calendar_swap(source, target):
+            if Path(target) == self.store.data_file:
+                raise PermissionError('calendar file locked')
+            return replace(source, target)
+        with patch('os.replace', side_effect=fail_calendar_swap), self.assertRaises(PermissionError):
+            session.restore_json(self.backup, digest(self.backup))
+        self.assertEqual(session.manager._read(), session.state)
+        self.assertEqual(self.store.data_file.read_bytes(), original)
+        protected, = (self.store.data_file.parent / 'backups').glob('*.dcalbackup')
+        self.assertEqual(read_backup(protected)[1], original)
+
     def test_invalid_input_does_not_write_current_state(self):
         original = self.store.data_file.read_bytes()
         self.backup.write_bytes(b"bad zip")

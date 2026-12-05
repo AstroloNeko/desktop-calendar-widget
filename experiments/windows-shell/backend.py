@@ -239,11 +239,16 @@ def serve(directory, source, output, *, provider=None):
                     from desktop_calendar.storage.calendar_storage_lifecycle import digest, empty_calendar
                     from desktop_calendar.storage.calendar_sqlite_backup import read_container
                     from desktop_calendar.storage.calendar_migration_validation import validate_source
+                    reviewed = None
                     action = params['action']
                     path = runtime._store.data_file if action == 'upgrade' else Path(params['path'])
                     fingerprint = digest(path)
                     if action == 'restore':
-                        read_container(path)
+                        if runtime.storage_session.sqlite:
+                            read_container(path)
+                        else:
+                            from data_backup import read_backup
+                            read_backup(path)
                     elif action in ('import','upgrade'):
                         if not validate_source(path).valid:
                             raise ValueError('旧 JSON 未通过校验')
@@ -267,6 +272,10 @@ def serve(directory, source, output, *, provider=None):
                     try:
                         if cursor != runtime.request('health',{})['cursor']:
                             raise ValueError('档案已变化，请重新核对')
+                        if action == 'restore' and not runtime.storage_session.sqlite:
+                            runtime.stop_and_restore_json(path, fingerprint, cursor)
+                            emit(dict(id=rid,result=True))
+                            return
                         runtime.stop()
                         if runtime.final_cursor != cursor:
                             raise ValueError('停止服务期间档案已变化，请重新核对')
@@ -306,8 +315,12 @@ def serve(directory, source, output, *, provider=None):
                         subscribed = True
                     result = runtime.request(method, params)
                 emit(dict(id=rid,result=result))
-            except (BrokenPipeError, OSError):
+            except BrokenPipeError:
                 raise
+            except OSError as exc:
+                if method not in ('storageReview', 'backupTo'):
+                    raise
+                emit(dict(id=rid, error=dict(code=-32000, message=f'数据文件操作失败：{exc}'[:200])))
             except Exception as exc:
                 kind = getattr(exc, 'code', None)
                 if kind == 'unknown_method':

@@ -61,7 +61,14 @@ def read_backup(path: Path) -> tuple[dict, bytes]:
     try:
         if path.stat().st_size > MAX_ARCHIVE_BYTES:
             raise BackupError("备份文件过大。")
-        with zipfile.ZipFile(path) as package:
+        return _read_backup(path)
+    except OSError as exc:
+        raise BackupError(f"无法读取备份：{exc}") from exc
+
+
+def _read_backup(source) -> tuple[dict, bytes]:
+    try:
+        with zipfile.ZipFile(source) as package:
             members = package.infolist()
             if len(members) != 2 or {m.filename for m in members} != {"manifest.json", DATA_MEMBER}:
                 raise BackupError("备份文件清单无效（不能包含额外文件或路径）。")
@@ -162,7 +169,8 @@ def automatic_backup(data_file: Path, *, reason: str = "daily", force: bool = Fa
     return path
 
 
-def restore_store(store, backup: Path, *, apply=None) -> Path:
+def restore_store(store, backup: Path, *, apply=None, before_replace=None, committed=False,
+                  expected_backup_hash=None) -> Path:
     """One UI-thread transaction: verified checkpoint, disk swap, memory reload.
 
     ``apply`` refreshes the owning UI before success is reported. Any failure
@@ -170,10 +178,20 @@ def restore_store(store, backup: Path, *, apply=None) -> Path:
     """
     if not getattr(store.repository, 'supports_json_backup', True):
         raise BackupError('当前备份恢复入口仅支持 JSON；SQLite 正式恢复需等待迁移适配。')
-    _manifest, data = read_backup(backup)
+    if expected_backup_hash is not None:
+        # Pin the exact reviewed archive. The selected external file may change.
+        from io import BytesIO
+        with backup.open('rb') as stream:
+            archived = stream.read(MAX_ARCHIVE_BYTES + 1)
+        if len(archived) > MAX_ARCHIVE_BYTES or hashlib.sha256(archived).hexdigest() != expected_backup_hash:
+            raise BackupError('备份文件已变化，请重新核对。')
+        _manifest, data = _read_backup(BytesIO(archived))
+    else:
+        _manifest, data = read_backup(backup)
     if store.load_error:
         raise BackupError("当前数据读取失败；请先单独保留原文件，未覆盖现有数据。")
-    store.save()  # Synchronize the current consistent in-memory state first.
+    if not committed:
+        store.save()  # The legacy UI may have unsaved in-memory state.
     previous = store.data_file.read_bytes()
     protection = automatic_backup(store.data_file, reason="before-restore", force=True)
     if protection is None:
@@ -189,7 +207,13 @@ def restore_store(store, backup: Path, *, apply=None) -> Path:
         if candidate.load_error:
             raise BackupError(candidate.load_error)
         rollback = _stage_bytes(store.data_file, previous)
-        os.replace(stage, store.data_file)
+        undo_preparation = before_replace() if before_replace is not None else None
+        try:
+            os.replace(stage, store.data_file)
+        except OSError:
+            if undo_preparation is not None:
+                undo_preparation()
+            raise
         replaced = True
         candidate.data_file = store.data_file
         store.__dict__.update(candidate.__dict__)

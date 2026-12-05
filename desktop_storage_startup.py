@@ -42,9 +42,33 @@ class DesktopStorageSession:
     @property
     def journal_path(self):
         folder = self.manager.root / 'ai-assistant'
+        epoch = self.state.get('journal_epoch')
         if self.state.get('operation') in ('restore', 'disaster_restore', 'import_json'):
-            folder = folder / ('epoch-' + self.state['epoch'])
+            epoch = self.state['epoch']
+        if epoch is not None:
+            if not re.fullmatch(r'[0-9a-f]{32}', str(epoch)):
+                raise LifecycleError('invalid_journal_epoch')
+            folder = folder / ('epoch-' + epoch)
         return folder / 'sessions.sqlite3'
+
+    def restore_json(self, backup, fingerprint):
+        """Caller has drained producers and still holds this session's lease."""
+        from uuid import uuid4
+        from data_backup import restore_store
+        if self.closed or self.sqlite or self.manager._read() != self.state:
+            raise LifecycleError('storage_authority_changed')
+        if self.manager.uninitialized_desktop_source() != self.store.data_file:
+            raise LifecycleError('legacy_source_changed')
+        epoch = uuid4().hex
+        state = dict(self.state, epoch=epoch, journal_epoch=epoch, operation='restore',
+                     reminder_replay_reviewed=True)
+        # Retire the previous journal before publishing new calendar bytes.
+        # Even process death between the two replaces cannot revive old Pending.
+        def retire_journal():
+            self.manager._write(state)
+            return lambda: self.manager._write(self.state)
+        return restore_store(self.store, backup, committed=True, expected_backup_hash=fingerprint,
+                             before_replace=retire_journal)
 
     def close(self):
         # Caller must stop producers and the Tk dispatcher before closing.

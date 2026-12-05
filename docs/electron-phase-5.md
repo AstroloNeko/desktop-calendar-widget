@@ -2,13 +2,13 @@
 
 PERF-002 已验收，性能验证基线为 `eab2d02`。沿用既定顺序，先用合成档案演练包内组件、启动和退出，再验证正式档案接管、Windows 原生通知和自启、更新与 Repair、升级中断恢复。候选包和发行包分别验收。
 
-## 实施状态：历史 JSON 恢复兼容性阻断
+## 历史 JSON 恢复兼容性（已修复）
 
 实施已授权。5A 入口核对期间，在把 QA 后端用于正式入口之前复核了其备份恢复路径。对仍使用 JSON 的合成旧档，包内后端 `backupTo` 生成有效 Format 1 备份，`storageReview(restore)` 成功，确认后 `storageApply` 返回 `-32000 sqlite_not_active` 并结束后端。原 JSON 与备份内数据逐字节相同。本次观察到的是恢复功能不可用，原档案完好。
 
 复现环境为 `package-qa-01` 中的 CalendarBackend.exe（SHA-256 `4117933791b21b18e1a89e3c1641a8d965b0bbade3962b3272dcd21c67ff7010`），独立 APPDATA、TEMP、脚本 Provider 与单独的合成 JSON。原始 RPC 回执、脚本及备份位于 `build/phase5/legacy-restore-b14592c0/`。复跑时将其中的 `reproduce.py` 复制到新的空目录，从仓库根目录用既有构建 Python 运行。
 
-Tk 的 `backup_ui.py` 按当前存储类型分派恢复；Bridge 在停止 Runtime 后一律调用仅支持已激活 SQLite 的 `StorageLifecycle.restore`。此阻断针对选择继续使用 JSON 的用户。恢复实施时先复用旧 JSON 的保护备份与失败回滚，验证原档案类型、独占租约、旧会话失效、确认取消与回滚；保留 SQLite 既有恢复路径。当前暂停于 5A，尚未接管正式档案或生成 RC。
+修复后，JSON 在生产者停止、原目录租约仍持有时执行 Tk 共用的 `restore_store`，核对已审阅备份的内容哈希，保留恢复前原始字节及旧 ChatJournal。替换前切换 journal epoch，普通替换失败回退该标识；在两个原子替换之间进程意外终止时旧对话保留归档，再次启动使用新会话。SQLite 继续走原恢复路径。源 Bridge 三项集成测试、共享恢复四项定向测试通过。重新打包的 QA 后端通过 JSON 完整往返、旧游标与 Pending 拒绝、并发租约及篡改备份测试（`build/phase5/json-restore-fixed/helpers/CalendarBackend/CalendarBackend.exe`，SHA-256 `2cc8b065694cc3ef37d5d49dfc6f1501e5f78d9f88a46ac0e40d1f45c542ce69`）。继续 5A。
 
 ## 正式集成实施清单
 
