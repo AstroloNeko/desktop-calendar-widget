@@ -57,27 +57,49 @@ export const Day=memo(function Day({date,state,showHolidays,deadline,rows,dots,d
   }
 
   return <button
+    type="button"
     data-date-status={state?.custom}
-    data-weekend={state?.weekend}
+    data-weekend={state?.weekend?'true':undefined}
     data-holiday-kind={showHolidays?state?.holidayKind:undefined}
+    data-deadline={deadline?'true':undefined}
     className={'day'+(outside?' outside':'')}
-    aria-label={date+'，'+rows.length+' 项'+(deadline?'，截止日':'')}
+    aria-label={date+'，'+rows.length+' 项'+(deadline?'，截止日':'')+(holiday?'，'+holiday:'')}
     aria-pressed={selected}
     aria-current={current?'date':undefined}
     onClick={()=>onSelect(date)}
   >
-    <strong>{Number(date.slice(-2))}</strong>{current&&<small>今天</small>}
-    {holiday&&<small>{holiday}</small>}{deadline&&<small className="ddl">截止</small>}
-    {rows.slice(0,2).map(r=><span className="summary" title={r.title} key={Number(isRoutine(r))+r.id} style={{borderColor:r.color}}>{r.span?'↔ ':''}{r.title}</span>)}
-    {rows.length>2&&<small>另有 {rows.length-2} 项</small>}
+    <span className="day-head">
+      <span className="day-head-left">
+        <span className="day-num"><strong>{Number(date.slice(-2))}</strong></span>
+        {current&&<small className="day-today-tag">今天</small>}
+      </span>
+      <span className="day-head-right">
+        {holiday&&<small className="day-holiday">{holiday}</small>}
+        {deadline&&<small className="ddl">DDL</small>}
+      </span>
+    </span>
+    <span className="day-items">
+      {rows.slice(0,2).map(r=>{
+        const done=dayIndex!==undefined&&r.done.includes(dayIndex)
+        return <span
+          className="summary"
+          data-done={done?'true':undefined}
+          title={r.title}
+          key={Number(isRoutine(r))+r.id}
+          style={{'--item-color':r.color} as CSSProperties}
+        >{r.span?'↔ ':''}{r.title}</span>
+      })}
+      {rows.length>2&&<small className="day-more">+{rows.length-2} 更多</small>}
+    </span>
   </button>
 })
 
-export const Agenda=memo(function Agenda({date,rows,i,compact,edit,remove,toggle,inspect}:{
+export const Agenda=memo(function Agenda({date,rows,i,compact,selectedId,edit,remove,toggle,inspect}:{
   date:string
   rows:Row[]
   i:number
   compact?:boolean
+  selectedId?:string
   edit:(r:Row)=>void
   remove:(r:Row)=>void
   toggle?:(r:Row,dayIndex:number)=>void
@@ -149,9 +171,76 @@ export const Agenda=memo(function Agenda({date,rows,i,compact,edit,remove,toggle
     </section>
   }
 
-  return <section className="agenda"><h2>{date} <small>{fmt.format(new Date(date+'T12:00:00'))} · {rows.length} 项</small></h2>
-    {!rows.length&&<p>当天没有安排</p>}{rows.slice(p*16,p*16+16).map(r=><article data-done={r.done.includes(i)} data-record={r.id} data-entity={isRoutine(r)?'routine':'event'} data-kind={r.kind} key={Number(isRoutine(r))+r.id} style={{borderColor:r.color}}>
-      <div><small>{r.done.includes(i)?'已完成 · ':''}{r.deadline===i?'截止日':({habit:'习惯',todo:'待办',ddl:'DDL',urgent:'紧急'}[r.kind]??'事项')}{r.span?' · 跨日':''}</small>{inspect?<button onClick={()=>inspect(r)}>{r.title}</button>:<div>{r.title}</div>}</div>
-      <div><button onClick={()=>edit(r)}>编辑</button>{!isRoutine(r)&&<button onClick={()=>remove(r)}>删除</button>}</div></article>)}
-    {last>0&&<footer><button disabled={!p} onClick={()=>setPage(p-1)}>上一页</button>{p+1} / {last+1}<button disabled={p===last} onClick={()=>setPage(p+1)}>下一页</button></footer>}</section>
+  const dateObj=new Date(date+'T12:00:00')
+  const weekdayShort=['周日','周一','周二','周三','周四','周五','周六'][dateObj.getDay()]??''
+  const shortDate=Number.isNaN(dateObj.getTime())?date:`${dateObj.getMonth()+1}月${dateObj.getDate()}日`
+
+  return <section className="agenda" aria-label={date+' 日程列表'}>
+    <header className="agenda-head">
+      <h2 className="tabular-nums">{shortDate}{weekdayShort&&` · ${weekdayShort}`}</h2>
+      <small className="agenda-count tabular-nums">{rows.length} 项</small>
+    </header>
+    {!rows.length&&<div className="agenda-empty"><p>当天暂无安排</p><small>在下方输入标题并回车可快速添加</small></div>}
+    <div className="agenda-list">
+      {rows.slice(p*16,p*16+16).map(r=>{
+        const done=r.done.includes(i)
+        const routine=isRoutine(r)
+        const badge=r.kind==='ddl'||r.deadline===i
+          ? {cls:'ddl',text:'DDL'}
+          : r.kind==='urgent'
+            ? {cls:'urgent',text:'紧急'}
+            : r.kind==='habit'
+              ? {cls:'habit',text:'习惯'}
+              : r.kind==='todo'
+                ? {cls:'todo',text:'待办'}
+                : null
+        const metaParts=[
+          done?'已完成':'',
+          r.span?'跨日事项':'',
+          r.deadline===i&&r.kind!=='ddl'?'今日截止':'',
+          !badge&&!done&&!r.span?'一般':''
+        ].filter(Boolean)
+
+        return <article
+          data-done={done}
+          data-record={r.id}
+          data-entity={routine?'routine':'event'}
+          data-kind={r.kind}
+          data-selected={selectedId===r.id?'true':undefined}
+          key={Number(routine)+r.id}
+          style={{'--item-color':r.color} as CSSProperties}
+          onDoubleClick={()=>edit(r)}
+        >
+          {toggle&&<button
+            type="button"
+            className="agenda-check"
+            role="checkbox"
+            aria-checked={done}
+            aria-label={(done?'取消完成 ':'标为完成 ')+r.title}
+            onClick={e=>{e.stopPropagation();toggle(r,i)}}
+          >
+            {done&&<CheckIcon size={10}/>}
+          </button>}
+          <div className="agenda-main">
+            {inspect
+              ? <button type="button" className="agenda-title-btn" title={r.title} onClick={()=>inspect(r)}>{r.title}</button>
+              : <div className="agenda-title" title={r.title}>{r.title}</div>}
+            {metaParts.length>0&&<small className="agenda-sub">{metaParts.join(' · ')}</small>}
+          </div>
+          <div className="agenda-side">
+            {badge&&<span className={'kind-badge kind-'+badge.cls}>{badge.text}</span>}
+            <div className="agenda-actions">
+              <button type="button" className="icon-act" title="编辑" aria-label={'编辑 '+r.title} onClick={()=>edit(r)}><EditIcon size={12}/></button>
+              {!routine&&<button type="button" className="icon-act danger" title="删除" aria-label={'删除 '+r.title} onClick={()=>remove(r)}><TrashIcon size={12}/></button>}
+            </div>
+          </div>
+        </article>
+      })}
+    </div>
+    {last>0&&<footer className="agenda-pager">
+      <button type="button" disabled={!p} onClick={()=>setPage(p-1)}>上一页</button>
+      <span className="tabular-nums">{p+1} / {last+1}</span>
+      <button type="button" disabled={p===last} onClick={()=>setPage(p+1)}>下一页</button>
+    </footer>}
+  </section>
 })

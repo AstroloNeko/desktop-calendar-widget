@@ -344,3 +344,14 @@ npm.cmd --prefix experiments/windows-shell run agent:stop
 1. 在实验档案创建并完成一条 DDL。从 Compact 和 Global 打开「搜索 / 命令 → 全部 DDL」，检查已完成分级及点击定位。Compact 临近截止区域只列未完成事项。
 2. 将一天设为请假，关闭系统节假日显示，在两个窗口检查该日期。重新打开系统节假日显示，核对法定假日标题。
 3. 在 Flow / Timeline 切换月份和分类，选择跨周事项、修改完成状态，检查日期选择、详情与事项同步。用脚本助理预览删除，核对确认文案后取消，检查事项仍在。
+
+## Phase 4G-1 · Modern 视觉精修（Wave 1 / 2）
+
+- **Wave 1（4G-1A/B · GO，检查点 `0f95697`）**：建立独立语义 Token 权威源 `calendar/tokens.css`（支持 `data-theme="modern"|"slate"` × `data-color-mode="light"` × `data-material="solid"` 正交挂点，保留历史别名兼容层）与线性 SVG 图标集 `calendar/icons.tsx`；完成 Modern Compact 视觉重构并通过真实 Windows Electron 人工验收。
+- **Wave 2（4G-1C/D · Pending Acceptance）**：
+  - **Step 0**：修复 Compact 接近最小高度 `315 DIP` 时 CJK 节假日/请假副标题底部字形被裁切问题（`day-meta` 提升至 `11px`、`day` 保持 `30.5px` 安全最小高度，短高度下由 `.layout` 单一承接滚动，消除双重滚动条）。
+  - **4G-1C Global 工作台**：重构 `workspace.tsx` / `workspace.css` / `schedule.tsx` / `management.tsx` 与 `calendar-components.tsx`（仅非 Compact 分支）。恢复宽屏左侧常驻「事项分类」栏（`<=960px` 自动折叠为工具栏下拉）、重构顶栏/月度统计次栏与三视图分段切换、精修 1px 细分隔条（保留 `.splitter` 7px 命中热区与 `--side` 零重渲染拖拽）；Flow 采用 `--item-color` + `color-mix()` 有框浅色排期块与跨周/风险标识；Timeline 加宽粘性名称列至 `208px`，增加纯前端亮度文字对比度判定（`data-ink="light"|"dark"`）与反白描边 `◆` DDL 菱形；右键 `.record-menu` 改为视口边界夹紧的指针跟随定位，并精修多选批量条。
+  - **4G-1D 共享弹窗、AI 聊天、命令面板与设置/提醒中心**：重构 `editor.tsx` / `editor.css`（三态性质分段、6 预设色盘、独立 `.editor-scroll` 滚动区与粘性底栏）、`chat.tsx` / `chat.css`（侧栏与独立窗统一气泡/白卡消息流、按需显隐候选与红色危险确认卡）、`command-panel.tsx`（完整 `↑↓`/`Enter` 键盘选择与分级徽标）及 `settings.tsx` / `settings.css`（7 页 Bento 白卡分组、每日简报左右分栏实时预览及提醒计划明细表）。
+- **验证结果（2026-12-05）**：`tsc --noEmit && vite build` 通过；4 组前端离线单测（11/11）通过；`bench.mjs` 全部 5 组 300 项套件通过（`--compact` 切日 `60` 格/`30` 议程/零投影查询、`--global` 点击/切日/拖宽零业务查询、`--settings` 零日历查询与 DOM 变更、`--editor` 拖拽 16 步 `moveIPC=0`、`--chat` 收发消息零工作台中心 DOM 变更）。全量隔离验收截图保存于仓库外 `DesktopCalendar-UI-Research/screenshots/electron-4g1-modern-global/`。
+- **人工验收**：运行仓库外隔离脚本 `E:\文稿\Codes\DesktopCalendar-UI-Research\fixtures\Launch-4G1-Electron-Global.cmd`（或仓库内 `npm.cmd --prefix experiments/windows-shell run agent`），点击右上角工作台图标进入 Global，依次核对 Compact 拖短至 `320×315` 无字形裁切、Global 月历 / Flow / Timeline（含浅黄高亮条深字与 `◆` 反白描边）、左分类栏与窄屏折叠、右键跟随菜单、完整事项编辑器、AI 侧栏/独立窗口（可输入「删除今天的验收会议」核对红色危险确认卡）、`Ctrl+K` 键盘选择及设置中心「外观 / 提醒 / AI」页滚动与保存。
+

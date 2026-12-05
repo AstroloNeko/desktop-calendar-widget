@@ -17,8 +17,8 @@ function dayAt(x:number,y:number){
 }
 export function useManagement(cursor:Cursor|undefined,day:string,report:(s:string)=>void,scope=''){
   const [request,setRequest]=useState<Request|null>(null)
-  const [ids,setIds]=useState<string[]>([]),[menu,setMenu]=useState<{request:Request;done:boolean}|null>(null)
-  const anchorId=useRef('')
+  const [ids,setIds]=useState<string[]>([]),[menu,setMenu]=useState<{request:Request;done:boolean;x:number;y:number}|null>(null)
+  const anchorId=useRef(''), menuRef=useRef<HTMLDivElement>(null)
   const drag=useRef<AbortController|null>(null),pending=useRef(false),suppress=useRef(false)
   const root=useRef<HTMLElement>(null)
   const live=useRef({cursor,day,report});live.current={cursor,day,report}
@@ -91,10 +91,31 @@ export function useManagement(cursor:Cursor|undefined,day:string,report:(s:strin
     }else if(row){anchorId.current=row.dataset.record!;setIds([])}
     if(menu&&!((e.target as Element).closest('.record-menu')))setMenu(null)
   }
+  useEffect(()=>{
+    if(!menu)return
+    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
+    const closeOutside=(e:globalThis.MouseEvent)=>{
+      if(menuRef.current&&e.target instanceof Node&&!menuRef.current.contains(e.target))setMenu(null)
+    }
+    const closeKey=(e:KeyboardEvent)=>{
+      if(e.key==='Escape'){e.stopPropagation();setMenu(null)}
+    }
+    document.addEventListener('mousedown',closeOutside,true)
+    document.addEventListener('click',closeOutside,true)
+    window.addEventListener('keydown',closeKey,true)
+    return ()=>{
+      document.removeEventListener('mousedown',closeOutside,true)
+      document.removeEventListener('click',closeOutside,true)
+      window.removeEventListener('keydown',closeKey,true)
+    }
+  },[menu])
   function context(e:MouseEvent){
     const row=target(e.target);if(!row)return
     if(!cursor)return
-    e.preventDefault();setMenu({request:{kind:row.dataset.entity as Kind,id:row.dataset.record!,day,cursor},done:row.dataset.done==='true'})
+    e.preventDefault()
+    const x=Math.max(8,Math.min(e.clientX,window.innerWidth-172))
+    const y=Math.max(8,Math.min(e.clientY,window.innerHeight-208))
+    setMenu({request:{kind:row.dataset.entity as Kind,id:row.dataset.record!,day,cursor},done:row.dataset.done==='true',x,y})
   }
   function pointer(e:PointerEvent){
     const record=target(e.target)
@@ -153,11 +174,14 @@ export function useManagement(cursor:Cursor|undefined,day:string,report:(s:strin
     <button disabled={!cursor} onClick={()=>open('routines')}>习惯清单</button><button disabled={!cursor} onClick={()=>open('categories')}>分类管理</button>
     <button disabled={!cursor} onClick={()=>void runHistory('undo')}>撤销</button><button disabled={!cursor} onClick={()=>void runHistory('redo')}>重做</button>
     {!!ids.length&&<><button onClick={()=>open('batch','new',ids)}>批量操作 ({ids.length})</button><button onClick={()=>setIds([])}>清除选择</button></>}</div>
-  const overlay=<>{menu&&<div className="record-menu" role="group" aria-label="事项操作"><button onClick={()=>{setRequest(menu.request);setMenu(null)}}>编辑</button>
-    {menu.request.kind==='event'&&<><button onClick={()=>void shortcut('complete')}>{menu.done?'取消完成':'标为完成'}</button>
-    {!menu.done&&<button onClick={()=>void shortcut('shift')}>推迟一天</button>}
-    <button onClick={()=>{toggle(menu.request.id);setMenu(null)}}>切换多选</button></>}
-    <button onClick={()=>{setRequest({...menu.request,deleting:true});setMenu(null)}}>删除…</button><button onClick={()=>setMenu(null)}>关闭</button></div>}
+  const overlay=<>{menu&&<div ref={menuRef} className="record-menu" role="menu" aria-label="事项操作" style={{left:menu.x,top:menu.y}}>
+    <button type="button" role="menuitem" onClick={()=>{setRequest(menu.request);setMenu(null)}}>编辑</button>
+    {menu.request.kind==='event'&&<><button type="button" role="menuitem" onClick={()=>void shortcut('complete')}>{menu.done?'取消完成':'标为完成'}</button>
+    {!menu.done&&<button type="button" role="menuitem" onClick={()=>void shortcut('shift')}>推迟一天</button>}
+    <button type="button" role="menuitem" onClick={()=>{toggle(menu.request.id);setMenu(null)}}>切换多选</button></>}
+    <hr/>
+    <button type="button" role="menuitem" className="record-menu-danger" onClick={()=>{setRequest({...menu.request,deleting:true});setMenu(null)}}>删除…</button>
+    <button type="button" role="menuitem" onClick={()=>setMenu(null)}>关闭</button></div>}
     {request&&<Suspense fallback={null}><Editor key={request.kind+request.id} request={request} current={cursor} close={()=>setRequest(null)} open={open}/></Suspense>}</>
   return {root,runHistory,open,openRow,removeRow,toggleDone,selectedIds:ids,clearSelection,addQuick,tools,overlay,handlers:{onClickCapture:click,onDoubleClick:(e:MouseEvent)=>{
     const el=target(e.target)

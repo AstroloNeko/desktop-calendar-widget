@@ -101,3 +101,117 @@ export const PinIcon = (p: IconProps) => (
     <path d="M5.5 3h5l-.8 3.6 1.8 1.9v1H4.5v-1l1.8-1.9L5.5 3zM8 9.5V13.5" />
   </Svg>
 )
+
+export const CalendarGridIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="2.2" y="3.2" width="11.6" height="10.4" rx="1.6" />
+    <path d="M2.2 6.8h11.6M5.5 2v2.4M10.5 2v2.4" />
+  </Svg>
+)
+
+export const FlowLayoutIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.5" />
+    <path d="M2.2 6.2h11.6M2.2 9.7h11.6M6.2 6.2v7M10.2 6.2v7" />
+  </Svg>
+)
+
+export const TimelineBarsIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2.5 4.2h6.5M5 8h8.5M3.5 11.8h7" strokeWidth={1.7} />
+  </Svg>
+)
+
+export const SidebarLeftIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.6" />
+    <path d="M6.2 2.8v10.4" />
+  </Svg>
+)
+
+export const SidebarRightIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.6" />
+    <path d="M9.8 2.8v10.4" />
+  </Svg>
+)
+
+export const CompactWindowIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.6" />
+    <rect x="8.2" y="6.8" width="3.8" height="4.4" rx=".8" />
+  </Svg>
+)
+
+export const UndoIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5.2 4.2L2.5 6.8l2.7 2.6" />
+    <path d="M2.8 6.8h6.4a3.3 3.3 0 0 1 0 6.6H7.2" />
+  </Svg>
+)
+
+export const RedoIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M10.8 4.2l2.7 2.6-2.7 2.6" />
+    <path d="M13.2 6.8H6.8a3.3 3.3 0 0 0 0 6.6h2" />
+  </Svg>
+)
+
+export const CloseIcon = (p: IconProps) => (
+  <Svg {...p}><path d="M4 4l8 8M12 4l-8 8" /></Svg>
+)
+
+export const SendIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M13.5 2.5L7.4 8.6" />
+    <path d="M13.5 2.5L9.5 13.5l-2.1-4.9-4.9-2.1 11-4z" />
+  </Svg>
+)
+
+export const SparklesIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8 2.2l1.2 3.4 3.4 1.2-3.4 1.2L8 11.4 6.8 8 3.4 6.8l3.4-1.2L8 2.2z" />
+    <path d="M12.4 10.6l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5.5-1.3z" />
+  </Svg>
+)
+
+export const ExternalWindowIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9.5 2.5h4v4M13.5 2.5L7.8 8.2" />
+    <path d="M12 8.8v3.1a1.4 1.4 0 0 1-1.4 1.4H4.1a1.4 1.4 0 0 1-1.4-1.4V5.4A1.4 1.4 0 0 1 4.1 4h3.1" />
+  </Svg>
+)
+
+export const FilterIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2.5 3.5h11l-4.2 5v4l-2.6 1.2V8.5l-4.2-5z" />
+  </Svg>
+)
+
+export const TagIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2.6 8.3V3.4a.8.8 0 0 1 .8-.8h4.9l5.1 5.1a1.1 1.1 0 0 1 0 1.6l-4.1 4.1a1.1 1.1 0 0 1-1.6 0L2.6 8.3z" />
+    <circle cx="5.8" cy="5.8" r="0.9" fill="currentColor" stroke="none" />
+  </Svg>
+)
+
+export const AlertTriangleIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8 2.4L14 13H2L8 2.4z" />
+    <path d="M8 6.4v3.1M8 11.4h.01" />
+  </Svg>
+)
+
+export const RefreshIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M13.2 8a5.2 5.2 0 1 1-1.3-3.4" />
+    <path d="M13.2 2.8v2.6h-2.6" />
+  </Svg>
+)
+
+export const ReturnKeyIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12.5 4.2v3.6a1.5 1.5 0 0 1-1.5 1.5H3.8" />
+    <path d="M6.2 6.8L3.5 9.3l2.7 2.5" />
+  </Svg>
+)

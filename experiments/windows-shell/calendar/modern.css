@@ -107,7 +107,7 @@ button:disabled {
 
 .summary {
   display: block;
-  border-left: 3px solid;
+  border-left: 3px solid var(--item-color, var(--accent));
   padding-left: 4px;
   text-overflow: ellipsis;
   overflow: hidden;
@@ -125,7 +125,7 @@ aside {
 }
 
 article {
-  border-left: 3px solid;
+  border-left: 3px solid var(--item-color, var(--accent));
   padding: 5px;
   margin-bottom: 6px;
   overflow-wrap: anywhere;

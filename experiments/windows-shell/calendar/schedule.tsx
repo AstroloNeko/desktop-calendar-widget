@@ -2,35 +2,224 @@ import {memo} from 'react'
 import type {CSSProperties} from 'react'
 import type {Item,Schedule,Week} from './workspace-model'
 
-interface Props {data:Schedule;selected:string;date:string;choose:(day:string)=>void;pick:(item:Item,date:string)=>void}
-const FlowWeek=memo(function FlowWeek({week,selected,date,choose,pick}:Omit<Props,'data'>&{week:Week}){
+const WEEKDAYS=['周一','周二','周三','周四','周五','周六','周日']
+const WEEKDAY_BY_DOW=['周日','周一','周二','周三','周四','周五','周六']
+
+function contrastInk(hex:string):'light'|'dark'{
+  const clean=hex.trim().replace(/^#/,'')
+  const full=clean.length===3?clean.split('').map(c=>c+c).join(''):clean
+  if(!/^[0-9a-fA-F]{6}$/.test(full))return 'light'
+  const [r,g,b]=[0,2,4].map(o=>{
+    const c=parseInt(full.slice(o,o+2),16)/255
+    return c<=0.03928?c/12.92:((c+0.055)/1.055)**2.4
+  })
+  const luminance=0.2126*r+0.7152*g+0.0722*b
+  return luminance>0.56?'dark':'light'
+}
+
+function dayWeekday(isoDate:string){
+  const dt=new Date(isoDate+'T12:00:00')
+  const dow=dt.getDay()
+  return {dow,label:WEEKDAY_BY_DOW[dow]??'',weekend:dow===0||dow===6}
+}
+
+function itemMetaLine(item:Item){
+  const parts:string[]=[]
+  if(item.kind==='urgent')parts.push('紧急')
+  else if(item.kind==='ddl')parts.push('DDL')
+  else parts.push('一般')
+  if(item.ddl&&item.kind!=='ddl')parts.push('DDL')
+  if(item.done)parts.push('已完成')
+  if(item.effectiveDays>0)parts.push(`${item.effectiveDays}天`)
+  return parts.join(' · ')
+}
+
+interface Props {
+  data:Schedule
+  month?:string
+  today?:string
+  selected:string
+  date:string
+  choose:(day:string)=>void
+  pick:(item:Item,date:string)=>void
+}
+
+const FlowWeek=memo(function FlowWeek({week,dayLabels,month,today,selected,date,choose,pick}:Omit<Props,'data'>&{week:Week;dayLabels:Record<string,string>}){
+  const ddlDays=new Set(week.risk)
+  for(const b of week.blocks)if(b.ddl&&!b.item.done)ddlDays.add(b.ddl)
+
   return <div className="flow-week">
-    {week.days.map((day,i)=><button key={day} data-axis-day={day} className="flow-date" aria-pressed={date===day} title={day}
-      style={{gridColumn:i+1,gridRow:1}} onClick={()=>choose(day)}>{Number(day.slice(-2))}
-      {week.hidden[i]>0&&<small className={week.risk.includes(day)?'risk':''}> +{week.hidden[i]}</small>}</button>)}
-    {week.blocks.map(b=><button key={b.item.id+b.start} data-done={b.item.done} data-record={b.item.id} data-entity="event" data-schedule="flow" data-start={b.start===b.item.start} data-end={week.days[b.right]===b.item.end} className="flow-block" aria-pressed={b.item.id===selected}
-      style={{gridColumn:(b.left+1)+' / '+(b.right+2),gridRow:b.lane+2,borderLeftColor:b.item.color}}
-      title={b.item.title} onClick={()=>pick(b.item,b.start)}>{b.before?'‹ ':''}{b.item.title}{b.ddl?' · DDL':''}{b.after?' ›':''}</button>)}
+    {week.days.map((day,i)=>{
+      const outside=Boolean(month&&day.slice(0,7)!==month)
+      const isToday=Boolean(today&&day===today)
+      const weekend=i>=5
+      const rawLabel=dayLabels[day]??''
+      const specialLabel=rawLabel&&rawLabel!=='工作日'&&rawLabel!=='休息日'?rawLabel:''
+      const isRest=!weekend&&(rawLabel==='休息日'||rawLabel==='请假'||rawLabel==='放假')
+      const dayText=i===0&&outside?`${Number(day.slice(5,7))}/${Number(day.slice(-2))}`:String(Number(day.slice(-2)))
+      const hasDdl=ddlDays.has(day)
+      const hiddenCount=week.hidden[i]
+      const isRisk=week.risk.includes(day)
+
+      return <button
+        type="button"
+        key={day}
+        data-axis-day={day}
+        data-weekend={weekend?'true':undefined}
+        data-outside={outside?'true':undefined}
+        data-today={isToday?'true':undefined}
+        data-rest={isRest?'true':undefined}
+        data-ddl-day={hasDdl?'true':undefined}
+        className="flow-date"
+        aria-pressed={date===day}
+        title={day+(rawLabel?' · '+rawLabel:'')}
+        style={{gridColumn:i+1,gridRow:'1 / -1'}}
+        onClick={()=>choose(day)}
+      >
+        <span className="flow-date-head">
+          <span className="flow-date-left">
+            <span className="flow-day-num">{dayText}</span>
+            {isToday&&<span className="flow-today-tag">今天</span>}
+          </span>
+          {specialLabel&&<span className="flow-day-tag">{specialLabel}</span>}
+        </span>
+        {hiddenCount>0&&<small className={'flow-hidden-badge'+(isRisk?' risk':'')}>+{hiddenCount} 更多</small>}
+      </button>
+    })}
+    {week.blocks.map(b=><button
+      type="button"
+      key={b.item.id+b.start}
+      data-done={b.item.done}
+      data-record={b.item.id}
+      data-entity="event"
+      data-schedule="flow"
+      data-start={b.start===b.item.start}
+      data-end={week.days[b.right]===b.item.end}
+      data-before={b.before?'true':undefined}
+      data-after={b.after?'true':undefined}
+      className="flow-block"
+      aria-pressed={b.item.id===selected}
+      style={{gridColumn:(b.left+1)+' / '+(b.right+2),gridRow:b.lane+2,'--item-color':b.item.color} as CSSProperties}
+      title={b.item.title+(b.ddl?' · DDL '+b.ddl:'')}
+      onClick={()=>pick(b.item,b.start)}
+    >
+      <span className="flow-block-title">{b.before?'↳ ':''}{b.item.title}</span>
+      {b.ddl&&<span className="flow-ddl-mark" aria-label="截止日">◆</span>}
+      {b.after&&<span className="flow-cont-pill">续›</span>}
+    </button>)}
   </div>
 })
-export const Flow=memo(function Flow({data,selected,date,choose,pick}:Props){
-  return <section aria-label="月度排期" className="flow">{data.weeks?.map(week=><FlowWeek key={week.index}
-    week={week} selected={week.blocks.some(b=>b.item.id===selected)?selected:''}
-    date={week.days.includes(date)?date:''} choose={choose} pick={pick}/>)}</section>
+
+export const Flow=memo(function Flow({data,month,today,selected,date,choose,pick}:Props){
+  const activeMonth=month||data.days[0]?.slice(0,7)||''
+  return <section aria-label="月度排期" className="flow">
+    <div className="flow-weekdays" aria-hidden="true">
+      {WEEKDAYS.map((label,i)=><span key={label} data-weekend={i>=5?'true':undefined}>{label}</span>)}
+    </div>
+    <div className="flow-weeks">
+      {data.weeks?.map(week=><FlowWeek
+        key={week.index}
+        week={week}
+        dayLabels={data.dayLabels}
+        month={activeMonth}
+        today={today}
+        selected={week.blocks.some(b=>b.item.id===selected)?selected:''}
+        date={week.days.includes(date)?date:''}
+        choose={choose}
+        pick={pick}
+      />)}
+    </div>
+  </section>
 })
 
-export const Timeline=memo(function Timeline({data,selected,date,choose,pick}:Props){
+export const Timeline=memo(function Timeline({data,today,selected,date,choose,pick}:Props){
   const col=(d:string)=>Number(d.slice(-2))+1
-  return <section aria-label="时间轴" className="axis-scroll"><div className="axis" style={{'--days':data.days.length} as CSSProperties}>
-    <strong className="axis-name">事项</strong>{data.days.map(day=><button key={day} data-axis-day={day} aria-pressed={day===date}
-      onClick={()=>choose(day)} title={day+' '+data.dayLabels[day]}>{Number(day.slice(-2))}</button>)}
-    {data.rows?.map((item,i)=><div className="axis-row" key={item.id}>
-      <button data-done={item.done} data-record={item.id} data-entity="event" className="axis-name" style={{gridRow:i+2,gridColumn:1}} title={item.title}
-        aria-pressed={selected===item.id} onClick={()=>pick(item,item.segments[0][0])}>{item.title}</button>
-      {item.segments.map(([start,end])=><button data-done={item.done} data-record={item.id} data-entity="event" data-schedule="timeline" data-start={start===item.start} data-end={end===item.end} className="axis-segment" key={start} title={item.title+' · '+start+' — '+end}
-        aria-label={item.title+' '+start} aria-pressed={selected===item.id}
-        style={{gridRow:i+2,gridColumn:col(start)+' / '+(col(end)+1),borderColor:item.color,backgroundColor:item.color}}
-        onClick={()=>pick(item,start)}>{item.ddl && start<=item.ddl && item.ddl<=end?'◆':''}</button>)}
-    </div>)}
-  </div></section>
+  const rowCount=data.rows?.length??0
+  const dayMeta=data.days.map(day=>{
+    const info=dayWeekday(day)
+    const rawLabel=data.dayLabels[day]??''
+    const specialLabel=rawLabel&&rawLabel!=='工作日'&&rawLabel!=='休息日'?rawLabel:''
+    const isRest=!info.weekend&&(rawLabel==='休息日'||rawLabel==='请假'||rawLabel==='放假')
+    return {day,rawLabel,subLabel:specialLabel||info.label,weekend:info.weekend,isRest,isToday:Boolean(today&&day===today)}
+  })
+
+  return <section aria-label="时间轴" className="axis-scroll">
+    <div className="axis" style={{'--days':data.days.length} as CSSProperties}>
+      <div className="axis-corner axis-name">
+        <strong>事项</strong>
+        <small>名称固定 · 时间轴可滚动</small>
+      </div>
+      {dayMeta.map((d,idx)=><button
+        type="button"
+        key={d.day}
+        data-axis-day={d.day}
+        data-weekend={d.weekend?'true':undefined}
+        data-today={d.isToday?'true':undefined}
+        data-rest={d.isRest?'true':undefined}
+        className="axis-day"
+        aria-pressed={d.day===date}
+        style={{gridColumn:idx+2,gridRow:1}}
+        onClick={()=>choose(d.day)}
+        title={d.day+' '+d.subLabel+(d.rawLabel&&d.rawLabel!==d.subLabel?' · '+d.rawLabel:'')}
+      >
+        <span className="axis-day-num">{Number(d.day.slice(-2))}</span>
+        <small className="axis-day-sub">{d.subLabel}</small>
+      </button>)}
+      {rowCount>0&&dayMeta.map((d,idx)=><span
+        key={'bg-'+d.day}
+        aria-hidden="true"
+        className="axis-col-bg"
+        data-weekend={d.weekend?'true':undefined}
+        data-today={d.isToday?'true':undefined}
+        data-rest={d.isRest?'true':undefined}
+        data-selected={d.day===date?'true':undefined}
+        style={{gridColumn:idx+2,gridRow:`2 / ${rowCount+2}`}}
+      />)}
+      {data.rows?.map((item,i)=>{
+        const ink=contrastInk(item.color)
+        return <div className="axis-row" key={item.id}>
+          <button
+            type="button"
+            data-done={item.done}
+            data-record={item.id}
+            data-entity="event"
+            className="axis-name"
+            style={{gridRow:i+2,gridColumn:1,'--item-color':item.color} as CSSProperties}
+            title={item.title}
+            aria-pressed={selected===item.id}
+            onClick={()=>pick(item,item.segments[0]?.[0]??item.start)}
+          >
+            <span className="axis-title">{item.title}</span>
+            <small className="axis-meta tabular-nums">{itemMetaLine(item)}</small>
+          </button>
+          {item.segments.map(([start,end])=>{
+            const spanDays=Number(end.slice(-2))-Number(start.slice(-2))+1
+            const hasDdl=Boolean(item.ddl&&start<=item.ddl&&item.ddl<=end)
+            return <button
+              type="button"
+              data-done={item.done}
+              data-record={item.id}
+              data-entity="event"
+              data-schedule="timeline"
+              data-start={start===item.start}
+              data-end={end===item.end}
+              data-ink={ink}
+              data-span={spanDays>=2?'wide':'single'}
+              className="axis-segment"
+              key={start}
+              title={item.title+' · '+start+(end!==start?' — '+end:'')+(item.ddl?' · DDL '+item.ddl:'')}
+              aria-label={item.title+' '+start}
+              aria-pressed={selected===item.id}
+              style={{gridRow:i+2,gridColumn:col(start)+' / '+(col(end)+1),'--item-color':item.color} as CSSProperties}
+              onClick={()=>pick(item,start)}
+            >
+              {spanDays>=2&&<span className="axis-seg-label">{item.title}</span>}
+              {hasDdl&&<span className="axis-ddl" aria-label="截止日">◆</span>}
+            </button>
+          })}
+        </div>
+      })}
+    </div>
+    {rowCount===0&&<div className="axis-empty"><p>当前筛选条件下暂无时间轴事项</p><small>可切换月份、调整左侧分类筛选或点击右上角新增事项</small></div>}
+  </section>
 })

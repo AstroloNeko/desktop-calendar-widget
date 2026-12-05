@@ -20,8 +20,14 @@
   --surface-card-done: #f3f2ed;
   --surface-secondary: #efeee9;
   --surface-subtle: #ecebe5;
+  --surface-sidebar: #f3f2ee;
   --surface-input: #ffffff;
   --surface-popover: #ffffff;
+  --surface-bubble-user: #eaedf9;
+  --surface-bubble-assistant: #ffffff;
+  --bg-weekend-col: #f8f5f3;
+  --bg-outside-col: #f3f2ee;
+  --bg-today-col: color-mix(in srgb, var(--accent) 6%, transparent);
 
   /* --- Ink & Typography Hierarchy --- */
   --text-primary: #25262b;
@@ -35,6 +41,7 @@
   /* --- Borders & Hairlines --- */
   --border-window: #d4d3cd;
   --border-subtle: #e5e4de;
+  --border-grid: #e9e7e1;
   --border-control: #d3d1ca;
   --border-control-hover: #bcbab2;
   --border-input: #d2d0c9;
@@ -83,6 +90,10 @@
   --danger-fg: #c23643;
   --danger-bg: #fcebed;
   --danger-border: #efc4c9;
+  --success-fg: #257054;
+  --success-bg: #eaf6f0;
+  --success-border: #c5e4d5;
+  --info-bg: #eef1fb;
 
   /* --- Typography Scale & Windows Native Font Stack --- */
   --font-sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
@@ -108,6 +119,7 @@
   --radius-pill: 999px;
   --shadow-card: 0 1px 2px rgba(37, 38, 43, 0.04);
   --shadow-popover: 0 8px 22px rgba(37, 38, 43, 0.13), 0 1px 3px rgba(37, 38, 43, 0.07);
+  --shadow-dialog: 0 18px 44px rgba(37, 38, 43, 0.18), 0 2px 8px rgba(37, 38, 43, 0.08);
 
   /* --- Controlled Layering (z-index) --- */
   --z-sticky: 10;
@@ -167,8 +179,14 @@
   --surface-card-done: #f4f6f8;
   --surface-secondary: #f0f1ef;
   --surface-subtle: #f3f4f2;
+  --surface-sidebar: #f5f6f8;
   --surface-input: #ffffff;
   --surface-popover: #ffffff;
+  --surface-bubble-user: #eef2ff;
+  --surface-bubble-assistant: #fdfcf9;
+  --bg-weekend-col: #f8fafc;
+  --bg-outside-col: #f4f5f7;
+  --bg-today-col: color-mix(in srgb, var(--accent) 6%, transparent);
 
   --text-primary: #0f172a;
   --text-secondary: #475569;
@@ -180,6 +198,7 @@
 
   --border-window: #d8e0ea;
   --border-subtle: #e2e8f0;
+  --border-grid: #e8edf3;
   --border-control: #dbe3ed;
   --border-control-hover: #cbd5e1;
   --border-input: #cbd5e1;
@@ -226,12 +245,17 @@
   --danger-fg: #dc2626;
   --danger-bg: #fef2f2;
   --danger-border: #fecaca;
+  --success-fg: #047857;
+  --success-bg: #ecfdf5;
+  --success-border: #a7f3d0;
+  --info-bg: #eef2ff;
 
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 12px;
   --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-popover: 0 8px 24px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow-dialog: 0 18px 44px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08);
 
   /* Slate personality: top-right red dot + quiet borderless secondary controls */
   --ddl-ring-width: 0px;
@@ -319,5 +343,66 @@ time {
 
 /* Top-layer dialog backdrop consistency */
 dialog::backdrop {
-  background: rgba(24, 26, 32, 0.24);
+  background: rgba(24, 26, 32, 0.28);
+}
+
+/* Shared pointer-positioned context menu (used by management.tsx in Compact & Global) */
+.record-menu {
+  position: fixed;
+  z-index: var(--z-menu, 50);
+  min-width: 156px;
+  padding: 4px;
+  background: var(--surface-popover);
+  border: 1px solid var(--border-popover);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
+  display: grid;
+  gap: 1px;
+  -webkit-app-region: no-drag;
+}
+
+.record-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  text-align: left;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+
+.record-menu button:hover:not(:disabled) {
+  background: var(--state-hover);
+}
+
+.record-menu button:active:not(:disabled) {
+  background: var(--state-pressed);
+}
+
+.record-menu button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.record-menu button.record-menu-danger {
+  color: var(--danger-fg);
+}
+
+.record-menu button.record-menu-danger:hover:not(:disabled) {
+  background: var(--danger-bg);
+}
+
+.record-menu hr {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  margin: 3px 4px;
 }
