@@ -100,14 +100,20 @@ class RecoveryIntegrationTests(unittest.TestCase):
         protector = EphemeralProtection()
         journal = ChatJournal(session.journal_path, protector)
         journal.put('operation', 'old-pending', 'owner', {'status':'pending'})
+        journal.put('task', 'ready', 'owner', {'status':'ready'})
+        receipt = {'status':'succeeded','operation_result':{'committed':True}}
+        journal.put('operation', 'done', 'owner', receipt)
         config = self.root/'ai-assistant/configuration.dpapi'
         config.write_bytes(b'isolated sentinel')
         session.close()
-        self.restore()
+        with patch('desktop_calendar.assistant.llm_provider.UserProtection',return_value=protector):
+            self.restore()
         restored = self.session()
         fresh = ChatJournal(restored.journal_path, protector)
         with self.assertRaises(ChatError): fresh.get('operation', 'old-pending', 'owner')
-        self.assertEqual(journal.get('operation', 'old-pending', 'owner')['status'], 'pending')
+        self.assertEqual(journal.get('operation', 'old-pending', 'owner')['status'], 'cancelled')
+        self.assertEqual(journal.get('task', 'ready', 'owner')['status'], 'cancelled')
+        self.assertEqual(journal.get('operation','done','owner'),receipt)
         self.assertEqual(config.read_bytes(), b'isolated sentinel')
 
     def test_legacy_schema8_and_schema9_backups(self):
@@ -123,6 +129,55 @@ class RecoveryIntegrationTests(unittest.TestCase):
             create_backup(data, legacy)
             state = self.restore(legacy)
             self.assertEqual(state['state'], 'ACTIVE')
+
+    def test_journal_failure_aborts_calendar_publication_and_rolls_back_transaction(self):
+        from desktop_calendar.assistant.calendar_chat_sessions import ChatJournal
+        from test_calendar_runtime import EphemeralProtection
+        protector = EphemeralProtection()
+        session = self.session()
+        journal = ChatJournal(session.journal_path, protector)
+        session.close()
+        journal.put('operation','first','owner',{'status':'ready'})
+        with journal.connect() as db:
+            db.execute("INSERT INTO records VALUES('request','bad','owner',?)",(b'unreadable',))
+        with patch('desktop_calendar.assistant.llm_provider.UserProtection',return_value=protector):
+            with self.assertRaises(KeyError):
+                self.restore()
+        self.assertEqual(self.manager._read(), self.state)
+        self.assertEqual(journal.get('operation','first','owner')['status'],'ready')
+
+    @unittest.skipUnless(sys.platform == 'win32','Windows DPAPI')
+    def test_json_crash_between_journal_commit_and_calendar_swap(self):
+        from data_backup import create_backup
+        from desktop_calendar.assistant.calendar_chat_sessions import ChatJournal
+        from desktop_calendar.assistant.llm_provider import UserProtection
+        profile = self.root / 'legacy'
+        profile.mkdir()
+        source = profile / 'calendar_data.json'
+        before = self.source.read_bytes()
+        source.write_bytes(before)
+        backup = create_backup(b'{"events":[]}',self.root/'json.dcalbackup')
+        journal = ChatJournal(profile/'ai-assistant/sessions.sqlite3',UserProtection())
+        journal.put('operation','old','owner',{'status':'pending'})
+        code = """import os,sys
+from pathlib import Path
+from desktop_storage_startup import StartupOptions,open_desktop_storage
+from desktop_calendar.storage.calendar_storage_lifecycle import digest
+s=open_desktop_storage(StartupOptions(Path(sys.argv[1])))
+s.manager.checkpoint=lambda step:os._exit(74) if step=='JOURNALS_RETIRED' else None
+backup=Path(sys.argv[2])
+s.restore_json(backup,digest(backup))
+"""
+        process = subprocess.run([sys.executable,'-c',code,str(profile),str(backup)],capture_output=True)
+        self.assertEqual(process.returncode,74,process.stderr)
+        self.assertEqual(source.read_bytes(),before)
+        self.assertEqual(journal.get('operation','old','owner')['status'],'cancelled')
+        session = open_desktop_storage(StartupOptions(profile))
+        try:
+            session.restore_json(backup,digest(backup))
+        finally:
+            session.close()
+        self.assertEqual(json.loads(source.read_bytes())['events'],[])
 
     def test_changed_backup_after_review_refused(self):
         with self.assertRaisesRegex(LifecycleError, 'backup_changed'):
@@ -174,14 +229,14 @@ class RecoveryIntegrationTests(unittest.TestCase):
         self.assertEqual(self.db.read_bytes(), b'broken')
 
     def test_offline_restore_process_crash_and_resume(self):
-        for point in ('ARCHIVED','STAGED','ACTIVATING','PLACED'):
+        for point in ('ARCHIVED','JOURNALS_RETIRED','STAGED','ACTIVATING','PLACED'):
             with self.subTest(point=point):
                 active = self.manager._read()
                 (self.root/active['database']).write_bytes(b'broken before crash test')
                 script = "from desktop_calendar.storage.calendar_storage_lifecycle import StorageLifecycle; from desktop_calendar.storage.calendar_disaster_recovery import disaster_restore; import sys,os; m=StorageLifecycle(sys.argv[1],isolated=True,checkpoint=lambda p:os._exit(74) if p==sys.argv[3] else None); disaster_restore(m,sys.argv[2],authorize_replacement=True,reminder_replay_reviewed=True)"
                 result = subprocess.run([sys.executable,'-c',script,str(self.root),str(self.backup),point],capture_output=True)
                 self.assertEqual(result.returncode,74,result.stderr)
-                if point == 'ARCHIVED':
+                if point in ('ARCHIVED','JOURNALS_RETIRED'):
                     with self.assertRaises(LifecycleError): self.manager._select()
                     self.disaster()
                 else:

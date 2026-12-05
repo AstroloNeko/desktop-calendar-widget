@@ -272,16 +272,14 @@ def serve(directory, source, output, *, provider=None):
                     try:
                         if cursor != runtime.request('health',{})['cursor']:
                             raise ValueError('档案已变化，请重新核对')
-                        if action == 'restore' and not runtime.storage_session.sqlite:
-                            runtime.stop_and_restore_json(path, fingerprint, cursor)
+                        if action == 'restore':
+                            runtime.stop_and_restore(path, fingerprint, cursor)
                             emit(dict(id=rid,result=True))
                             return
                         runtime.stop()
                         if runtime.final_cursor != cursor:
                             raise ValueError('停止服务期间档案已变化，请重新核对')
-                        if action == 'restore':
-                            manager.restore(path, authorize_replacement=True, reminder_replay_reviewed=True, expected_backup_hash=fingerprint)
-                        elif action == 'import':
+                        if action == 'import':
                             manager.import_legacy_json(path, authorize_import=True, expected_source_hash=fingerprint)
                         else:
                             manager.migrate(expected_source_hash=fingerprint)

@@ -162,7 +162,15 @@ class StorageLifecycle:
         self._write(state)
         return self._finish(state)
 
+    def retire_journals(self):
+        from desktop_calendar.assistant.calendar_chat_sessions import retire_profile_journals
+        retire_profile_journals(self.root)
+        self.checkpoint('JOURNALS_RETIRED')
+
     def _write(self,state):
+        if state['state']=='STAGED' and state.get('operation') in ('restore','import_json','disaster_restore'):
+            self.retire_journals()
+            state['journals_retired'] = True
         temporary=self.root/('.state-'+uuid.uuid4().hex)
         durable_new(temporary,json.dumps(state,sort_keys=True).encode('utf8'))
         try:os.replace(temporary,self.state_path)
@@ -210,6 +218,9 @@ class StorageLifecycle:
 
     def _finish(self,state):
         self._verify_source(state)
+        if state.get('operation') in ('restore','import_json','disaster_restore') and not state.get('journals_retired'):
+            self.retire_journals()
+            state = dict(state, journals_retired=True)
         candidate=self._path(state['candidate']);final=self._path(state['database'])
         if state['state']=='STAGED':
             self._verify_candidate(state,candidate)
@@ -308,18 +319,21 @@ class StorageLifecycle:
         context. Prior database and original AI history remain retained.
         """
         with self.lease():
-            if expected_backup_hash is not None and digest(backup) != expected_backup_hash:
-                raise LifecycleError('backup_changed_since_review')
-            previous,path,factory=self._select()
-            if factory is None:raise LifecycleError('sqlite_not_active')
-            if not authorize_replacement:raise LifecycleError('restore_requires_explicit_authorization')
-            from desktop_calendar.storage.calendar_disaster_recovery import candidate_from_backup
-            token=uuid.uuid4().hex
-            candidate,identity=candidate_from_backup(self,backup,token)
-            if expected_backup_hash is not None and digest(backup) != expected_backup_hash:
-                raise LifecycleError('backup_changed_since_review')
-            return self._replace_sqlite(previous, path, token, candidate, identity,
-                operation='restore', reminder_replay_reviewed=reminder_replay_reviewed)
+            return self._restore_locked(backup, authorize_replacement, reminder_replay_reviewed, expected_backup_hash)
+
+    def _restore_locked(self, backup, authorize_replacement, reminder_replay_reviewed, expected_backup_hash):
+        if expected_backup_hash is not None and digest(backup) != expected_backup_hash:
+            raise LifecycleError('backup_changed_since_review')
+        previous,path,factory=self._select()
+        if factory is None:raise LifecycleError('sqlite_not_active')
+        if not authorize_replacement:raise LifecycleError('restore_requires_explicit_authorization')
+        from desktop_calendar.storage.calendar_disaster_recovery import candidate_from_backup
+        token=uuid.uuid4().hex
+        candidate,identity=candidate_from_backup(self,backup,token)
+        if expected_backup_hash is not None and digest(backup) != expected_backup_hash:
+            raise LifecycleError('backup_changed_since_review')
+        return self._replace_sqlite(previous, path, token, candidate, identity,
+            operation='restore', reminder_replay_reviewed=reminder_replay_reviewed)
 
     def import_legacy_json(self, source, *, authorize_import=False, expected_source_hash=None):
         """Import a complete legacy snapshot into a genuinely empty SQLite calendar."""

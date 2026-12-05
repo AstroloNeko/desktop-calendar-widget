@@ -11,8 +11,80 @@ import threading
 import time
 from contextlib import closing, contextmanager
 from pathlib import Path
+import stat
+import re
 
 from desktop_calendar.assistant.calendar_chat_protocol import ChatError
+
+
+def _retired_record(kind, value):
+    """Use terminal states understood by the shipped v0.14 confirmation path."""
+    if kind == 'session':
+        # Keep the transcript, discard executable plans and referents from the
+        # previous calendar, including unfinished multi-turn disambiguation.
+        return {key: value[key] for key in ('session_id', 'created_at', 'messages')} | dict(
+            selected=None, candidates=[], pending=None, clarification=None)
+    if kind in ('operation', 'task') and value['status'] in ('pending', 'ready', 'needs_clarification'):
+        updated = dict(value, status='cancelled', error_code='operation_conflict',
+                       error_message='日历档案已恢复，请重新预览。')
+        if value.get('preview', {}).get('object_type') == 'batch_delete':
+            updated['stage'] = 'cancelled'
+        return updated
+    if kind == 'request':
+        response = value.get('response') or {}
+        pending = response.get('pending_operation') or {}
+        task = response.get('task') or {}
+        if (not response.get('operation_result') and
+                (response.get('status') in ('pending','ready','confirmation_required','clarification_required')
+                 or pending.get('status') in ('pending','ready') or task.get('status') in ('ready','needs_clarification'))):
+            from desktop_calendar.assistant.calendar_chat_protocol import envelope
+            return dict(value, response=envelope(response.get('session_id'), response.get('request_id'),
+                        status='cancelled', assistant_message='日历档案已恢复，请重新预览。'))
+    return value
+
+
+def retire_profile_journals(root):
+    """Under the profile lease, revoke authority before publishing a restore.
+
+    Each committed retirement is monotonic even if a later journal or the
+    calendar replacement fails. Never restore executable rights on rollback.
+    """
+    from desktop_calendar.assistant.llm_provider import UserProtection
+    folder = Path(root) / 'ai-assistant'
+    def safe(path, directory=False):
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return False
+        if (getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT or
+                (not directory and info.st_nlink > 1) or
+                not (stat.S_ISDIR if directory else stat.S_ISREG)(info.st_mode)):
+            raise ValueError('聊天记录路径不安全，档案恢复已停止。')
+        return True
+    if not safe(folder, True):
+        return
+    folders = [folder] + [p for p in folder.iterdir() if re.fullmatch('epoch-[0-9a-f]{32}',p.name)]
+    for parent in folders:
+        safe(parent, True)
+        path = parent / 'sessions.sqlite3'
+        sidecars = [safe(path.with_name(path.name + suffix)) for suffix in ('-wal','-shm','-journal')]
+        if not safe(path):
+            if any(sidecars):
+                raise ValueError('聊天记录缺少主数据库，请先核对档案。')
+            continue
+        protector = UserProtection()
+        with closing(sqlite3.connect(path.as_uri()+'?mode=rw', uri=True)) as db, db:
+            db.execute('PRAGMA synchronous=FULL')
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute('PRAGMA user_version').fetchone() != (1,):
+                raise ValueError('聊天记录格式不兼容，档案恢复已停止。')
+            rows = db.execute("SELECT rowid,kind,payload FROM records WHERE kind IN ('session','task','operation','request') ORDER BY rowid")
+            for rowid, kind, blob in rows:
+                value = json.loads(protector.decrypt(blob))
+                updated = _retired_record(kind, value)
+                if updated != value:
+                    encoded = json.dumps(updated, ensure_ascii=False, separators=(',',':')).encode()
+                    db.execute('UPDATE records SET payload=? WHERE rowid=?',(protector.encrypt(encoded),rowid))
 
 
 class ChatJournal:

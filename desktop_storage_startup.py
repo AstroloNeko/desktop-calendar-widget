@@ -65,6 +65,7 @@ class DesktopStorageSession:
         # Retire the previous journal before publishing new calendar bytes.
         # Even process death between the two replaces cannot revive old Pending.
         def retire_journal():
+            self.manager.retire_journals()
             self.manager._write(state)
             return lambda: self.manager._write(self.state)
         return restore_store(self.store, backup, committed=True, expected_backup_hash=fingerprint,
