@@ -4,7 +4,7 @@
 
 ## Electron Phase 5 · Windows 产品集成
 
-产品功能基线为 `ec04601`，性能检查点为 `eab2d02`。`65e0ccb` 已完成普通 Production renderer 与包内 Python helper 的隔离打包演练。正式集成已完成差异核对与 5A–5E 规划，目前等待实施授权。[分阶段实施清单、风险与验收条件](docs/electron-phase-5.md)
+产品功能基线为 `ec04601`，性能检查点为 `eab2d02`。隔离打包演练检查点为 `65e0ccb`，已批准的实施方案为 `dc99fc1`。5A 入口核对期间在包内后端复现历史 JSON 备份恢复失败，按兼容性冲突暂停实施。下一步为 JSON 权威档案的恢复与回滚保护。[复现证据与各单元验收条件](docs/electron-phase-5.md)
 
 ## PERF-002 · GO
 

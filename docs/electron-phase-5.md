@@ -2,7 +2,15 @@
 
 PERF-002 已验收，性能验证基线为 `eab2d02`。沿用既定顺序，先用合成档案演练包内组件、启动和退出，再验证正式档案接管、Windows 原生通知和自启、更新与 Repair、升级中断恢复。候选包和发行包分别验收。
 
-## 正式集成实施清单（待实施授权）
+## 实施状态：历史 JSON 恢复兼容性阻断
+
+实施已授权。5A 入口核对期间，在把 QA 后端用于正式入口之前复核了其备份恢复路径。对仍使用 JSON 的合成旧档，包内后端 `backupTo` 生成有效 Format 1 备份，`storageReview(restore)` 成功，确认后 `storageApply` 返回 `-32000 sqlite_not_active` 并结束后端。原 JSON 与备份内数据逐字节相同。本次观察到的是恢复功能不可用，原档案完好。
+
+复现环境为 `package-qa-01` 中的 CalendarBackend.exe（SHA-256 `4117933791b21b18e1a89e3c1641a8d965b0bbade3962b3272dcd21c67ff7010`），独立 APPDATA、TEMP、脚本 Provider 与单独的合成 JSON。原始 RPC 回执、脚本及备份位于 `build/phase5/legacy-restore-b14592c0/`。复跑时将其中的 `reproduce.py` 复制到新的空目录，从仓库根目录用既有构建 Python 运行。
+
+Tk 的 `backup_ui.py` 按当前存储类型分派恢复；Bridge 在停止 Runtime 后一律调用仅支持已激活 SQLite 的 `StorageLifecycle.restore`。此阻断针对选择继续使用 JSON 的用户。恢复实施时先复用旧 JSON 的保护备份与失败回滚，验证原档案类型、独占租约、旧会话失效、确认取消与回滚；保留 SQLite 既有恢复路径。当前暂停于 5A，尚未接管正式档案或生成 RC。
+
+## 正式集成实施清单
 
 产品功能与 Modern / Slate 视觉冻结于 `ec04601`，PERF-002 在 `eab2d02` 验收 GO。当前 `65e0ccb` 已完成下文的隔离打包演练。正式产品仍沿用 v0.14.0 的可写目录解压分发、独立 Updater / Repair 和用户档案保护。各单元以下列证据为检查点。
 
