@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import {Bridge} from '../bridge.js'
 
 const cwd=import.meta.dirname
+const dist=process.env.PERF002_RENDERER_DIR || path.join(cwd,'dist')
 const pause=ms=>new Promise(r=>setTimeout(r,ms))
 const chrome=process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const python=process.env.SHELL_LAB_PYTHON || 'python.exe'
@@ -22,8 +23,8 @@ async function one(count){
   const bridge=new Bridge(path.join(dir,'bridge-profile'),{python,timeout:60000,agentFixture:chat})
   const calls=[]
   const staticFiles=new Map()
-  for(const name of ['index.html',...(await fs.readdir(path.join(cwd,'dist/assets'))).map(n=>'assets/'+n)])
-    staticFiles.set('/'+name,await fs.readFile(path.join(cwd,'dist',name)))
+  for(const name of ['index.html',...(await fs.readdir(path.join(dist,'assets'))).map(n=>'assets/'+n)])
+    staticFiles.set('/'+name,await fs.readFile(path.join(dist,name)))
   const server=http.createServer((req,res)=>{
     const data=staticFiles.get(req.url)
     res.writeHead(data?200:404,{'Content-Type':req.url.endsWith('.js')?'text/javascript':req.url.endsWith('.css')?'text/css':'text/html'})
@@ -253,7 +254,7 @@ async function one(count){
       }
       assert.equal(bridge.child.pid,pid)
       times.sort((a,b)=>a-b)
-      console.log(JSON.stringify({count,timelineRows,flowClicks:10,clickP50Ms:times[4],clickP95Ms:times[9],
+      console.log(JSON.stringify({count,timelineRows,flowClicks:10,clickSamplesMs:times,clickP50Ms:times[4],clickP95Ms:times[9],
         clickQueries:0,resizeQueries:0,dragQueries:0,releasePreferenceWrites:1,dayQueries:0,visibilityCycles:3}))
       return
     }

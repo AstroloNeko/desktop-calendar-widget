@@ -2,6 +2,10 @@
 
 当前发布版本为 v0.14.0，上一正式版为 `v0.13.1`（`adfc4af`）。发布从 `codex/v0140-integration` 和本地工作树 `build/v0140-integration` 完成。客户端功能来自 `133b3ff`，GitHub 主线治理来自 `05ece56`。云端运行时代码基线为 `a2b1d59`，由云端负责人维护。
 
+## PERF-002 · 性能基线检查点
+
+对照基线为 v0.14.0 Tkinter 与 Electron `ec04601`。已完成 300 项 Slate Windows 实机进程树初测、两类 React 构建的 300 项无窗口诊断以及普通 Production 的 100 / 1,000 / 10,000 项扩展性测试。可见空闲 Private Bytes 中位数分别为 44.7 和 265.8 MiB。原生交互统一计时及长时资源测量仍待完成。原始工件在 `build/perf002/`。[PERF-002 报告与复跑命令](docs/perf-002.md)
+
 ## Electron Phase 4G · 视觉精修与双主题收口（GO，已移交 Astra）
 
 - **阶段结论**：**GO**（2026-12-05）。Phase 4G（`4G-0` 视觉调研与隔离种子、`4G-1` 统一设计系统与 Modern 全视图精修、`4G-2` Slate 独立视觉语言与双主题联调，以及 Astra 发版前投影与工作区边界补丁 + 设置体验收尾）已全部通过真实 Windows Electron 人工验收。
