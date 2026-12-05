@@ -4,7 +4,7 @@
 
 ## Electron Phase 5 · Windows 产品集成
 
-用户已授权从 `eab2d02` 进入 Phase 5。当前先做普通 Production renderer 与包内 Python helper 的隔离打包演练。后续依次验证正式档案接管、原生通知和自启、升级与 Repair 及中断恢复。隔离验收通过后再冻结发行候选。
+产品功能基线为 `ec04601`，性能检查点为 `eab2d02`。`65e0ccb` 已完成普通 Production renderer 与包内 Python helper 的隔离打包演练。正式集成已完成差异核对与 5A–5E 规划，目前等待实施授权。[分阶段实施清单、风险与验收条件](docs/electron-phase-5.md)
 
 ## PERF-002 · GO
 

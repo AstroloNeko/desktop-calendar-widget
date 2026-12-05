@@ -134,4 +134,4 @@ py -3 tools/measure_perf002_windows.py electron $run experiments/windows-shell/n
 
 本轮未复现性能发布阻断。Flow 选中、排期修改反馈和万项切月仍是后续优化候选。GPU、显存、实际呈现帧时间及热唤起没有纳入有效样本。
 
-Phase 5 需要冻结普通 Production 打包配置，验证安装体积、发行包冷启动和原生交互。根据上述实机结果决定万项切月、单事项写入以及 Flow 长尾是否需要在发版前优化。
+用户已接受本轮性能结果及资源开销，PERF-002 为 GO。万项切月、单事项写入及 Flow 与排期反馈延迟列入后续优化候选。Phase 5 在正式 RC 上补测发行体积、冷启动及独立设置窗、聊天窗的创建与销毁。[Phase 5 验收条件](electron-phase-5.md)
