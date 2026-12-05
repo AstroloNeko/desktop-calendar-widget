@@ -53,8 +53,8 @@ function App(){
   const [title,setTitle]=useState(''),[message,msg]=useState('')
   const [kind,setKind]=useState('general'),[color,setColor]=useState('#6687f2')
   const [report,setReport]=useState(''),[measuring,measure]=useState(false)
+  const [settingsOpen,setSettingsOpen]=useState(false)
   const firstCommit=useRef(0), alive=useRef(false)
-  const lastWheel=useRef(-Infinity)
   const cold=useRef<Promise<unknown>|null>(null)
   const quickOptsRef=useRef<HTMLDetailsElement>(null)
   const m=view.month
@@ -170,6 +170,7 @@ function App(){
             layer={layer}
             canEdit={Boolean(m)}
             changeTheme={()=>void quick({theme:theme==='modern'?'slate':'modern'})}
+            onOpenSettings={()=>setSettingsOpen(true)}
             pin={()=>void quick({window_mode:prefs?.window_mode==='pinned'?'desktop':'pinned'})}
             opacity={()=>void quick({opacity:prefs?.opacity===.92?1:.92})}
             onCategories={()=>management.open('categories')}
@@ -192,10 +193,7 @@ function App(){
     </header>
 
     <div className="layout">
-      <section className="grid" onWheel={e=>{
-        if(!compact || !e.deltaY || e.ctrlKey || performance.now()-lastWheel.current<300)return
-        lastWheel.current=performance.now();move(Math.sign(e.deltaY))
-      }}>
+      <section className="grid">
         {['一','二','三','四','五','六','日'].map(x=><label key={x}>{compact?'':'周'}{x}</label>)}
         {m?.dates.map((d,idx)=><Day
           key={d}
@@ -331,11 +329,16 @@ function App(){
             <button type="button" className="dock-icon" title="搜索与命令 (Ctrl+K)" aria-label="搜索 / 命令" onClick={()=>openGroup('search')}>
               <SearchIcon size={13}/>
             </button>
-            <SettingsEntry date={selected} renderTrigger={openSettings=>(
-              <button type="button" className="dock-icon" title="设置" aria-label="设置" onClick={openSettings}>
-                <SettingsIcon size={13}/>
-              </button>
-            )}/>
+            <SettingsEntry
+              date={selected}
+              open={settingsOpen}
+              onOpenChange={setSettingsOpen}
+              renderTrigger={openSettings=>(
+                <button type="button" className="dock-icon" title="设置" aria-label="设置" onClick={openSettings}>
+                  <SettingsIcon size={13}/>
+                </button>
+              )}
+            />
           </div>
         </>}
       />

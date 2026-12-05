@@ -1,9 +1,37 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useRef,useState,type ComponentType} from 'react'
 import {settingsClient as client,type SettingsState,type Fields} from './settings-client'
 import './settings.css'
-import {ChevronDownIcon,RefreshIcon,SettingsIcon} from './icons'
+import {
+  BellIcon,
+  CalendarGridIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  DatabaseIcon,
+  InfoIcon,
+  PaletteIcon,
+  RefreshIcon,
+  SettingsIcon,
+  SmartphoneIcon,
+  SparklesIcon,
+} from './icons'
 
 const TABS=['外观','日期','提醒','AI','远程','数据','帮助'] as const
+type TabId=(typeof TABS)[number]
+
+const TAB_META:Record<TabId,{title:string;desc:string;Icon:ComponentType<{size?:number;className?:string}>}>={
+  外观:{title:'外观与窗口',desc:'自定义桌面月历的主题风格、窗口行为与快捷键。',Icon:PaletteIcon},
+  日期:{title:'日期状态',desc:'将指定日期范围标记为请假或假日，用于月历高亮与跳过非工作日计算。',Icon:CalendarGridIcon},
+  提醒:{title:'提醒与简报',desc:'配置日程提醒规则、早晚每日简报、通知通道与调度状态。',Icon:BellIcon},
+  AI:{title:'AI 助理',desc:'配置远程模型接口、授权范围与本机 HTTP API 服务。',Icon:SparklesIcon},
+  远程:{title:'私人远程服务',desc:'通过即时通讯平台远程使用本机 AI 助理。',Icon:SmartphoneIcon},
+  数据:{title:'数据管理',desc:'查看当前存储引擎，执行安全备份、恢复与旧版档案导入。',Icon:DatabaseIcon},
+  帮助:{title:'帮助与版本',desc:'查看常用快捷操作说明及本地版本更新记录。',Icon:InfoIcon},
+}
+
+const THEME_PREVIEWS:[{id:'modern'|'slate';name:string;caption:string}][]=[
+  [{id:'modern',name:'现代 Modern',caption:'暖纸浅色 · 边框清晰'}],
+  [{id:'slate',name:'岩灰 Slate',caption:'静谧岩白 · 靛蓝点缀'}],
+]
 
 const localLabels:Record<string,string>={
   search:'搜索 / 命令',
@@ -92,7 +120,7 @@ type BriefPreviewData={slot:string;at:string;count:number;titles:string[];progre
 type DeliveryResult={channel:string;status:string;detail:string}
 
 export default function Settings({close,date}:{close:()=>void;date:string}){
-  const [state,set]=useState<SettingsState>(),[tab,pick]=useState('外观'),[message,notice]=useState(''),[busy,wait]=useState(false)
+  const [state,set]=useState<SettingsState>(),[tab,pick]=useState<TabId>('外观'),[message,notice]=useState(''),[busy,wait]=useState(false)
   const [day,setDay]=useState<Awaited<ReturnType<typeof client.day>>>(),[end,setEnd]=useState(date),[dayChoice,chooseDay]=useState('')
   const [rows,showRows]=useState<Awaited<ReturnType<typeof client.reminders>>>()
   const [page,setPage]=useState(0),[history,setHistory]=useState<Awaited<ReturnType<typeof client.remoteHistory>>>([])
@@ -100,7 +128,10 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
   const [remoteStatus,status]=useState('')
   const [briefPreview,setBriefPreview]=useState<BriefPreviewData|null>(null)
   const [deliveryResults,setDeliveryResults]=useState<DeliveryResult[]|null>(null)
+  const [themeChoice,setThemeChoice]=useState('modern')
+  const [bindOpen,setBindOpen]=useState(true)
   const box=useRef<HTMLDialogElement>(null),active=useRef(false),locked=useRef(false)
+  const bindDetailsRef=useRef<HTMLDetailsElement>(null)
 
   useEffect(()=>{
     if(tab!=='日期')return
@@ -121,6 +152,14 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
     const off=window.calendarSettings.onRemote(data=>{if(live)status(data.status)})
     return ()=>{live=false;off()}
   },[tab])
+
+  useEffect(()=>{
+    if(state?.appearance.theme)setThemeChoice(String(state.appearance.theme))
+  },[state?.version,state?.appearance.theme,tab])
+
+  useEffect(()=>{
+    if(state)setBindOpen(!Boolean(state.remote.bound))
+  },[state?.version,state?.remote.bound])
 
   async function run(task:()=>Promise<unknown>,success='已保存'){
     if(locked.current)return
@@ -151,96 +190,158 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
   const attentionCount=reminderRows.filter(r=>!r.snoozed&&isAttentionStatus(r.status)).length
   const upcomingCount=Math.max(0,reminderRows.length-snoozedCount-attentionCount)
   const canSave=Boolean(v&&tab!=='数据'&&tab!=='帮助')
+  const meta=TAB_META[tab]
+  const liveRemoteStatus=v?(remoteStatus||String(v.remote.status||'')):''
+  const remoteBound=Boolean(v?.remote.bound)
+  const remoteEnabled=Boolean(v?.remote.remote_enabled)
+  const remoteError=/失败|错误|断开|超时|异常|失效/.test(liveRemoteStatus)
+  const remoteOnline=remoteBound&&remoteEnabled&&/在线|已连接|正常|运行中/.test(liveRemoteStatus)&&!remoteError
+  const remoteHeroTone=remoteError?'danger':remoteOnline?'ok':remoteBound?'accent':'neutral'
+  const remoteHeroTitle=!remoteBound?'尚未绑定设备':!remoteEnabled?'远程服务已关闭':remoteOnline?'实时在线':remoteError?'连接异常':'已绑定'
 
   return (
     <dialog className="settings-center" ref={box} aria-label="设置中心" onCancel={close}>
       <header className="settings-header">
         <div className="settings-title-group">
-          <span className="settings-title-icon"><SettingsIcon size={16}/></span>
-          <div>
-            <h2>设置中心</h2>
-            <p className="settings-subtitle">外观偏好、日程提醒、AI 助理与档案维护</p>
-          </div>
+          <span className="settings-title-icon"><SettingsIcon size={15}/></span>
+          <h2>设置中心</h2>
         </div>
         <button type="button" className="dialog-close" onClick={close}>关闭</button>
       </header>
 
-      <nav className="settings-tabs" aria-label="设置分类">
-        {TABS.map(t=>(
-          <button
-            key={t}
-            type="button"
-            className="settings-tab"
-            aria-pressed={tab===t}
-            onClick={()=>{pick(t);notice('')}}
-          >
-            {t}
-          </button>
-        ))}
-      </nav>
+      <div className="settings-shell">
+        <nav className="settings-sidebar" aria-label="设置分类">
+          {TABS.map(t=>{
+            const TabIcon=TAB_META[t].Icon
+            return (
+              <button
+                key={t}
+                type="button"
+                className="settings-nav-item"
+                aria-pressed={tab===t}
+                title={TAB_META[t].title}
+                onClick={()=>{pick(t);notice('')}}
+              >
+                <TabIcon size={15} className="settings-nav-icon"/>
+                <span>{t}</span>
+              </button>
+            )
+          })}
+        </nav>
 
-      {!v&&(
-        <div className="settings-body settings-loading">正在读取设置…</div>
-      )}
+        <div className="settings-main">
+          {!v&&(
+            <div className="settings-body settings-loading">正在读取设置…</div>
+          )}
 
-      {v&&(
-        <form
-          id="settings-form"
-          key={tab+v.version}
-          className="settings-form"
-          onSubmit={e=>{
-            e.preventDefault()
-            const form=e.currentTarget
-            if(tab==='日期'&&day){
-              void run(async()=>{
-                const changed=await client.setDay(date,end,dayChoice,day.cursor)
-                if(active.current)setDay(await client.day(date))
-                return changed
-              })
-            }
-            if(tab==='外观'){
-              void run(()=>client.save('saveAppearance',v.version,{
-                ...collect(form,v.appearance),
-                keyboard_hotkeys:collect(form,v.appearance.keyboard_hotkeys,'key-'),
-              }))
-            }
-            if(tab==='提醒'){
-              const fields=collect(form,v.reminders)
-              const briefFields=brief?collect(form,brief,'brief-'):{}
-              const risk=!!(fields.qq||briefFields.qq||(v.reminders.private&&!fields.private))
-              if(risk&&!confirm('这些设置可能向已绑定的 QQ 通道发送私人日历内容。授权保存？'))return
-              void run(()=>client.save('saveReminders',v.version,{...fields,brief:briefFields,authorized:risk}))
-            }
-            if(tab==='AI'){
-              const input=form.elements.namedItem('secret') as HTMLInputElement
-              const patch=collect(form,v.provider)
-              if(input.value)patch.api_key=input.value
-              input.value=''
-              void run(()=>client.save('saveProvider',v.version,patch))
-            }
-            if(tab==='远程'){
-              const patch=collect(form,v.remote)
-              const token=form.elements.namedItem('workerToken') as HTMLInputElement
-              const url=(form.elements.namedItem('url') as HTMLInputElement).value.trim()
-              if(url!==v.remote.remote_url)patch.remote_url=url
-              if(token.value)patch.remote_token=token.value
-              token.value=''
-              void run(()=>client.save('saveRemote',v.version,patch))
-            }
-          }}
-        >
-          <div className="settings-scroll">
-            <fieldset className="settings-fieldset" disabled={busy}>
-              <div className="settings-body">
+          {v&&(
+            <form
+              id="settings-form"
+              key={tab+v.version}
+              className="settings-form"
+              onSubmit={e=>{
+                e.preventDefault()
+                const form=e.currentTarget
+                if(tab==='日期'&&day){
+                  void run(async()=>{
+                    const changed=await client.setDay(date,end,dayChoice,day.cursor)
+                    if(active.current)setDay(await client.day(date))
+                    return changed
+                  })
+                }
+                if(tab==='外观'){
+                  void run(()=>client.save('saveAppearance',v.version,{
+                    ...collect(form,v.appearance),
+                    keyboard_hotkeys:collect(form,v.appearance.keyboard_hotkeys,'key-'),
+                  }))
+                }
+                if(tab==='提醒'){
+                  const fields=collect(form,v.reminders)
+                  const briefFields=brief?collect(form,brief,'brief-'):{}
+                  const risk=!!(fields.qq||briefFields.qq||(v.reminders.private&&!fields.private))
+                  if(risk&&!confirm('这些设置可能向已绑定的 QQ 通道发送私人日历内容。授权保存？'))return
+                  void run(()=>client.save('saveReminders',v.version,{...fields,brief:briefFields,authorized:risk}))
+                }
+                if(tab==='AI'){
+                  const input=form.elements.namedItem('secret') as HTMLInputElement
+                  const patch=collect(form,v.provider)
+                  if(input.value)patch.api_key=input.value
+                  input.value=''
+                  void run(()=>client.save('saveProvider',v.version,patch))
+                }
+                if(tab==='远程'){
+                  const patch=collect(form,v.remote)
+                  const token=form.elements.namedItem('workerToken') as HTMLInputElement
+                  const url=(form.elements.namedItem('url') as HTMLInputElement).value.trim()
+                  if(url!==v.remote.remote_url)patch.remote_url=url
+                  if(token.value)patch.remote_token=token.value
+                  token.value=''
+                  void run(()=>client.save('saveRemote',v.version,patch))
+                }
+              }}
+            >
+              <div className="settings-scroll">
+                <fieldset className="settings-fieldset" disabled={busy}>
+                  <div className="settings-body">
+                    <div className="settings-page-head">
+                      <div className="settings-page-head-text">
+                        <h3>{meta.title}</h3>
+                        <p>{meta.desc}</p>
+                      </div>
+                      {tab==='远程'&&(
+                        <label className="remote-enable-toggle">
+                          <input name="remote_enabled" type="checkbox" defaultChecked={remoteEnabled}/>
+                          <span>启用</span>
+                        </label>
+                      )}
+                    </div>
 
               {tab==='外观'&&(
                 <>
+                  <section className="bento-card">
+                    <div className="bento-card-head">
+                      <h3>主题风格</h3>
+                    </div>
+                    <input type="hidden" name="theme" value={themeChoice}/>
+                    <div className="theme-picker-grid" role="group" aria-label="选择主题风格">
+                      {THEME_PREVIEWS.map(([item])=>{
+                        const activeTheme=themeChoice===item.id
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className="theme-preview-card"
+                            data-preview-theme={item.id}
+                            aria-pressed={activeTheme}
+                            onClick={()=>setThemeChoice(item.id)}
+                          >
+                            <div className="theme-mini-canvas" aria-hidden="true">
+                              <div className="theme-mini-bar">
+                                <span className="theme-mini-title"/>
+                                <span className="theme-mini-pill"/>
+                              </div>
+                              <div className="theme-mini-grid">
+                                <span/><span/><span/><span className="is-ddl"/><span/><span/><span/>
+                                <span/><span/><span className="is-today"/><span/><span/><span/><span/>
+                                <span/><span/><span/><span/><span/><span/><span/>
+                              </div>
+                            </div>
+                            <div className="theme-preview-meta">
+                              <span className="theme-preview-name">{item.name}</span>
+                              <span className="theme-preview-caption">{item.caption}</span>
+                            </div>
+                            {activeTheme&&<span className="theme-preview-badge" aria-hidden="true"><CheckIcon size={11}/></span>}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </section>
+
                   <div className="bento-grid-2">
                     <section className="bento-card">
                       <div className="bento-card-head">
-                        <h3>主题与窗口外观</h3>
+                        <h3>窗口与显示</h3>
                       </div>
-                      <SelectField name="theme" label="主题" value={v.appearance.theme} optionKey="theme"/>
                       <SelectField name="opacity" label="窗口透明度" value={v.appearance.opacity} optionKey="opacity"/>
                       <SelectField name="window_mode" label="紧凑窗口模式" value={v.appearance.window_mode} optionKey="window_mode"/>
                       <hr className="bento-divider"/>
@@ -770,35 +871,83 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
 
               {tab==='远程'&&(
                 <>
-                  <section className="bento-card remote-summary-card">
-                    <div className="bento-card-head">
-                      <div className="bento-head-left">
-                        <h3>连接状态</h3>
-                        <span className="status-pill" data-tone={v.remote.bound?'ok':'neutral'}>
-                          {v.remote.bound?'已绑定':'未绑定'}
-                        </span>
+                  <section className="bento-card remote-hero-card">
+                    <div className="remote-hero-head">
+                      <div>
+                        <h4 className="remote-hero-title" data-tone={remoteHeroTone}>{remoteHeroTitle}</h4>
+                        <p className="remote-hero-sub">
+                          {liveRemoteStatus||(remoteBound?'已绑定到本机。':'填写下方服务器地址与激活码完成设备绑定，再开启右上角「启用」。')}
+                        </p>
                       </div>
-                      {v.remote.bound&&v.remote.remote_display_name&&(
-                        <span className="remote-account-name">{String(v.remote.remote_display_name)}</span>
-                      )}
+                      <span className="status-pill" data-tone={remoteBound?'ok':'neutral'}>
+                        {remoteBound?'已绑定':'未绑定'}
+                      </span>
                     </div>
-                    <p className="remote-live-status">{remoteStatus||String(v.remote.status||'暂无远程状态')}</p>
+
+                    <hr className="bento-divider"/>
+
+                    <dl className="remote-kv-list">
+                      <div className="remote-kv-row">
+                        <dt>绑定账户</dt>
+                        <dd>{remoteBound?(String(v.remote.remote_display_name||'已绑定账户')):'未绑定'}</dd>
+                      </div>
+                      <div className="remote-kv-row">
+                        <dt>设备状态</dt>
+                        <dd>{remoteBound?'已绑定到本机':'等待激活码绑定'}</dd>
+                      </div>
+                      <div className="remote-kv-row">
+                        <dt>AI 助理</dt>
+                        <dd>{v.provider.hasKey?'已配置':'尚未配置'}</dd>
+                      </div>
+                      {remoteBound&&Boolean(v.remote.remote_url)&&(
+                        <div className="remote-kv-row">
+                          <dt>服务地址</dt>
+                          <dd className="remote-kv-url" title={String(v.remote.remote_url)}>{String(v.remote.remote_url)}</dd>
+                        </div>
+                      )}
+                    </dl>
+
+                    <div className="remote-hero-actions">
+                      <button
+                        type="button"
+                        className="btn-secondary btn-sm"
+                        disabled={!remoteBound}
+                        onClick={()=>void run(client.checkRemote,'已请求连接检查')}
+                      >
+                        立即检查队列
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary btn-sm"
+                        onClick={()=>{
+                          const next=!bindOpen
+                          setBindOpen(next)
+                          if(next)requestAnimationFrame(()=>bindDetailsRef.current?.scrollIntoView({behavior:'smooth',block:'nearest'}))
+                        }}
+                      >
+                        {remoteBound?(bindOpen?'收起重新绑定':'重新绑定'):(bindOpen?'收起绑定表单':'开始绑定')}
+                      </button>
+                    </div>
                   </section>
 
-                  <div className="bento-grid-2">
-                    <section className="bento-card">
-                      <div className="bento-card-head">
-                        <h3>远程服务设置</h3>
-                      </div>
-                      <CheckField name="remote_enabled" label="启用远程服务" checked={Boolean(v.remote.remote_enabled)}/>
-                      <SelectField
-                        name="remote_safety_check_minutes"
-                        label="兜底检查间隔（分钟）"
-                        value={v.remote.remote_safety_check_minutes}
-                        optionKey="remote_safety_check_minutes"
-                      />
+                  <details
+                    ref={bindDetailsRef}
+                    className="bento-card bento-details"
+                    open={bindOpen}
+                    onToggle={e=>setBindOpen(e.currentTarget.open)}
+                  >
+                    <summary className="bento-details-summary">
+                      <span className="bento-details-title">
+                        <ChevronDownIcon size={14} className="bento-chevron"/>
+                        <span>{remoteBound?'设备绑定信息（已折叠）':'设备绑定（激活码）'}</span>
+                      </span>
+                      <span className="bento-details-hint">
+                        {remoteBound?'点击展开可重新绑定':'使用服务器地址与一次性激活码'}
+                      </span>
+                    </summary>
+                    <div className="bento-details-body">
                       <label className="setting-stack-field">
-                        <span className="setting-label">服务地址</span>
+                        <span className="setting-label">服务器地址（HTTPS 根地址）</span>
                         <input
                           className="setting-input"
                           name="url"
@@ -808,29 +957,13 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
                         />
                       </label>
                       <label className="setting-stack-field">
-                        <span className="setting-label">手动 Worker Token（留空保留）</span>
-                        <input
-                          className="setting-input"
-                          type="password"
-                          name="workerToken"
-                          autoComplete="new-password"
-                          placeholder="留空保留当前凭证"
-                        />
-                      </label>
-                    </section>
-
-                    <section className="bento-card">
-                      <div className="bento-card-head">
-                        <h3>设备绑定与诊断</h3>
-                      </div>
-                      <label className="setting-stack-field">
-                        <span className="setting-label">设备绑定码</span>
+                        <span className="setting-label">客户端激活码</span>
                         <input
                           className="setting-input tabular-nums"
                           name="code"
                           type="text"
                           autoComplete="off"
-                          placeholder="输入客户端激活码"
+                          placeholder="向机器人获取一次性激活码后粘贴于此"
                         />
                       </label>
                       <div className="action-row">
@@ -846,23 +979,110 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
                             void run(()=>client.bind(v.version,url,value),'绑定完成')
                           }}
                         >
-                          绑定
+                          {remoteBound?'使用新激活码重新绑定':'绑定设备'}
                         </button>
+                        <span className="bento-desc">绑定成功后，此处表单将自动收起。</span>
+                      </div>
+                    </div>
+                  </details>
+
+                  <details className="bento-card bento-details">
+                    <summary className="bento-details-summary">
+                      <span className="bento-details-title">
+                        <ChevronDownIcon size={14} className="bento-chevron"/>
+                        <span>最近远程处理记录</span>
+                      </span>
+                      <span className="bento-details-hint tabular-nums">
+                        {history.length>0?`${history.length} 条本机记录`:'点击展开并读取'}
+                      </span>
+                    </summary>
+                    <div className="bento-details-body">
+                      <div className="action-row">
                         <button
                           type="button"
-                          className="btn-danger-ghost btn-sm"
-                          disabled={!v.remote.bound}
-                          onClick={()=>{if(confirm('解绑并停止当前设备的远程服务？'))void run(()=>client.unbind(v.version),'已解绑')}}
+                          className="btn-secondary btn-sm"
+                          onClick={()=>void run(async()=>{const h=await client.remoteHistory();if(active.current)setHistory(h)},'已读取当前绑定的处理历史')}
                         >
-                          解绑
+                          <RefreshIcon size={12}/>
+                          <span>刷新最近记录</span>
                         </button>
                       </div>
+                      {history.length>0?(
+                        <div className="history-list">
+                          {history.map((r,i)=>(
+                            <div key={i} className="history-row">
+                              <span className="status-pill" data-tone="accent">{r.channel}</span>
+                              <span className="status-pill" data-tone={/失败|错误/.test(r.result)?'danger':/成功|完成/.test(r.result)?'ok':'neutral'}>
+                                {r.result}
+                              </span>
+                              <span className="history-meta">{r.upload}</span>
+                              <span className="history-meta">{r.notification}</span>
+                            </div>
+                          ))}
+                        </div>
+                      ):(
+                        <p className="bento-desc">暂无已加载的远程处理记录，可点击上方按钮读取。</p>
+                      )}
+                    </div>
+                  </details>
+
+                  <details className="bento-card bento-details">
+                    <summary className="bento-details-summary">
+                      <span className="bento-details-title">
+                        <ChevronDownIcon size={14} className="bento-chevron"/>
+                        <span>远程绑定与使用说明</span>
+                      </span>
+                      <span className="bento-details-hint">首次绑定、重新绑定与日常使用</span>
+                    </summary>
+                    <div className="bento-details-body remote-guide-list">
+                      <div className="remote-guide-item">
+                        <strong>首次绑定</strong>
+                        <p>向服务器提供的 QQ Bot 发送「绑定 + 邀请码」。收到服务器地址与一次性激活码后，在上方绑定设备，再勾选右上角「启用」并保存。</p>
+                      </div>
+                      <div className="remote-guide-item">
+                        <strong>重新绑定</strong>
+                        <p>向机器人发送「重新获取激活码」，点击「重新绑定」填入新激活码。绑定成功后，旧设备的访问密钥将自动失效。</p>
+                      </div>
+                      <div className="remote-guide-item">
+                        <strong>日常使用</strong>
+                        <p>向 QQ Bot 发送自然语言创建、修改、删除或查询日历事项；需要确认时按回复继续操作。电脑关机或月历未运行时，消息将在云端排队等待。</p>
+                      </div>
+                      <div className="remote-guide-item">
+                        <strong>微信兼容</strong>
+                        <p>原有微信绑定、历史记录与回执继续保留，可用指令以服务器当前开放渠道为准。</p>
+                      </div>
+                    </div>
+                  </details>
+
+                  <details className="bento-card bento-details">
+                    <summary className="bento-details-summary">
+                      <span className="bento-details-title">
+                        <ChevronDownIcon size={14} className="bento-chevron"/>
+                        <span>高级连接设置</span>
+                      </span>
+                      <span className="bento-details-hint">在线兜底检查、手动调试凭证与清除绑定</span>
+                    </summary>
+                    <div className="bento-details-body">
+                      <SelectField
+                        name="remote_safety_check_minutes"
+                        label="在线兜底检查"
+                        value={v.remote.remote_safety_check_minutes}
+                        optionKey="remote_safety_check_minutes"
+                      />
                       <hr className="bento-divider"/>
-                      <span className="bento-subhead">队列与连通性诊断</span>
+                      <label className="setting-stack-field">
+                        <span className="setting-label">手动 Worker Token（旧版调试 / 兼容模式，留空保留）</span>
+                        <input
+                          className="setting-input"
+                          type="password"
+                          name="workerToken"
+                          autoComplete="new-password"
+                          placeholder="正常使用激活码绑定无需填写，留空保留当前凭证"
+                        />
+                      </label>
+                      <p className="bento-desc">仅用于早期调试或兼容手动下发的访问凭证；修改后需点击右下角「保存当前页」生效。</p>
+                      <hr className="bento-divider"/>
                       <div className="action-row">
-                        <button type="button" className="btn-secondary btn-sm" onClick={()=>void run(client.checkRemote,'已请求连接检查')}>
-                          立即检查队列
-                        </button>
                         <button
                           type="button"
                           className="btn-secondary btn-sm"
@@ -875,35 +1095,15 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
                         </button>
                         <button
                           type="button"
-                          className="btn-secondary btn-sm"
-                          onClick={()=>void run(async()=>{const h=await client.remoteHistory();if(active.current)setHistory(h)},'已读取当前绑定的处理历史')}
+                          className="btn-danger-ghost btn-sm"
+                          disabled={!remoteBound}
+                          onClick={()=>{if(confirm('解绑并停止当前设备的远程服务？'))void run(()=>client.unbind(v.version),'已解绑')}}
                         >
-                          最近处理
+                          清除绑定信息
                         </button>
                       </div>
-                    </section>
-                  </div>
-
-                  {history.length>0&&(
-                    <section className="bento-card">
-                      <div className="bento-card-head">
-                        <h3>最近远程处理记录</h3>
-                        <span className="status-pill tabular-nums" data-tone="neutral">{history.length} 条</span>
-                      </div>
-                      <div className="history-list">
-                        {history.map((r,i)=>(
-                          <div key={i} className="history-row">
-                            <span className="status-pill" data-tone="accent">{r.channel}</span>
-                            <span className="status-pill" data-tone={/失败|错误/.test(r.result)?'danger':/成功|完成/.test(r.result)?'ok':'neutral'}>
-                              {r.result}
-                            </span>
-                            <span className="history-meta">{r.upload}</span>
-                            <span className="history-meta">{r.notification}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </section>
-                  )}
+                    </div>
+                  </details>
                 </>
               )}
 
@@ -981,40 +1181,42 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
                 </>
               )}
 
+                  </div>
+                </fieldset>
               </div>
-            </fieldset>
-          </div>
-        </form>
-      )}
-
-      <footer className="settings-footer">
-        <output
-          role="status"
-          aria-live="polite"
-          className="settings-status"
-          data-tone={/失败|错误|无效|变化|未启动|未执行/.test(message)?'danger':/已保存|已完成|通过|已复制|已读取|已重新读取|已取消|已移除|已重置|绑定完成|已解绑/.test(message)?'ok':undefined}
-        >{message}</output>
-        <div className="settings-footer-actions">
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={busy}
-            onClick={()=>void run(client.read,'已重新读取')}
-          >
-            重新读取
-          </button>
-          {canSave&&(
-            <button
-              type="submit"
-              form="settings-form"
-              className="btn-primary"
-              disabled={busy}
-            >
-              保存当前页
-            </button>
+            </form>
           )}
+
+          <footer className="settings-footer">
+            <output
+              role="status"
+              aria-live="polite"
+              className="settings-status"
+              data-tone={/失败|错误|无效|变化|未启动|未执行/.test(message)?'danger':/已保存|已完成|通过|已复制|已读取|已重新读取|已取消|已移除|已重置|绑定完成|已解绑/.test(message)?'ok':undefined}
+            >{message}</output>
+            <div className="settings-footer-actions">
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={busy}
+                onClick={()=>void run(client.read,'已重新读取')}
+              >
+                重新读取
+              </button>
+              {canSave&&(
+                <button
+                  type="submit"
+                  form="settings-form"
+                  className="btn-primary"
+                  disabled={busy}
+                >
+                  保存当前页
+                </button>
+              )}
+            </div>
+          </footer>
         </div>
-      </footer>
+      </div>
     </dialog>
   )
 }

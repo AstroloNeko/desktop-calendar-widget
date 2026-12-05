@@ -54,13 +54,16 @@ export function IconButton({label,onClick,children,className,disabled,pressed}:{
   >{children}</button>
 }
 
-export function WindowMenu({theme,layer,canEdit,changeTheme,pin,opacity,onCategories,onUndo,onRedo}:{
+export function WindowMenu({theme,layer,canEdit,mode='compact',summaryClassName='icon-btn',changeTheme,pin,opacity,onOpenSettings,onCategories,onUndo,onRedo}:{
   theme:string
   layer:Layer
   canEdit:boolean
+  mode?:'compact'|'global'
+  summaryClassName?:string
   changeTheme:()=>void
   pin:()=>void
   opacity:()=>void
+  onOpenSettings?:()=>void
   onCategories?:()=>void
   onUndo?:()=>void
   onRedo?:()=>void
@@ -81,7 +84,7 @@ export function WindowMenu({theme,layer,canEdit,changeTheme,pin,opacity,onCatego
   const run=(fn?:()=>void)=>()=>{if(ref.current)ref.current.open=false;fn?.()}
 
   return <details ref={ref} className="window-menu">
-    <summary className="icon-btn" title="窗口菜单" aria-label="窗口菜单">
+    <summary className={summaryClassName} title="窗口菜单" aria-label="窗口菜单">
       <MoreHorizontalIcon size={14}/>
     </summary>
     <div role="menu" aria-label="窗口菜单">
@@ -90,8 +93,9 @@ export function WindowMenu({theme,layer,canEdit,changeTheme,pin,opacity,onCatego
         <span>主题 · {theme==='modern'?'Modern':'Slate'}</span>
         <kbd>切换</kbd>
       </button>
+      {onOpenSettings&&<button type="button" role="menuitem" onClick={run(onOpenSettings)}><span>设置</span></button>}
       <button type="button" role="menuitem" onClick={()=>act('switch')}>
-        <span>打开 Global 工作台</span>
+        <span>{mode==='global'?'返回 Compact 挂件':'打开 Global 工作台'}</span>
       </button>
       <button type="button" role="menuitem" onClick={()=>act('chat')}>
         <span>独立 AI 助理</span>
@@ -112,9 +116,9 @@ export function WindowMenu({theme,layer,canEdit,changeTheme,pin,opacity,onCatego
       <button type="button" role="menuitem" aria-pressed={layer.pinned} onClick={run(pin)}>
         <span>{layer.pinned?'取消窗口置顶':'窗口置顶'}</span>
       </button>
-      <button type="button" role="menuitem" disabled={layer.pinned} onClick={()=>act('auto-lower')}>
+      {mode==='compact'&&<button type="button" role="menuitem" disabled={layer.pinned} onClick={()=>act('auto-lower')}>
         <span>{layer.autoLower?'切换为普通窗口':'启用桌面归位'}</span>
-      </button>
+      </button>}
       <button type="button" role="menuitem" onClick={run(opacity)}>
         <span>切换窗口透明度</span>
       </button>

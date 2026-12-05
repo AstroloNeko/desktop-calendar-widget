@@ -8,6 +8,7 @@ import {categoryFilter,type Item,type Mode,type Schedule,type Settings,type Work
 import {useCalendarKeys} from './shortcuts'
 import {CommandPanel} from './command-panel'
 import {SettingsEntry} from './settings-entry'
+import {WindowMenu} from './compact'
 import {useAppearance,settingsClient} from './settings-client'
 import {
   CalendarGridIcon,
@@ -25,7 +26,6 @@ import {
   PlusIcon,
   RedoIcon,
   SearchIcon,
-  SettingsIcon,
   SidebarLeftIcon,
   SidebarRightIcon,
   TagIcon,
@@ -65,6 +65,7 @@ export default function Workspace(){
   const [selected,select]=useState(''),[input,setInput]=useState('')
   const [width,setWidth]=useState(280),[opened,open]=useState(true)
   const [catOpen,setCatOpen]=useState(true)
+  const [settingsOpen,setSettingsOpen]=useState(false)
   const [message,msg]=useState(''),[retry,again]=useReducer(n=>n+1,0)
   const [pinned,pin]=useState(false)
   const [currentDay,setCurrentDay]=useState(today)
@@ -266,9 +267,6 @@ export default function Workspace(){
       <nav className="header-actions" aria-label="工作台操作">
         <button type="button" className="btn-primary" disabled={!canEdit} onClick={()=>management.open('event')}><PlusIcon size={13}/>完整新增</button>
         <button type="button" className="hdr-btn" disabled={!canEdit} onClick={()=>management.open('routines')}><HabitIcon size={13}/>习惯清单</button>
-        <SettingsEntry date={date} renderTrigger={openSettings=>(
-          <button type="button" className="hdr-btn" onClick={openSettings}><SettingsIcon size={13}/>设置</button>
-        )}/>
         <button
           type="button"
           className="hdr-btn btn-pin"
@@ -277,6 +275,20 @@ export default function Workspace(){
           onClick={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(String(e)))}
         ><PinIcon size={13}/>置顶</button>
         <span className="hdr-sep" aria-hidden="true"/>
+        <WindowMenu
+          mode="global"
+          summaryClassName="win-icon-btn"
+          theme={theme}
+          layer={{pinned,autoLower:false}}
+          canEdit={canEdit}
+          changeTheme={()=>void settingsClient.quick({theme:theme==='modern'?'slate':'modern'}).catch(e=>msg(String(e)))}
+          onOpenSettings={()=>setSettingsOpen(true)}
+          pin={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(String(e)))}
+          opacity={()=>void settingsClient.quick({opacity:prefs?.opacity===.92?1:.92}).catch(e=>msg(String(e)))}
+          onCategories={()=>management.open('categories')}
+          onUndo={()=>void management.runHistory('undo')}
+          onRedo={()=>void management.runHistory('redo')}
+        />
         <button type="button" className="win-icon-btn" title="返回 Compact" aria-label="返回 Compact" onClick={()=>window.compactShell?.act('switch')}>
           <CompactWindowIcon size={14}/>
         </button>
@@ -285,6 +297,7 @@ export default function Workspace(){
         </button>
       </nav>
     </header>
+    <SettingsEntry date={date} open={settingsOpen} onOpenChange={setSettingsOpen} renderTrigger={()=>null}/>
 
     {management.overlay}
 

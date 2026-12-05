@@ -215,3 +215,41 @@ export const ReturnKeyIcon = (p: IconProps) => (
     <path d="M6.2 6.8L3.5 9.3l2.7 2.5" />
   </Svg>
 )
+
+export const PaletteIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8 2.2a5.8 5.8 0 1 0 0 11.6h1a1.5 1.5 0 0 0 1.4-2.1 1.4 1.4 0 0 1 1.3-2h.8a1.5 1.5 0 0 0 1.5-1.5A5.8 5.8 0 0 0 8 2.2z" />
+    <circle cx="5.4" cy="7.2" r=".7" fill="currentColor" stroke="none" />
+    <circle cx="7.4" cy="5.1" r=".7" fill="currentColor" stroke="none" />
+    <circle cx="10.4" cy="5.7" r=".7" fill="currentColor" stroke="none" />
+  </Svg>
+)
+
+export const BellIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4.2 10.6h7.6l-.9-1.4V6.8a2.9 2.9 0 0 0-5.8 0v2.4l-.9 1.4z" />
+    <path d="M6.6 12.4a1.5 1.5 0 0 0 2.8 0" />
+  </Svg>
+)
+
+export const SmartphoneIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="4.5" y="2.2" width="7" height="11.6" rx="1.4" />
+    <path d="M7.3 11.4h1.4" />
+  </Svg>
+)
+
+export const DatabaseIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <ellipse cx="8" cy="4.2" rx="4.8" ry="1.8" />
+    <path d="M3.2 4.2v7.6c0 1 2.15 1.8 4.8 1.8s4.8-.8 4.8-1.8V4.2" />
+    <path d="M3.2 8c0 1 2.15 1.8 4.8 1.8s4.8-.8 4.8-1.8" />
+  </Svg>
+)
+
+export const InfoIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="8" cy="8" r="5.6" />
+    <path d="M8 7.4v3.4M8 5.2h.01" />
+  </Svg>
+)

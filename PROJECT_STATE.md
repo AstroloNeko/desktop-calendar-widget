@@ -5,8 +5,8 @@
 ## Electron Phase 4G-1 · Modern 视觉精修（Wave 1 已通过，Wave 2 待验收）
 
 - **Wave 1（4G-1A/B，GO）**：检查点 `0f95697` 已通过用户真机人工验收，确立统一语义 Token 底座（`tokens.css`）、`1.5px` 线性 SVG 图标集（`icons.tsx`）与 Modern Compact 桌面挂件视觉基准。
-- **Wave 2（4G-1C/D，Pending Acceptance）**：在 `0f95697` 基础上完成前置 Step 0（修复 Compact 短高度下 CJK 节假日/请假副标底部裁切并清理冗余样式）与 Modern 全量界面精修：Global 经典三栏工作台（左分类常驻栏 + 月历 / Flow / Timeline 三视图 + 1px 隐形热区右检视分隔条 + 跟随式右键菜单）、共享 `<dialog>` 模态编辑器、AI 助理侧栏/独立窗口对话流与危险确认卡、`Ctrl+K` 键盘导航命令面板及 4E Bento 分组白卡设置/提醒中心。未改 Python 后端、IPC、preload、`main.js` 或版本号。
-- **离线与性能验证**：`tsc --noEmit && vite build` 及 11 项前端离线单测全通；`bench.mjs` 全部 5 组 300 项套件（`--compact`、`--global`、`--settings`、`--editor`、`--chat`）全通，零额外业务 IPC、拖拽 `moveIPC=0`、切日提交数与契约零退化。待用户完成 Modern 全量真机人工验收后再启动 Phase 4G-2（Slate 专项视觉语言适配）。[Wave 1/2 视觉改动摘要与人工验收步骤](experiments/windows-shell/README.md#phase-4g-1--modern-视觉精修wave-1--2)
+- **Wave 2（4G-1C/D，Pending Acceptance）**：在 `0f95697` 基础上完成 Modern 全量界面精修（Global 经典三栏工作台、共享 `<dialog>` 模态编辑器、AI 助理侧栏/独立窗口、命令面板与设置/提醒中心），并按首轮实机反馈完成 5 项定向微调：Compact 锁定固定宽度 `372 DIP`、展开 `696` / 收起 `498` 两档固定高度与固定日期格高（消除 DDL 环裁切与收起留白，禁用自由拖窄及滚轮误触切月）、统一 Compact 与 Global 顶栏 `···` 窗口菜单及「设置」入口、设置中心改为左侧纵向导航并加入 Modern/Slate 主题预览卡片、远程页按渐进披露重构（绑定成功后自动折叠服务器/激活码表单，将兜底检查与手动 Worker Token 收进「高级连接设置」）。未改 Python 后端、IPC 协议、preload、存储或版本号。
+- **离线与性能验证**：`node --check main.js`、`tsc --noEmit && vite build` 及 11 项前端离线单测全通；`bench.mjs` 全部 5 组 300 项套件（`--compact`、`--global`、`--settings`、`--editor`、`--chat`）全通，零额外业务 IPC、拖拽 `moveIPC=0`、切日提交数与契约零退化。待用户完成 Modern 全量真机人工验收后再启动 Phase 4G-2（Slate 专项视觉语言适配）。[Wave 1/2 视觉改动摘要与人工验收步骤](experiments/windows-shell/README.md#phase-4g-1--modern-视觉精修wave-1--2)
 
 ## Electron Phase 4F · 功能冻结
 

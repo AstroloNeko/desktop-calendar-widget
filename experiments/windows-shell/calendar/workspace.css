@@ -284,6 +284,25 @@
   background: var(--state-pressed);
 }
 
+.workspace .window-menu {
+  display: inline-flex;
+  align-items: center;
+}
+
+.workspace .window-menu summary.win-icon-btn {
+  list-style: none;
+  cursor: pointer;
+}
+
+.workspace .window-menu summary.win-icon-btn::-webkit-details-marker {
+  display: none;
+}
+
+.workspace .window-menu[open] > summary.win-icon-btn {
+  background: var(--state-hover);
+  color: var(--text-primary);
+}
+
 /* --- Secondary Utility & Stats Strip --- */
 .workspace .work-subbar {
   flex: 0 0 auto;

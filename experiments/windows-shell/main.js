@@ -35,6 +35,19 @@ const bindings=require('./shortcut-bindings').shortcutBindings(globalShortcut,ac
     backendPanel?.openChat()
   }
 })
+const COMPACT_WIDTH = 372
+const COMPACT_COLLAPSED_HEIGHT = 498
+const COMPACT_EXPANDED_HEIGHT = 696
+function resizeCompact(win, expanded) {
+  if (!win || win.isDestroyed()) return
+  const targetH = expanded ? COMPACT_EXPANDED_HEIGHT : COMPACT_COLLAPSED_HEIGHT
+  const [x, y] = win.getPosition()
+  const [w, h] = win.getSize()
+  if (w === COMPACT_WIDTH && h === targetH) return
+  win.setResizable(true)
+  win.setBounds({ x, y, width: COMPACT_WIDTH, height: targetH })
+  win.setResizable(false)
+}
 const shellSettings={
   prepare:bindings.prepare,
   registered:bindings.current,
@@ -43,8 +56,14 @@ const shellSettings={
     for(const [target,win] of wins){
       const b=bounds[target]
       if(!b||!Number.isInteger(b.x)||!Number.isInteger(b.y))continue
-      if(screen.getAllDisplays().some(({workArea:a})=>b.x>=a.x&&b.x<a.x+a.width-60&&b.y>=a.y&&b.y<a.y+a.height-28))
-        win.setBounds({x:b.x,y:b.y,width:storedSize(b.width,win.getSize()[0],320,6000),height:storedSize(b.height,win.getSize()[1],315,4000)})
+      if(screen.getAllDisplays().some(({workArea:a})=>b.x>=a.x&&b.x<a.x+a.width-60&&b.y>=a.y&&b.y<a.y+a.height-28)){
+        if(target==='compact'&&compactClient){
+          win.setPosition(b.x,b.y)
+          if(appearance)resizeCompact(win,Boolean(appearance.agenda_open))
+        }else{
+          win.setBounds({x:b.x,y:b.y,width:storedSize(b.width,win.getSize()[0],320,6000),height:storedSize(b.height,win.getSize()[1],315,4000)})
+        }
+      }
     }
   },
   start(prefs){
@@ -62,6 +81,7 @@ const shellSettings={
       if(pin)pinned.add(target);else pinned.delete(target)
       if(win.isAlwaysOnTop()!==pin)win.setAlwaysOnTop(pin)
       if(Math.abs(win.getOpacity()-prefs.opacity)>.005)win.setOpacity(prefs.opacity)
+      if(target==='compact'&&compactClient)resizeCompact(win,Boolean(prefs.agenda_open))
       win.webContents.send('lab-layer',{pinned:pin,autoLower})
     }
   }
@@ -207,10 +227,11 @@ async function start() {
         bounds.y>=a.y && bounds.y<a.y+a.height-28)
     const win = new BrowserWindow({ title: name + ' ' + target, show: false, frame: false,
       ...(savedPosition?{x:bounds.x,y:bounds.y}:{}),
-      width: calendar ? storedSize(bounds.width,compact?372:1100,320,6000) : compact ? 400 : 720,
-      height: calendar ? storedSize(bounds.height,compact?548:720,315,4000) : compact ? 370 : 520,
-      minWidth: calendar ? 320 : undefined, minHeight: calendar ? 315 : undefined,
-      resizable: calendar || !compact, skipTaskbar: compact, backgroundColor: '#f7f6f2',
+      width: calendar ? (compact ? COMPACT_WIDTH : storedSize(bounds.width, 1100, 320, 6000)) : compact ? 400 : 720,
+      height: calendar ? (compact ? (appearance?.agenda_open === false ? COMPACT_COLLAPSED_HEIGHT : COMPACT_EXPANDED_HEIGHT) : storedSize(bounds.height, 720, 315, 4000)) : compact ? 370 : 520,
+      minWidth: calendar ? (compact ? COMPACT_WIDTH : 320) : undefined,
+      minHeight: calendar ? (compact ? COMPACT_COLLAPSED_HEIGHT : 315) : undefined,
+      resizable: !compact, skipTaskbar: compact, backgroundColor: '#f5f4ef',
       webPreferences: { preload: path.join(__dirname, calendar ? 'bridge-preload.js' : 'preload.js'),
         additionalArguments: calendar ? ['--'+target+'-client', ...(fixture ? ['--render-fixture'] : [])] : [],
         sandbox: true, contextIsolation: true, nodeIntegration: false } })
@@ -304,10 +325,7 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
       case 'expand-agenda':
       case 'collapse-agenda': {
         if (!compactClient || mode!=='compact')break
-        const [width,height]=win.getSize()
-        const expand=action==='expand-agenda'
-        geometry[expand?'closedHeight':'openHeight']=height
-        win.setSize(width,storedSize(geometry[expand?'openHeight':'closedHeight'],expand?548:405,315,4000))
+        resizeCompact(win, action==='expand-agenda')
         break
       }
       case 'chat': backendPanel?.openChat(); break
