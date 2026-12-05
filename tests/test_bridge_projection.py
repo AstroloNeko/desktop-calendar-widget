@@ -5,11 +5,41 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
-from calendar_core import Store
+from calendar_core import Event, Store
 from desktop_calendar.bridge_projection import CalendarProjection
 
 
 class ProjectionTests(unittest.TestCase):
+    def test_agenda_labels_follow_effective_days_after_edit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(Path(folder)/'fixture.json')
+            event = Event(id='timed', title='多日', due='2026-07-30T14:00', has_time=True,
+                          duration_days=9, skip_non_working_days=True)
+            store._commit_fields(events=[event])
+            store.set_date_status(date(2026,8,3),'leave')
+            event = store.events[0]
+            view = CalendarProjection()
+            month = date(2026,8,1)
+            cursor = dict(session='s',epoch='e',seq=0,revision=dict(session='r',generation=0))
+            row = view.query(store,month,cursor)['rows'][0]
+            def check(row):
+                for offset in row['days']:
+                    number = store.event_day_number(event,view.days[offset])
+                    self.assertEqual(row['progress'][offset],f'第{number}/{event.duration_days}天')
+            self.assertEqual(row['timeLabel'],'14:00')
+            self.assertNotIn(date(2026,8,3),[view.days[i] for i in row['days']])
+            check(row)
+            event.due='2026-08-05T23:59'
+            event.duration_days=3
+            event.skip_non_working_days=False
+            event.has_time=False
+            hint=SimpleNamespace(event_id=event.id,before=SimpleNamespace(index=0),after=SimpleNamespace(index=0))
+            patch=view.query(store,month,{**cursor,'seq':1},identifier=event.id,change=hint)
+            self.assertIsNone(patch['row']['timeLabel'])
+            self.assertEqual(patch['metrics']['projections'],0)
+            check(patch['row'])
+            store.repository.close()
+
     def test_all_cells_match_core_and_edit_is_bounded(self):
         spec = spec_from_file_location('render_seed', Path(__file__).resolve().parents[1] /
                                       'experiments/windows-shell/calendar/seed.py')

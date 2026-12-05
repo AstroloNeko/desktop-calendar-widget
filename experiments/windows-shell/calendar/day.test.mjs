@@ -18,3 +18,17 @@ test('date cell keeps manual status when system holiday labels are hidden',async
   assert.match(cell(false,'holiday'),/>放假</)
   assert.doesNotMatch(cell(false,'normal'),/国庆|请假|放假/)
 })
+
+test('both agendas display the projected time and progress for the selected day',async t=>{
+  const server=await createServer({root:import.meta.dirname,server:{middlewareMode:true,hmr:false},
+    optimizeDeps:{noDiscovery:true,include:[]},appType:'custom'})
+  t.after(()=>server.close())
+  const {Agenda}=await server.ssrLoadModule('/calendar-components.tsx')
+  const row={id:'a',title:'事项',done:[],kind:'general',deadline:-1,span:true,timeLabel:'14:00',progress:{1:'第2/6天',2:'第3/6天'}}
+  for(const compact of [false,true]){
+    const render=(i,r)=>renderToStaticMarkup(createElement(Agenda,{compact,date:'2026-08-03',rows:[r],i}))
+    assert.match(render(1,row),/>14:00 · 第2\/6天</)
+    assert.match(render(2,row),/>14:00 · 第3\/6天</)
+    assert.doesNotMatch(render(2,{...row,span:false,timeLabel:null,progress:{}}),/14:00|23:59|第3\/6天/)
+  }
+})

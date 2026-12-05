@@ -34,8 +34,12 @@ class CalendarProjection:
         dates = store.event_dates(event)
         offsets = [(d-first).days for d in dates if first <= d <= last]
         if offsets:
+            first_number = dates.index(first + timedelta(days=offsets[0])) + 1
             return dict(id=event.id, title=event.title, color=store.effective_event_color(event),
                         kind=event.event_type, category=event.category_id, rank=EVENT_TYPE_RANK[event.event_type], order=order,
+                        timeLabel=event.due_at.strftime('%H:%M') if event.has_time else None,
+                        progress={offset: f'第{first_number + index}/{len(dates)}天'
+                                  for index,offset in enumerate(offsets)} if len(dates)>1 else {},
                         days=offsets, done=offsets if event.done else [], span=len(dates)>1,
                         deadline=(dates[-1]-first).days if store.event_has_deadline(event) and not event.done else -1)
 

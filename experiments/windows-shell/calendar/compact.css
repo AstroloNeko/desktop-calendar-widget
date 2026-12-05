@@ -1145,6 +1145,10 @@
 }
 
 .compact .agenda-sub {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--text-xs);
   line-height: 1.2;
   color: var(--text-secondary);

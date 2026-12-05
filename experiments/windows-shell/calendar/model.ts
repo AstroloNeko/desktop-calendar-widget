@@ -1,5 +1,5 @@
 export interface Cursor {session:string; seq:number; revision:{session:string;generation:number}; epoch:string|null}
-export interface Row {id:string;title:string;color:string;kind:string;rank:number;order:number;days:number[];done:number[];span:boolean;deadline:number}
+export interface Row {id:string;title:string;color:string;kind:string;rank:number;order:number;days:number[];done:number[];timeLabel?:string|null;progress?:Record<number,string>;span:boolean;deadline:number}
 export interface Change {cursor:Cursor;type:string;ids:string[]}
 export interface DayState {custom:'normal'|'leave'|'holiday';weekend:boolean;holidayKind:'festival'|'day_off'|'workday'|null;holidayLabel:string}
 export interface Page {dayStates?:DayState[];dots?:string[][];cursor:Cursor;days:string[];rows:Row[];next:string|null;metrics:Metrics}

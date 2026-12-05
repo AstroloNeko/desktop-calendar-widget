@@ -40,13 +40,17 @@ const COMPACT_COLLAPSED_HEIGHT = 498
 const COMPACT_EXPANDED_HEIGHT = 696
 function resizeCompact(win, expanded) {
   if (!win || win.isDestroyed()) return
-  const targetH = expanded ? COMPACT_EXPANDED_HEIGHT : COMPACT_COLLAPSED_HEIGHT
   const [x, y] = win.getPosition()
+  const area = screen.getDisplayMatching(win.getBounds()).workArea
+  const targetH = Math.min(expanded ? COMPACT_EXPANDED_HEIGHT : COMPACT_COLLAPSED_HEIGHT, area.height)
+  const left = Math.max(area.x, Math.min(x, area.x + area.width - COMPACT_WIDTH))
+  const top = Math.max(area.y, Math.min(y, area.y + area.height - targetH))
   const [w, h] = win.getSize()
-  if (w === COMPACT_WIDTH && h === targetH) return
+  if (w === COMPACT_WIDTH && h === targetH && x === left && y === top) return
   win.setResizable(true)
-  win.setBounds({ x, y, width: COMPACT_WIDTH, height: targetH })
-  win.setResizable(false)
+  try {
+    win.setBounds({ x:left, y:top, width:COMPACT_WIDTH, height:targetH })
+  } finally { win.setResizable(false) }
 }
 const shellSettings={
   prepare:bindings.prepare,
@@ -230,7 +234,7 @@ async function start() {
       width: calendar ? (compact ? COMPACT_WIDTH : storedSize(bounds.width, 1100, 320, 6000)) : compact ? 400 : 720,
       height: calendar ? (compact ? (appearance?.agenda_open === false ? COMPACT_COLLAPSED_HEIGHT : COMPACT_EXPANDED_HEIGHT) : storedSize(bounds.height, 720, 315, 4000)) : compact ? 370 : 520,
       minWidth: calendar ? (compact ? COMPACT_WIDTH : 320) : undefined,
-      minHeight: calendar ? (compact ? COMPACT_COLLAPSED_HEIGHT : 315) : undefined,
+      minHeight: calendar ? 315 : undefined,
       resizable: !compact, skipTaskbar: compact, backgroundColor: '#f5f4ef',
       webPreferences: { preload: path.join(__dirname, calendar ? 'bridge-preload.js' : 'preload.js'),
         additionalArguments: calendar ? ['--'+target+'-client', ...(fixture ? ['--render-fixture'] : [])] : [],
