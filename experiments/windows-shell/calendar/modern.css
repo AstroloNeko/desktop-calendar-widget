@@ -1,5 +1,5 @@
 /* Base structural defaults consuming tokens.css (legacy non-compact & shared calendar primitives) */
-main:not(.compact):not(.workspace) {
+main:not(.compact):not(.workspace):not(.standalone-settings-host) {
   padding: 24px;
   max-width: 1600px;
   margin: auto;
@@ -167,7 +167,7 @@ pre {
   header {
     flex-wrap: wrap;
   }
-  main:not(.compact):not(.workspace) {
+  main:not(.compact):not(.workspace):not(.standalone-settings-host) {
     padding: 10px;
   }
 }
