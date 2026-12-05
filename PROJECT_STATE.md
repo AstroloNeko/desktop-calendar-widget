@@ -4,7 +4,7 @@
 
 ## PERF-002 · 性能基线检查点
 
-对照基线为 v0.14.0 Tkinter 与 Electron `ec04601`。已完成 300 项 Slate Windows 实机进程树初测、两类 React 构建的 300 项无窗口诊断以及普通 Production 的 100 / 1,000 / 10,000 项扩展性测试。可见空闲 Private Bytes 中位数分别为 44.7 和 265.8 MiB。原生交互统一计时及长时资源测量仍待完成。原始工件在 `build/perf002/`。[PERF-002 报告与复跑命令](docs/perf-002.md)
+对照基线为 v0.14.0 Tkinter 与 Electron `ec04601`。保留既有资源初测、两类 React 构建及无窗口数据，并完成 300 项 Slate 同尺寸 Windows 实机交互对照、12 次窗口隐藏与恢复、两端各 30 分钟隔离驻留。Electron 的切日、切月、缩放、拖宽更快，Flow 事项点击较慢。两端驻留均未见持续私有内存增长。本轮未复现性能发布阻断，等待用户决定是否进入 Phase 5。原始工件在 `build/perf002/`。[PERF-002 报告与复跑命令](docs/perf-002.md)
 
 ## Electron Phase 4G · 视觉精修与双主题收口（GO，已移交 Astra）
 
