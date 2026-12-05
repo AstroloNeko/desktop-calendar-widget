@@ -18,7 +18,7 @@ app.setPath('userData', root)
 app.setPath('sessionData', root)
 const logFile = path.join(root, 'shell.jsonl')
 const key = 'Control+Shift+Alt+F11'
-const command = !product && process.argv.includes('--lab-quit') ? 'quit' : 'show'
+const command = (!product || entrySmoke) && process.argv.includes('--lab-quit') ? 'quit' : 'show'
 const wins = new Map()
 let mode = 'compact'
 let autoLower = true

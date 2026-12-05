@@ -30,7 +30,17 @@ PERF-002 已验收，性能验证基线为 `eab2d02`。沿用既定顺序，先�
 
 ## 隔离候选包
 
-### 5A 双客户端验收（待独立 Windows 会话）
+### 5A 双客户端本机隔离验收
+
+2026-12-06，本机启动前两个固定互斥量均空闲。使用独立安装副本、进程级 APPDATA / LOCALAPPDATA / TEMP / TMP、空快捷键、关闭通知的合成档案和 QA 替身。Tk 先开，Electron 拒绝；Tk 收到其托盘退出命令后释放互斥量。Electron 先开，Tk 提示占用；关闭 Compact 窗口后原 HWND 隐藏，再次启动 Electron 唤回同一 HWND。QA 退出命令走正常退出生命周期，释放互斥量。CIM 核验两份测试安装下剩余进程数为零。保留 `build/phase5/local-5a-01/checks.jsonl` 和 `shell.jsonl`。Electron 托盘菜单的人工点击、隐藏期间业务服务和实际系统通知投递未在此次测量中覆盖。
+
+### 5B 跨版本 Pending 重新出现（发布阻断）
+
+同一合成档案中，先用包内后端创建一项会议、备份，生成待确认的删除操作，再恢复该备份。随后由 `v0.14.0` 标签的正式存储入口打开恢复后的 JSON，确认当前 ChatJournal 查不到旧操作；再走旧版显式同意升级 SQLite 的入口。升级成功后，旧版将 journal 路径从 `ai-assistant/epoch-…/sessions.sqlite3` 切回 `ai-assistant/sessions.sqlite3`，同一操作 ID 再次可见，状态为 `pending`。日历在两次检查时均有一项会议，未执行确认或删除。
+
+影响范围是 Electron 恢复 JSON 后交回已发行的 Tk v0.14.0，并在旧版升级到 SQLite。该旧程序创建迁移状态时丢弃 journal epoch，新代码的元数据透传无法约束已发行二进制。原始结果与脚本在 `build/phase5/legacy-journal-01/result.json` 和 `probe.py`。隔离样本和解包目录已清理；重跑需在新的同级目录展开 `git archive -o <目录>/v014.zip v0.14.0` 并放入脚本。5B 在此数据安全边界暂停。修复需兼顾旧程序默认 journal 路径、原对话可恢复性及中断时旧 Pending 失效，然后用同一路径复验。
+
+### 独立 Windows 手工复核入口
 
 正式入口已接入旧 Tk / Updater 的应用互斥量，通过管道在窗口切换、后端重启和隐藏期间保持保护，退出时释放。独立名称的 Win32 定向测试已覆盖 Tk 先开、Electron 先开和安装占用三个方向。5A 实机包使用相同的入口、窗口及实例保护，日历后端仍使用合成档案与替身。此次验收范围为启动与生命周期，正式档案接管在 5B 验证。
 
