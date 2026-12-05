@@ -345,27 +345,78 @@ npm.cmd --prefix experiments/windows-shell run agent:stop
 2. 将一天设为请假，关闭系统节假日显示，在两个窗口检查该日期。重新打开系统节假日显示，核对法定假日标题。
 3. 在 Flow / Timeline 切换月份和分类，选择跨周事项、修改完成状态，检查日期选择、详情与事项同步。用脚本助理预览删除，核对确认文案后取消，检查事项仍在。
 
-## Phase 4G-1 · Modern 视觉精修（Wave 1 / 2）
+## Phase 4G-1 · Modern 视觉精修（Wave 1 / 2 · GO）
 
 - **Wave 1（4G-1A/B · GO，检查点 `0f95697`）**：建立独立语义 Token 权威源 `calendar/tokens.css`（支持 `data-theme="modern"|"slate"` × `data-color-mode="light"` × `data-material="solid"` 正交挂点，保留历史别名兼容层）与线性 SVG 图标集 `calendar/icons.tsx`；完成 Modern Compact 视觉重构并通过真实 Windows Electron 人工验收。
-- **Wave 2（4G-1C/D · Pending Acceptance）**：
+- **Wave 2（4G-1C/D · GO，检查点 `540ce20`、`9b81a39`）**：
   - **Step 0**：修复 Compact 接近最小高度 `315 DIP` 时 CJK 节假日/请假副标题底部字形被裁切问题（`day-meta` 提升至 `11px`、`day` 保持 `30.5px` 安全最小高度，短高度下由 `.layout` 单一承接滚动，消除双重滚动条）。
   - **4G-1C Global 工作台**：重构 `workspace.tsx` / `workspace.css` / `schedule.tsx` / `management.tsx` 与 `calendar-components.tsx`（仅非 Compact 分支）。恢复宽屏左侧常驻「事项分类」栏（`<=960px` 自动折叠为工具栏下拉）、重构顶栏/月度统计次栏与三视图分段切换、精修 1px 细分隔条（保留 `.splitter` 7px 命中热区与 `--side` 零重渲染拖拽）；Flow 采用 `--item-color` + `color-mix()` 有框浅色排期块与跨周/风险标识；Timeline 加宽粘性名称列至 `208px`，增加纯前端亮度文字对比度判定（`data-ink="light"|"dark"`）与反白描边 `◆` DDL 菱形；右键 `.record-menu` 改为视口边界夹紧的指针跟随定位，并精修多选批量条。
-  - **4G-1D 共享弹窗、AI 聊天、命令面板与设置/提醒中心**：重构 `editor.tsx` / `editor.css`（三态性质分段、6 预设色盘、独立 `.editor-scroll` 滚动区与粘性底栏）、`chat.tsx` / `chat.css`（侧栏与独立窗统一气泡/白卡消息流、按需显隐候选与红色危险确认卡）、`command-panel.tsx`（完整 `↑↓`/`Enter` 键盘选择与分级徽标）及 `settings.tsx` / `settings.css`（左侧纵向导航 7 分区、`外观` 页 Modern/Slate 主题预览卡片、`提醒` 页每日简报实时预览与提醒计划表、`远程` 页状态首屏与自动折叠绑定表单/「高级连接设置」渐进披露）。
+  - **4G-1D 共享弹窗、AI 聊天、命令面板与设置/提醒中心**：重构 `editor.tsx` / `editor.css`（三态性质分段、6 预设色盘、独立 `.editor-scroll` 滚动区与粘性底栏）、`chat.tsx` / `chat.css`（侧栏与独立窗统一气泡/白卡消息流、按需显隐候选与红色危险确认卡）、`command-panel.tsx`（完整 `↑↓`/`Enter` 键盘选择与分级徽标）及 `settings.tsx` / `settings.css`（左侧纵向导航、`外观` 页 Modern/Slate 主题预览卡片、`提醒` 页每日简报实时预览与提醒计划表、`远程` 页状态首屏与自动折叠绑定表单/「高级连接设置」渐进披露）。
   - **首轮实机反馈微调**：按用户反馈在 `main.js`、`compact.css` 与 `app.tsx` 恢复 Compact 固定宽度（`372 DIP`）与随议程开关自动切换的两档高度（收起 `498` / 展开 `696`，固定日期格绘制高度以消除 DDL 环裁切与收起留白，移除 Compact 月历滚轮切月）；统一 Compact 与 Global 顶栏 `···` 窗口菜单并在菜单内提供「设置」入口。
-- **验证结果（2026-12-05）**：`node --check main.js` 与 `tsc --noEmit && vite build` 通过；4 组前端离线单测（11/11）通过；`bench.mjs` 全部 5 组 300 项套件通过（`--compact` 切日 `60` 格/`30` 议程/零投影查询、`--global` 点击/切日/拖宽零业务查询、`--settings` 零日历查询与 DOM 变更、`--editor` 拖拽 16 步 `moveIPC=0`、`--chat` 收发消息零工作台中心 DOM 变更）。全量隔离验收截图保存于仓库外 `DesktopCalendar-UI-Research/screenshots/electron-4g1-modern-global/` 及 `electron-4g1-wave2/feedback-qa/`。
-- **人工验收**：运行仓库外隔离脚本 `E:\文稿\Codes\DesktopCalendar-UI-Research\fixtures\Launch-4G1-Electron-Global.cmd`（或仓库内 `npm.cmd --prefix experiments/windows-shell run agent`），依次核对 Compact 展开/收起固定尺寸切换无 DDL 环裁切与留白、滚轮不再误触切月、Compact 与 Global 统一的 `···` 窗口菜单（含「设置」）、Global 三视图与右键菜单、以及设置中心左侧纵向导航、「外观」主题预览卡片与「远程」渐进披露折叠层级。
 
-## Phase 4G-2 · Slate 独立视觉语言与双主题联调（Pending Acceptance）
+## Phase 4G-2 · Slate 独立视觉语言与双主题联调（GO）
 
-- **交互体验微调**：
-  - `model.ts` / `app.tsx`：同月重载时保留已挂载的 `Month` 实例（仍由 `view.pending` 阻断并发写操作），并取消 Compact 已挂载后的加载底栏弹出，彻底消除勾选完成/取消完成时的整页闪刷与跳动。
-  - `compact.css` / `workspace.css`：`.agenda-actions` 在 `:hover` / `:focus-within` 过渡期间保持 `overflow: hidden` 且各纵向列表容器显式设定 `overflow-x: hidden`，消除光标滑过事项时底部横向滚动条闪动；同时修复周末恰逢今日时 Global 月历/Flow 今日胶囊文字被周末色覆盖的 CSS 特异性问题。
-  - `bridge-panel.js` / `bridge-preload.js` / `app.tsx` / `workspace.tsx` / `settings.tsx` / `icons.tsx`：设置中心拆分独立的「外观」与「快捷键」左侧分区（共 8 项，保持 `saveAppearance` 与 `bench.mjs --settings` 完整兼容）；参照独立 AI 窗模式新增独立无边框 `820×640` 设置中心窗口（`--settings-client`，最小权限帧校验），Compact 与 Global 点设置均直接打开统一大窗且不再连带弹出 Global。
+- **交互体验与投影收尾（`7f782be`、`7a97952`、`46a759e`、`cebc347`、`ec04601`）**：
+  - `model.ts` / `app.tsx`：同月重载时保留已挂载的 `Month` 实例（仍由 `view.pending` 阻断并发写操作），取消 Compact 已挂载后的加载底栏弹出，消除勾选完成/取消完成时的整页闪刷与跳动。
+  - `compact.css` / `workspace.css`：`.agenda-actions` 在 `:hover` / `:focus-within` 过渡期间保持 `overflow: hidden` 且各纵向列表容器显式设定 `overflow-x: hidden`，消除光标滑过事项时底部横向滚动条闪动；修复周末恰逢今日时 Global 今日胶囊文字被周末色覆盖的 CSS 特异性问题。
+  - `desktop_calendar/bridge_projection.py` / `main.js` / `calendar-components.tsx`（`7a97952`）：补齐议程 `timeLabel` 与跨日有效日进度 `progress[i]` 投影，Compact 切换展开/收起时按所在显示器 `workArea` 自动夹紧高度与位置（保留 `minHeight: 315`）。
+  - `bridge-panel.js` / `bridge-preload.js` / `settings.tsx` / `settings.css` / `settings-client.ts`：拆分独立「外观」与「快捷键」左侧分区（共 8 项）；新增独立无边框 `820×640` 设置中心窗口（`--settings-client`，最小权限帧校验）统一 Compact 与 Global 的设置尺寸且不再连带弹出 Global；修复 `modern.css` 对独立设置窗的 `24px` 边距裁切；将 `外观` 改为改动即刻保存预览、将 `日期` 重做为「请假与放假管理」（可自由选起止日/快捷天数、一键增删与当月标记芯片移除）、表单页改用不关窗的「应用修改」。
 - **Slate 独立视觉语言（纯 `[data-theme="slate"]` CSS 驱动，零复制组件树）**：
   - 核心色板：`#FAFAF8` → `#FCFCFA` → `#FDFCF9` 冷润三阶表面、深石板墨字 `#0F172A`、靛蓝 `#4F46E5` / `#EEF2FF`、静默无硬描边次级控件与输入框（`#F0F1EF`）。
   - Compact 与 Global 特征分化：隐藏 Modern DDL 环与整格红框，改用日期旁极简鲜红圆点（`#DC2626`）；Global 周末列采用暖杏色 `#FBF4ED`、邻月列采用冷灰 `#EDF0F3`；Flow 采用 `~15%` 无硬框柔和粉彩排期块；Timeline 采用 `~22%` 柔和粉彩横条配深石板色高对比文字、无光晕锐利红菱形 `◆` 与 `!` 紧急标记。
-  - 历史归档主题兼容：`settings-client.ts` 增加 `normalizeTheme`（`aero` / `win7_aero` / `paper` / `frutiger` → `modern`，`gemini_reviewing` → `slate`），并由 `model.test.mjs` 离线单测覆盖。
-- **验证结果（2026-12-05）**：`tsc --noEmit && vite build` 通过；前端离线单测 13/13 通过；`bench.mjs` 全部 5 组 300 项套件（`--compact` / `--global` / `--settings` / `--editor` / `--chat`）全通过，双主题切换延迟与零额外业务 IPC 均零退化；12 张 Slate 隔离实机截图（含 192 DPI 原生 Electron Compact 与 Global 全视图/设置/编辑器/命令面板）已归档于仓库外 `DesktopCalendar-UI-Research/screenshots/electron-4g2-slate/`，测试结束残留 `electron.exe` 数为 `0`。
-- **一键隔离预览 Slate**：双击或运行 `E:\文稿\Codes\DesktopCalendar-UI-Research\fixtures\Launch-4G2-Electron-Slate.cmd`（Modern 预览入口继续使用 `Launch-4G1-Electron-Global.cmd`），可在 `···` 窗口菜单或「设置 → 外观」实时往返切换 `Modern ↔ Slate` 进行双主题终验。
+  - 历史归档主题兼容：`settings-client.ts` 的 `normalizeTheme` 将 `aero` / `win7_aero` / `paper` / `frutiger` 回落至 `modern`，`gemini_reviewing` 映射至 `slate`（由 `model.test.mjs` 离线单测覆盖）。
+- **验证结果（2026-12-05）**：`tsc --noEmit && vite build` 通过；前端离线单测 `14/14` 通过；`bench.mjs` 全部 5 组 300 项套件（`--compact` / `--global` / `--settings` / `--editor` / `--chat`）全通过；全阶段 70 张实机对照截图与隔离启动器已归档于仓库外 `E:\文稿\Codes\DesktopCalendar-UI-Research`。
+
+## Phase 4G 视觉交接说明（给 PERF-002 与 Phase 5）
+
+**当前代码冻结基线**：`ec04601`（含 Astra 的 `7a97952` 与全部 4G-1 / 4G-2 验收提交）。后续由 **Astra（Codex）** 接手推进 **`PERF-002` → `Phase 5` → 首个 Electron 正式版**；Frosted 毛玻璃材质与 Dark Mode 明确延期至首个 Electron 正式版之后。
+
+### 1. 视觉文件与设计系统地图
+
+| 文件（位于 `experiments/windows-shell/calendar/`） | 职责边界 |
+| --- | --- |
+| `tokens.css` | 全软件唯一语义 Token 权威源（表面阶梯、字色、边框、状态色、圆角、阴影、`z-index`、动效时长、主题特征开关、旧 4F 变量别名），以及基础重置、5px Chromium 细滚动条与 `.record-menu` 共享右键菜单。 |
+| `icons.tsx` | 纯内联 `1.5px` 几何线性 TSX SVG 图标组件集（`stroke="currentColor"`），无外部静态图片或第三方图标包依赖。 |
+| `modern.css` | Phase 3 独立调试页基础回退样式；容器规则显式排除 `.compact`、`.workspace` 与 `.standalone-settings-host`，避免污染正式窗口。 |
+| `compact.css`、`compact.tsx`、`app.tsx` | Compact 桌面挂件 UI、共享 `WindowMenu`、DDL 卡片、快捷选项弹层，以及 `StandaloneChat` / `StandaloneSettings` 独立窗口根宿主。 |
+| `workspace.css`、`workspace.tsx`、`schedule.tsx`、`calendar-components.tsx` | Global 经典三栏工作台、月历 / Flow / Timeline 三视图、跨周块与时间轴渲染、共享 `Day` 与 `Agenda` 组件。 |
+| `editor.css`、`editor.tsx`、`management.tsx`、`command-panel.tsx` | 共享 `<dialog>` 事项/习惯/分类/批量编辑器、右键菜单定位与 `Ctrl+K` 搜索/命令面板。 |
+| `chat.css`、`chat.tsx` | Global 右栏 AI 助理与独立 `600×720` AI 窗口共用的消息流、候选列表与危险操作确认卡。 |
+| `settings.css`、`settings.tsx`、`settings-entry.tsx`、`settings-client.ts` | 左侧 8 项纵向导航设置中心（支持独立 `820×640` 无边框窗与 `<dialog>` 内嵌回退）、外观即时保存、交互式日期请假/放假管理与 `normalizeTheme()` 别名归一化。 |
+
+- **三维正交根属性**：`app.tsx`（Compact / StandaloneChat / StandaloneSettings）与 `workspace.tsx`（Global）在 `document.documentElement.dataset` 及各自 `<main>` 根节点同步写入：
+  - `data-theme="modern" | "slate"`（预留 `"frosted"`）
+  - `data-color-mode="light"`（预留 `"dark"`）
+  - `data-material="solid"`（预留 `"mica" | "acrylic"`）
+- **历史主题别名兼容清单**（`settings-client.ts` → `normalizeTheme()`）：`aero`、`win7_aero`、`paper`、`frutiger`（及其他未识别值）统一解析为 `modern`；`gemini_reviewing` 解析为 `slate`；仅在渲染边界归一化，不改写用户持久化配置。
+
+### 2. PERF-002 性能排查与不可破坏契约清单
+
+**视觉层已落实的渲染性能自律（经全量 `.css` 静态核验）**
+
+- **零 `backdrop-filter`**：日期格、排期条、右键菜单、弹层与窗口容器均未启用实时毛玻璃滤镜，若 PERF-002 观测到异常 GPU 合成占用，优先排查 Electron/Chromium 窗口层或系统合成器而非 CSS 滤镜。
+- **零 `transition: all` / 零 `@keyframes` / 零 `will-change`**：所有微交互过渡限定具体属性（`background`、`color`、`border-color`、`opacity`、`transform`），时长采用 `--dur-fast: 90ms` / `--dur-normal: 130ms` 且响应 `@media (prefers-reduced-motion: reduce)` 自动归零；空闲状态下无常驻装饰动画或隐式 GPU 提升层。
+- **轻量化原生绘制**：使用 5px `::-webkit-scrollbar`（刻意不写 `scrollbar-width` 以保留 `::-webkit-scrollbar-button { display: none }` 隐藏 Windows 原生箭头）；数字、日期、统计与进度统一启用 `font-variant-numeric: tabular-nums` 防止数字变动引起布局抖动。
+- **保留增量渲染边界**：维持 `Day`、`Agenda`、`Flow`、`FlowWeek`、`Timeline` 的 `React.memo` 稳定 props；Global 右栏拖宽仅更新 CSS 变量 `--side`；同月重载保留已挂载 `Month` 防止整页闪刷；`calendar/vite.config.ts` 目前仍保留 `'react-dom/client': 'react-dom/profiling'` 别名供 PERF-002 采样，Phase 5 发版前应评估切回标准生产入口。
+
+**优化或重构时不得破坏的样式 / 交互耦合点**
+
+- **行内数据变量与状态属性**：`--item-color`（行内仅传递业务色供 `color-mix()` 与左色条消费）、Timeline 横条 `data-ink="light"|"dark"`（按相对亮度决定文字黑白与 `◆` 描边）、AI 聊天 `article[data-role="user"|"assistant"]`、以及 4F 排期拖拽依赖的 `.axis-name`、`.axis`、`.flow-week`、`.splitter`、`data-axis-day`、`data-record`、`data-entity`、`data-schedule`、`data-start`、`data-end`。
+- **防 Blink `<fieldset>` 滚动压缩容器**：`.event-editor .editor-scroll`（`editor.tsx`）与 `.settings-center .settings-scroll`（`settings.tsx`）必须保留在 `<fieldset>` 内部承担唯一纵向滚动，切勿将其合并回 `<fieldset>`，否则 Chromium 下会导致滚动高度塌陷、粘性底栏遮挡表单。
+- **独立设置窗边距隔离**：必须保留 `modern.css` 中的 `main:not(.compact):not(.workspace):not(.standalone-settings-host)` 与 `settings.css` 中的 `main.standalone-settings-host { position: fixed; inset: 0; padding: 0; }`，否则独立 `820×640` 设置窗会被旧调试样式的 `24px` padding 裁切。
+- **无边框窗口 `drag` / `no-drag` 热区**：Compact `<header>`、Global `.work-header`、独立设置窗 `.settings-header` 标记 `-webkit-app-region: drag`；所有按钮、输入框、菜单、`.record-menu`、`.agent-chat`、弹窗及排期手势区域显式标记 `-webkit-app-region: no-drag`，调整顶栏 DOM 层级时需维持该边界。
+- **基准与回归选择器契约**：`bench.mjs --settings` 依赖设置窗内 `dialog input[name=assistant_hotkey]`（当前位于外观/快捷键共享 `<form>` 内按需显隐）、8 个分类标签精确文本与 `output[role="status"]` 保存回显（`'已保存'`）。
+- **未来扩展挂点**：保持 `data-theme` / `data-color-mode` / `data-material` 三维属性与 `tokens.css` 注释占位块完整，新增样式一律消费语义 Token，不硬编码主色或背景色。
+
+### 3. Phase 5 打包与资源自检清单
+
+- **字体栈零外链**：`--font-sans` 仅使用 Windows 原生系统字体（`"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif`），无外链字体、无 `.woff2`/`.ttf` 静态打包需求。
+- **图标零外部路径**：所有界面图标均由 `calendar/icons.tsx` 内联编译进 JS bundle，无额外 `.svg`/`.png` 前端运行路径依赖（系统托盘图标仍由 Electron 主进程独立提供）。
+- **Vite 产物与 CSP 兼容**：`vite.config.ts` 配置 `base: './'` 与 `modulePreload: { polyfill: false }`，`npm --prefix experiments/windows-shell/calendar run build` 仅产出 `calendar/dist/index.html` 与 `calendar/dist/assets/*.{js,css}`（当前共 10 个本地文件，零外部请求）；与 `calendar/index.html` 严格 CSP（`default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:`）完全兼容（`'unsafe-inline'` 仅用于 `--item-color`、`--side`、Grid 轨道及右键菜单坐标等数据/几何行内样式）。Phase 5 打包仅需纳入 `calendar/dist/` 完整产物，无需额外搬运字体或图标目录，但正式发版前需复核 `vite.config.ts` 中 `react-dom/profiling` 别名及窗口背景初色配置。
+
+### 4. 已验收视觉变更速览（相对 Phase 4F 基线）
+
+- **Compact 固定尺寸与防误触**：主进程锁定宽度 `372 DIP`（`resizable: false`），高度随议程区展开/收起在 `696` / `498 DIP` 间切换并按当前显示器 `workArea` 夹紧（`minHeight: 315`）；固定日期格绘制高度消除 DDL 环裁切与收起留白；移除 Compact 月历滚轮切月；议程副标题展示 `timeLabel` 与有效日进度 `progress[i]`。
+- **Global 经典三栏与响应式折叠**：宽屏常驻左侧「事项分类」栏，`<=960px` 自动折叠进工具栏分类下拉，`<=740px` 右栏切换为下方堆叠；顶栏、月度统计次栏与三视图分段切换清晰分层；Modern 与 Slate 在 Flow/Timeline 排期块、周末/邻月列底色及 DDL 指示上形成明确视觉分化。
+- **统一窗口菜单与独立设置中心**：Compact 与 Global 顶栏统一采用 `···` 窗口菜单（含「设置」入口）；两处打开设置均唤起独立无边框 `820×640` 设置中心窗（`--settings-client`，不再连带拉起 Global）；设置中心改为左侧 8 项纵向导航（拆分「外观」与「快捷键」），「外观」支持改动即刻保存预览，「日期」重做为交互式「请假与放假管理」（支持选段、快捷天数与当月芯片一键移除），「远程」按绑定状态自动折叠配置表单并将兜底检测与手动 Worker Token 收进「高级连接设置」。
 

@@ -2,17 +2,20 @@
 
 当前发布版本为 v0.14.0，上一正式版为 `v0.13.1`（`adfc4af`）。发布从 `codex/v0140-integration` 和本地工作树 `build/v0140-integration` 完成。客户端功能来自 `133b3ff`，GitHub 主线治理来自 `05ece56`。云端运行时代码基线为 `a2b1d59`，由云端负责人维护。
 
-## Electron Phase 4G-2 · Slate 独立视觉语言与双主题联调（Pending Acceptance）
+## Electron Phase 4G · 视觉精修与双主题收口（GO，已移交 Astra）
 
-- **四项交互微调收口**：在 `9b81a39` 基础上修复完成/取消完成事项整页闪刷（`model.ts` 同月重载保留已挂载月历并在 `pending` 期间锁写、消除 Compact 底部加载条跳动）、消除光标滑过日程项时的底部横向滚动条闪动（`.agenda-actions` 保持 `overflow: hidden` 且容器显式 `overflow-x: hidden`）、将设置中心「外观」与「快捷键」拆分为独立左侧分区、通过独立无边框 `820×640` 设置中心窗口（`bridge-panel.js` / `bridge-preload.js` 最小权限受控路由）统一 Compact 与 Global 的设置尺寸且不再连带弹出 Global，并顺带修复周末今日胶囊文字对比度特异性问题。
-- **Phase 4G-2（Slate 独立视觉语言）**：在 `tokens.css` 与各组件样式中完整实现 `[data-theme="slate"]` 的「石板墨韵 · 静默无框 · 粉彩条带」体系——三阶冷润表面（`#FAFAF8` → `#FCFCFA` → `#FDFCF9`）、深石板墨字 `#0F172A`、靛蓝强调色 `#4F46E5`、Compact/Global 右上角极简红点 DDL、无描边静默次级控件、Global 暖杏周末列 `#FBF4ED` + 邻月冷灰 `#EDF0F3`、Flow `15%` 无硬框柔和粉彩排期块与 Timeline `22%` 粉彩浅底深字横条（含 `!` 紧急标识与锐利红菱形 `◆`），覆盖左侧导航设置中心、共享编辑器、AI 聊天、命令面板与统一窗口菜单。补齐前端 `normalizeTheme` 历史主题别名兜底（`aero`/`win7_aero`/`paper`/`frutiger` → `modern`，`gemini_reviewing` → `slate`）。
-- **验证与证据**：`tsc --noEmit && vite build` 通过；前端离线单测 13/13 通过（新增同月无闪重载与历史主题别名用例）；`bench.mjs` 全部 5 组 300 项套件（`--compact`、`--global`、`--settings`、`--editor`、`--chat`）全通；验证设置弹窗开启态下 `Modern ↔ Slate` 实时往返切换零残留。12 张 Slate 隔离实机截图保存于仓库外 `DesktopCalendar-UI-Research/screenshots/electron-4g2-slate/`，一键预览脚本为 `Launch-4G2-Electron-Slate.cmd`。待用户完成 Modern / Slate 双主题终验。[Phase 4G 视觉改造与双主题验收步骤](experiments/windows-shell/README.md#phase-4g-1--modern-视觉精修wave-1--2)
+- **阶段结论**：**GO**（2026-12-05）。Phase 4G（`4G-0` 视觉调研与隔离种子、`4G-1` 统一设计系统与 Modern 全视图精修、`4G-2` Slate 独立视觉语言与双主题联调，以及 Astra 发版前投影与工作区边界补丁 + 设置体验收尾）已全部通过真实 Windows Electron 人工验收。
+- **当前冻结代码基线**：`main` 分支 `ec04601`（在 Phase 4F 功能冻结 `482419c` 之上依次合入 `0f95697`、`540ce20`、`9b81a39`、`7f782be`，Astra 的议程时间/有效日进度投影与 Compact `workArea` 边界补丁 `7a97952`，以及独立 `820×640` 设置中心窗与外观即时生效/交互式日期管理 `46a759e`、`cebc347`、`ec04601`）。
+- **已验收范围**：
+  - **Modern & Slate 双主题统一设计系统**：`calendar/tokens.css` 统一管理语义变量与 `data-theme` / `data-color-mode` / `data-material` 正交挂点；`calendar/icons.tsx` 统一提供纯内联线性 SVG 图标；Modern 暖纸有框体系与 Slate「石板墨韵 · 静默无框 · 粉彩条带」共用同一组件树并支持实时无缝往返切换；前端 `normalizeTheme` 保留历史归档主题别名兼容（`aero`/`win7_aero`/`paper`/`frutiger` → `modern`，`gemini_reviewing` → `slate`）。
+  - **Compact 与 Global 最终布局收敛**：Compact 固定宽 `372 DIP`、随议程开关自动切换 `696` / `498 DIP` 高度并按当前显示器 `workArea` 夹紧，取消滚轮误触切月；Global 恢复宽屏经典三栏（`<=960px` 折叠分类栏）与双主题分化 Flow / Timeline；Compact 与 Global 统一顶栏 `···` 窗口菜单及独立 `820×640` 无边框设置中心窗（左侧 8 项纵向导航、`外观` 即时预览保存、`日期` 请假/放假区间与月度芯片管理、`远程` 渐进披露与高级设置折叠）。
+  - **离线与实机验证**：`tsc --noEmit && vite build` 通过；前端离线单测 `14/14` 通过；`bench.mjs` 全部 5 组 300 项性能/契约基准通过；70 张分阶段实机对照截图、隔离种子与启动脚本归档于仓库外 `E:\文稿\Codes\DesktopCalendar-UI-Research`。
+- **写入权交接与下一阶段**：Antigravity 已结束 Phase 4G 施工与现场清理，将 `main` 仓库根工作树的唯一写入权正式移交回 **Astra（Codex）**，按 **`PERF-002`（新旧架构综合性能对照实验）→ `Phase 5`（Windows 生产集成与打包发布）→ 首个 Electron 正式版** 推进。**Frosted 毛玻璃材质**与 **Dark Mode 深色模式**明确延期至首个 Electron 正式版之后的后续版本（已在 `tokens.css` 预留根属性与变量挂点）。交接时工作区继续保留原有的未暂存 `.gitignore` 修改。[Phase 4G 视觉交接说明（给 PERF-002 与 Phase 5）](experiments/windows-shell/README.md#phase-4g-视觉交接说明给-perf-002-与-phase-5)
 
-## Electron Phase 4G-1 · Modern 视觉精修（Wave 1 / 2 已通过前置检查）
-
-- **Wave 1（4G-1A/B，GO）**：检查点 `0f95697` 已通过用户真机人工验收，确立统一语义 Token 底座（`tokens.css`）、`1.5px` 线性 SVG 图标集（`icons.tsx`）与 Modern Compact 桌面挂件视觉基准。
-- **Wave 2（4G-1C/D，Pending Acceptance）**：在 `0f95697` 基础上完成 Modern 全量界面精修（Global 经典三栏工作台、共享 `<dialog>` 模态编辑器、AI 助理侧栏/独立窗口、命令面板与设置/提醒中心），并按首轮实机反馈完成 5 项定向微调：Compact 锁定固定宽度 `372 DIP`、展开 `696` / 收起 `498` 两档固定高度与固定日期格高（消除 DDL 环裁切与收起留白，禁用自由拖窄及滚轮误触切月）、统一 Compact 与 Global 顶栏 `···` 窗口菜单及「设置」入口、设置中心改为左侧纵向导航并加入 Modern/Slate 主题预览卡片、远程页按渐进披露重构（绑定成功后自动折叠服务器/激活码表单，将兜底检查与手动 Worker Token 收进「高级连接设置」）。未改 Python 后端、IPC 协议、preload、存储或版本号。
-- **离线与性能验证**：`node --check main.js`、`tsc --noEmit && vite build` 及 11 项前端离线单测全通；`bench.mjs` 全部 5 组 300 项套件（`--compact`、`--global`、`--settings`、`--editor`、`--chat`）全通，零额外业务 IPC、拖拽 `moveIPC=0`、切日提交数与契约零退化。待用户完成 Modern 全量真机人工验收后再启动 Phase 4G-2（Slate 专项视觉语言适配）。[Wave 1/2 视觉改动摘要与人工验收步骤](experiments/windows-shell/README.md#phase-4g-1--modern-视觉精修wave-1--2)
+### Phase 4G 分波里程碑摘要
+- **4G-1 Wave 1（`0f95697` · GO）**：建立 `tokens.css`、`icons.tsx` 与 Modern Compact 视觉基准。
+- **4G-1 Wave 2（`540ce20`、`9b81a39` · GO）**：完成 Modern Global 工作台、共享弹窗/编辑器/AI 聊天/命令面板与设置中心改造，以及首轮实机反馈微调。
+- **4G-2 & 收尾（`7f782be`、`7a97952`、`46a759e`、`cebc347`、`ec04601` · GO）**：完成 Slate 独立视觉语言、消除完成状态闪刷与悬停滚动条闪动、拆分「外观/快捷键」、补齐议程时间/进度投影与 `workArea` 约束，并落地独立设置窗、外观即时生效与交互式日期请假/放假管理。
 
 ## Electron Phase 4F · 功能冻结
 
