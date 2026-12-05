@@ -121,7 +121,7 @@ function isAttentionStatus(status:string):boolean{
 type BriefPreviewData={slot:string;at:string;count:number;titles:string[];progress:string}
 type DeliveryResult={channel:string;status:string;detail:string}
 
-export default function Settings({close,date}:{close:()=>void;date:string}){
+export default function Settings({close,date,standalone=false}:{close:()=>void;date:string;standalone?:boolean}){
   const [state,set]=useState<SettingsState>(),[tab,pick]=useState<TabId>('外观'),[message,notice]=useState(''),[busy,wait]=useState(false)
   const [day,setDay]=useState<Awaited<ReturnType<typeof client.day>>>(),[end,setEnd]=useState(date),[dayChoice,chooseDay]=useState('')
   const [rows,showRows]=useState<Awaited<ReturnType<typeof client.reminders>>>()
@@ -143,10 +143,17 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
   },[date,tab])
 
   useEffect(()=>{
-    active.current=true;box.current?.showModal()
-    client.read().then(s=>{if(active.current)set(s)}).catch(e=>{if(active.current)notice(String(e))})
-    return ()=>{active.current=false}
-  },[])
+    active.current=true
+    if(!standalone)box.current?.showModal()
+    const start=standalone&&window.bridge?.connect?window.bridge.connect().then(()=>client.read()):client.read()
+    start.then(s=>{if(active.current)set(s)}).catch(e=>{if(active.current)notice(String(e))})
+    if(!standalone)return ()=>{active.current=false}
+    const onKey=(e:KeyboardEvent)=>{
+      if(e.key==='Escape'&&!(e.target instanceof Element&&e.target.closest('input,select,textarea')))close()
+    }
+    window.addEventListener('keydown',onKey)
+    return ()=>{active.current=false;window.removeEventListener('keydown',onKey)}
+  },[standalone,close])
 
   useEffect(()=>{
     if(tab!=='远程')return
@@ -201,8 +208,8 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
   const remoteHeroTone=remoteError?'danger':remoteOnline?'ok':remoteBound?'accent':'neutral'
   const remoteHeroTitle=!remoteBound?'尚未绑定设备':!remoteEnabled?'远程服务已关闭':remoteOnline?'实时在线':remoteError?'连接异常':'已绑定'
 
-  return (
-    <dialog className="settings-center" ref={box} aria-label="设置中心" onCancel={close}>
+  const content=(
+    <>
       <header className="settings-header">
         <div className="settings-title-group">
           <span className="settings-title-icon"><SettingsIcon size={15}/></span>
@@ -1229,6 +1236,16 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
           </footer>
         </div>
       </div>
+    </>
+  )
+
+  if(standalone){
+    return <div className="settings-center" data-standalone="true" role="dialog" aria-label="设置中心">{content}</div>
+  }
+
+  return (
+    <dialog className="settings-center" ref={box} aria-label="设置中心" onCancel={close}>
+      {content}
     </dialog>
   )
 }

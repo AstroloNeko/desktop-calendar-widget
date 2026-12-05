@@ -128,12 +128,9 @@ function App(){
   const showSystemFooter=!compact||Boolean(view.error||message||infoError||!m||window.bridge.fixtureDate)
 
   const openSettings=useCallback(()=>{
-    if(window.calendarHost?.mode==='compact'&&window.compactShell){
-      try{
-        localStorage.setItem('calendar.openSettings',JSON.stringify({date:selected,returnToCompact:true,at:Date.now()}))
-        window.compactShell.act('switch')
-        return
-      }catch{/* Fallback to local dialog if storage is unavailable */}
+    if(window.calendarSettings?.openWindow){
+      void window.calendarSettings.openWindow(selected).catch(e=>msg(String(e)))
+      return
     }
     setSettingsOpen(true)
   },[selected])
@@ -366,6 +363,7 @@ function App(){
 
 declare global {interface Window {calendarHost?:{mode:'compact'|'global';active():Promise<boolean>;onActive(f:(v:boolean)=>void):()=>void}}}
 const Chat=lazy(()=>import('./chat'))
+const SettingsWindow=lazy(()=>import('./settings'))
 const Workspace=lazy(()=>import('./workspace'))
 function StandaloneChat(){
   const appearance=useAppearance()
@@ -376,6 +374,21 @@ function StandaloneChat(){
     document.documentElement.dataset.material='solid'
   },[theme])
   return <main className="workspace" data-theme={theme} data-color-mode="light" data-material="solid"><Suspense fallback={null}><Chat/></Suspense></main>
+}
+function StandaloneSettings(){
+  const appearance=useAppearance()
+  const theme=normalizeTheme(appearance?.theme)
+  const [date,setDate]=useState(()=>window.calendarSettings?.initialDate||today())
+  useEffect(()=>{
+    document.documentElement.dataset.theme=theme
+    document.documentElement.dataset.colorMode='light'
+    document.documentElement.dataset.material='solid'
+  },[theme])
+  useEffect(()=>window.calendarSettings?.onDate?.(d=>setDate(d)),[])
+  const close=useCallback(()=>{window.close()},[])
+  return <main className="standalone-settings-host" data-theme={theme} data-color-mode="light" data-material="solid">
+    <Suspense fallback={null}><SettingsWindow standalone date={date} close={close}/></Suspense>
+  </main>
 }
 function Host(){
   const host=window.calendarHost
@@ -388,6 +401,7 @@ function Host(){
     return ()=>{changed=true;off()}
   },[host])
   if(window.calendarAgent?.standalone)return <StandaloneChat/>
+  if(window.calendarSettings?.standalone)return <StandaloneSettings/>
   if(!active)return null
   return host?.mode==='global'?<Suspense fallback={<p>正在打开工作台…</p>}><Workspace/></Suspense>:<App/>
 }

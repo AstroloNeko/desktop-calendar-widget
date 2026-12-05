@@ -14,10 +14,12 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   let globalWindow
   let panel
   let chatWindow
+  let settingsWindow
   let connecting
   let maintaining=false, settingsBusy=false
   function publish(channel, data) {
     if(chatWindow && !chatWindow.isDestroyed())chatWindow.webContents.send(channel,data)
+    if(settingsWindow && !settingsWindow.isDestroyed())settingsWindow.webContents.send(channel,data)
     if(globalWindow && !globalWindow.isDestroyed())globalWindow.webContents.send(channel,data)
     if (compact && !compact.isDestroyed()) compact.webContents.send(channel,data)
     if (panel && !panel.isDestroyed()) panel.webContents.send(channel, data)
@@ -42,8 +44,10 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
     saveRemote:['payload','version'],remoteBind:['url','code','version'],remoteUnbind:['version'],manageFile:['action']})
   const settingsActions = new Set(['saveAppearance','saveReminders','saveProvider','saveRemote','remoteBind',
     'remoteUnbind','remoteHealth','remoteCheck','copyLocalToken','clearProvider','providerCheck','testDelivery','manageFile'])
+  const settingsWindowMethods = new Set(['connect','appearanceState','settingsState','holidayLabels','releaseHistory',
+    'dayStatus','setDayStatus','reminderStatus','cancelSnooze','remoteHistory','briefPreview','deliveryTests',...settingsActions])
   const session=['sid','version']
-  Object.assign(shapes,{agentWindow:['sid'],agentState:['sid','page'],agentResult:['sid','epoch','kind','ref'],agentNew:session,agentClear:session,
+  Object.assign(shapes,{settingsWindow:['date'],agentWindow:['sid'],agentState:['sid','page'],agentResult:['sid','epoch','kind','ref'],agentNew:session,agentClear:session,
     agentSend:[...session,'message','request'],agentSelect:[...session,'candidate'],
     agentConfirm:[...session,'operation','revision'],agentCancel:[...session,'operation','revision']})
   for (const [method, required] of Object.entries(shapes)) {
@@ -51,8 +55,10 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       const trusted = (window, address) => window && event.sender === window.webContents &&
         event.senderFrame === window.webContents.mainFrame && event.senderFrame.url === address
       if (!trusted(panel,url) && !trusted(calendar,calendarUrl) && !trusted(compact,calendarUrl) &&
-          !trusted(globalWindow,calendarUrl) && !(trusted(chatWindow,calendarUrl) && (method.startsWith('agent')||method==='connect'||method==='appearanceState'))) throw new Error('unauthorized_frame')
-      if(settingsActions.has(method) && !trusted(compact,calendarUrl) && !trusted(globalWindow,calendarUrl))
+          !trusted(globalWindow,calendarUrl) &&
+          !(trusted(chatWindow,calendarUrl) && (method.startsWith('agent')||method==='connect'||method==='appearanceState')) &&
+          !(trusted(settingsWindow,calendarUrl) && settingsWindowMethods.has(method))) throw new Error('unauthorized_frame')
+      if(settingsActions.has(method) && !trusted(compact,calendarUrl) && !trusted(globalWindow,calendarUrl) && !trusted(settingsWindow,calendarUrl))
         throw new Error('unauthorized_frame')
       let keys=required
       if(method==='create' && p && Object.hasOwn(p,'kind'))keys=[...required,'kind','color']
@@ -103,6 +109,11 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
           return result
         }finally{keys?.rollback();settingsBusy=false}
       }
+      if(method==='settingsWindow'){
+        if((!trusted(compact,calendarUrl)&&!trusted(globalWindow,calendarUrl))||!/^\d{4}-\d{2}-\d{2}$/.test(p.date))throw new Error('invalid_settings_window_request')
+        openSettings(p.date)
+        return true
+      }
       if(method==='agentWindow'){
         if(!trusted(globalWindow,calendarUrl)||!/^[a-zA-Z0-9_-]{16,64}$/.test(p.sid))throw new Error('invalid_chat_window_request')
         openChat(p.sid)
@@ -152,9 +163,23 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
     finally{
       try{await bridge.stop()}finally{
         maintaining=false
-        for(const win of [compact,globalWindow,chatWindow,panel,calendar])if(win&&!win.isDestroyed())win.webContents.reload()
+        for(const win of [compact,globalWindow,chatWindow,settingsWindow,panel,calendar])if(win&&!win.isDestroyed())win.webContents.reload()
       }
     }
+  }
+  function openSettings(date) {
+    if(settingsWindow && !settingsWindow.isDestroyed()){
+      if(date)settingsWindow.webContents.send('settings-date',date)
+      if(settingsWindow.isMinimized())settingsWindow.restore()
+      settingsWindow.show();settingsWindow.focus();return
+    }
+    settingsWindow=new BrowserWindow({title:'设置中心 · 桌面月历',width:820,height:640,minWidth:680,minHeight:500,frame:false,backgroundColor:'#f5f4ef',
+      webPreferences:{preload:path.join(__dirname,'bridge-preload.js'),sandbox:true,
+        contextIsolation:true,nodeIntegration:false,additionalArguments:['--settings-client',...(date?['--settings-date='+date]:[])]}})
+    settingsWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+    settingsWindow.webContents.on('will-navigate',event=>event.preventDefault())
+    settingsWindow.on('closed',()=>{settingsWindow=null})
+    settingsWindow.loadFile(calendarFile)
   }
   function openChat(sid) {
       if(chatWindow){if(sid)chatWindow.webContents.send('agent-session',sid);if(chatWindow.isMinimized())chatWindow.restore();chatWindow.show();chatWindow.focus();return}
@@ -168,6 +193,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
     }
   return {
     openChat,
+    openSettings,
     attachGlobal(win) { globalWindow=win },
     attachCompact(win) { compact = win },
     openCalendar() {

@@ -28,6 +28,15 @@ for(const [key,channel] of [['onAppearance','appearance-change'],['onRemote','re
     return ()=>ipcRenderer.removeListener(channel,fn)
   }
 }
+settings.standalone=process.argv.includes('--settings-client')
+settings.openWindow=date=>ipcRenderer.invoke('bridge-settingsWindow',{date})
+if(settings.standalone){
+  let currentDate=process.argv.find(arg=>arg.startsWith('--settings-date='))?.slice('--settings-date='.length)||''
+  let dateListener
+  ipcRenderer.on('settings-date',(_e,date)=>{currentDate=date;dateListener?.(date)})
+  settings.initialDate=currentDate
+  settings.onDate=fn=>{dateListener=fn;if(currentDate)fn(currentDate);return ()=>{dateListener=undefined}}
+}
 contextBridge.exposeInMainWorld('calendarSettings',settings)
 api.setSidebar=params=>ipcRenderer.invoke('bridge-setSidebar',params)
 api.commandSearch=params=>ipcRenderer.invoke('bridge-commandSearch',params)

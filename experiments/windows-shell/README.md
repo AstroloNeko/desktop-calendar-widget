@@ -361,7 +361,7 @@ npm.cmd --prefix experiments/windows-shell run agent:stop
 - **交互体验微调**：
   - `model.ts` / `app.tsx`：同月重载时保留已挂载的 `Month` 实例（仍由 `view.pending` 阻断并发写操作），并取消 Compact 已挂载后的加载底栏弹出，彻底消除勾选完成/取消完成时的整页闪刷与跳动。
   - `compact.css` / `workspace.css`：`.agenda-actions` 在 `:hover` / `:focus-within` 过渡期间保持 `overflow: hidden` 且各纵向列表容器显式设定 `overflow-x: hidden`，消除光标滑过事项时底部横向滚动条闪动；同时修复周末恰逢今日时 Global 月历/Flow 今日胶囊文字被周末色覆盖的 CSS 特异性问题。
-  - `app.tsx` / `workspace.tsx` / `settings.tsx` / `icons.tsx`：设置中心拆分独立的「外观」与「快捷键」左侧分区（共 8 项，保持 `saveAppearance` 与 `bench.mjs --settings` 完整兼容）；Compact 点击设置时自动经共享 Global 窗打开同规格 `820×636` 设置中心，关闭后平滑切回 Compact（零改动 `main.js` / `preload` / IPC / Python 后端）。
+  - `bridge-panel.js` / `bridge-preload.js` / `app.tsx` / `workspace.tsx` / `settings.tsx` / `icons.tsx`：设置中心拆分独立的「外观」与「快捷键」左侧分区（共 8 项，保持 `saveAppearance` 与 `bench.mjs --settings` 完整兼容）；参照独立 AI 窗模式新增独立无边框 `820×640` 设置中心窗口（`--settings-client`，最小权限帧校验），Compact 与 Global 点设置均直接打开统一大窗且不再连带弹出 Global。
 - **Slate 独立视觉语言（纯 `[data-theme="slate"]` CSS 驱动，零复制组件树）**：
   - 核心色板：`#FAFAF8` → `#FCFCFA` → `#FDFCF9` 冷润三阶表面、深石板墨字 `#0F172A`、靛蓝 `#4F46E5` / `#EEF2FF`、静默无硬描边次级控件与输入框（`#F0F1EF`）。
   - Compact 与 Global 特征分化：隐藏 Modern DDL 环与整格红框，改用日期旁极简鲜红圆点（`#DC2626`）；Global 周末列采用暖杏色 `#FBF4ED`、邻月列采用冷灰 `#EDF0F3`；Flow 采用 `~15%` 无硬框柔和粉彩排期块；Timeline 采用 `~22%` 柔和粉彩横条配深石板色高对比文字、无光晕锐利红菱形 `◆` 与 `!` 紧急标记。

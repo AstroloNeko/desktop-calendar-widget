@@ -27,6 +27,38 @@
   flex-direction: column;
 }
 
+.standalone-settings-host {
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg-window);
+}
+
+.settings-center[data-standalone="true"] {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  max-width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+  margin: 0;
+  border: 1px solid var(--border-window);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.settings-center[data-standalone="true"] .settings-header,
+.settings-center[data-standalone="true"] .settings-title-group,
+.settings-center[data-standalone="true"] .settings-title-group * {
+  -webkit-app-region: drag;
+}
+
+.settings-center[data-standalone="true"] .settings-header button {
+  -webkit-app-region: no-drag;
+}
+
 .settings-center *,
 .settings-center *::before,
 .settings-center *::after,

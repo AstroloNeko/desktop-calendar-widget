@@ -66,8 +66,6 @@ export default function Workspace(){
   const [width,setWidth]=useState(280),[opened,open]=useState(true)
   const [catOpen,setCatOpen]=useState(true)
   const [settingsOpen,setSettingsOpen]=useState(false)
-  const [settingsDate,setSettingsDate]=useState<string|null>(null)
-  const returnToCompact=useRef(false)
   const [message,msg]=useState(''),[retry,again]=useReducer(n=>n+1,0)
   const [pinned,pin]=useState(false)
   const [currentDay,setCurrentDay]=useState(today)
@@ -193,36 +191,13 @@ export default function Workspace(){
     schedule?.weeks?.flatMap(w=>w.blocks).find(b=>b.item.id===selected)?.item
   const dayItem=rows.find(r=>r.id===selected)
   const startEdit=management.openRow
-  useEffect(()=>{
-    const consumePendingSettings=()=>{
-      try{
-        const raw=localStorage.getItem('calendar.openSettings')
-        if(!raw)return
-        localStorage.removeItem('calendar.openSettings')
-        const parsed=JSON.parse(raw) as {date?:string;returnToCompact?:boolean;at?:number}
-        if(parsed.at&&Date.now()-parsed.at>15000)return
-        if(parsed.date)setSettingsDate(parsed.date)
-        returnToCompact.current=Boolean(parsed.returnToCompact)
-        setSettingsOpen(true)
-      }catch{/* Ignore malformed storage handoff */}
+  const openSettings=useCallback(()=>{
+    if(window.calendarSettings?.openWindow){
+      void window.calendarSettings.openWindow(date).catch(e=>msg(String(e)))
+      return
     }
-    consumePendingSettings()
-    const onStorage=(e:StorageEvent)=>{
-      if(e.key==='calendar.openSettings'&&e.newValue)consumePendingSettings()
-    }
-    window.addEventListener('storage',onStorage)
-    return ()=>window.removeEventListener('storage',onStorage)
-  },[])
-  const handleSettingsOpenChange=useCallback((next:boolean)=>{
-    setSettingsOpen(next)
-    if(!next){
-      setSettingsDate(null)
-      if(returnToCompact.current){
-        returnToCompact.current=false
-        window.compactShell?.act('switch')
-      }
-    }
-  },[])
+    setSettingsOpen(true)
+  },[date])
   const prefs=useAppearance()
   useCalendarKeys(prefs,date,navigate,move,()=>management.open('event'),management.runHistory)
   const theme=normalizeTheme(prefs?.theme||settings?.theme)
@@ -314,7 +289,7 @@ export default function Workspace(){
           layer={{pinned,autoLower:false}}
           canEdit={canEdit}
           changeTheme={()=>void settingsClient.quick({theme:theme==='modern'?'slate':'modern'}).catch(e=>msg(String(e)))}
-          onOpenSettings={()=>setSettingsOpen(true)}
+          onOpenSettings={openSettings}
           pin={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(String(e)))}
           opacity={()=>void settingsClient.quick({opacity:prefs?.opacity===.92?1:.92}).catch(e=>msg(String(e)))}
           onCategories={()=>management.open('categories')}
@@ -329,7 +304,7 @@ export default function Workspace(){
         </button>
       </nav>
     </header>
-    <SettingsEntry date={settingsDate??date} open={settingsOpen} onOpenChange={handleSettingsOpenChange} renderTrigger={()=>null}/>
+    <SettingsEntry date={date} open={settingsOpen} onOpenChange={setSettingsOpen} renderTrigger={()=>null}/>
 
     {management.overlay}
 

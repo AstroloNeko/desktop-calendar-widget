@@ -29,6 +29,10 @@ interface SettingsAPI {
   remoteCheck():Promise<boolean>;providerCheck():Promise<boolean>;manageFile(p:{action:string}):Promise<boolean>
   holidayLabels(p:{date:string}):Promise<Record<string,string>>
   onAppearance(fn:(prefs:Appearance)=>void):()=>void;onRemote(fn:(data:{status:string})=>void):()=>void
+  standalone?:boolean
+  initialDate?:string
+  onDate?(fn:(date:string)=>void):()=>void
+  openWindow?(date:string):Promise<boolean>
 }
 interface Write {version:string;payload:string}
 declare global {interface Window{calendarSettings:SettingsAPI}}

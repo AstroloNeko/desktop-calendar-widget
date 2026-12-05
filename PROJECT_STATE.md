@@ -4,7 +4,7 @@
 
 ## Electron Phase 4G-2 · Slate 独立视觉语言与双主题联调（Pending Acceptance）
 
-- **四项交互微调收口**：在 `9b81a39` 基础上修复完成/取消完成事项整页闪刷（`model.ts` 同月重载保留已挂载月历并在 `pending` 期间锁写、消除 Compact 底部加载条跳动）、消除光标滑过日程项时的底部横向滚动条闪动（`.agenda-actions` 保持 `overflow: hidden` 且容器显式 `overflow-x: hidden`）、将设置中心「外观」与「快捷键」拆分为独立左侧分区、Compact 打开设置经共享 Global 窗呈现统一 `820×636` 尺寸（关闭后自动切回 Compact，零改动 `main.js`/IPC/后端），并顺带修复周末今日胶囊文字对比度特异性问题。
+- **四项交互微调收口**：在 `9b81a39` 基础上修复完成/取消完成事项整页闪刷（`model.ts` 同月重载保留已挂载月历并在 `pending` 期间锁写、消除 Compact 底部加载条跳动）、消除光标滑过日程项时的底部横向滚动条闪动（`.agenda-actions` 保持 `overflow: hidden` 且容器显式 `overflow-x: hidden`）、将设置中心「外观」与「快捷键」拆分为独立左侧分区、通过独立无边框 `820×640` 设置中心窗口（`bridge-panel.js` / `bridge-preload.js` 最小权限受控路由）统一 Compact 与 Global 的设置尺寸且不再连带弹出 Global，并顺带修复周末今日胶囊文字对比度特异性问题。
 - **Phase 4G-2（Slate 独立视觉语言）**：在 `tokens.css` 与各组件样式中完整实现 `[data-theme="slate"]` 的「石板墨韵 · 静默无框 · 粉彩条带」体系——三阶冷润表面（`#FAFAF8` → `#FCFCFA` → `#FDFCF9`）、深石板墨字 `#0F172A`、靛蓝强调色 `#4F46E5`、Compact/Global 右上角极简红点 DDL、无描边静默次级控件、Global 暖杏周末列 `#FBF4ED` + 邻月冷灰 `#EDF0F3`、Flow `15%` 无硬框柔和粉彩排期块与 Timeline `22%` 粉彩浅底深字横条（含 `!` 紧急标识与锐利红菱形 `◆`），覆盖左侧导航设置中心、共享编辑器、AI 聊天、命令面板与统一窗口菜单。补齐前端 `normalizeTheme` 历史主题别名兜底（`aero`/`win7_aero`/`paper`/`frutiger` → `modern`，`gemini_reviewing` → `slate`）。
 - **验证与证据**：`tsc --noEmit && vite build` 通过；前端离线单测 13/13 通过（新增同月无闪重载与历史主题别名用例）；`bench.mjs` 全部 5 组 300 项套件（`--compact`、`--global`、`--settings`、`--editor`、`--chat`）全通；验证设置弹窗开启态下 `Modern ↔ Slate` 实时往返切换零残留。12 张 Slate 隔离实机截图保存于仓库外 `DesktopCalendar-UI-Research/screenshots/electron-4g2-slate/`，一键预览脚本为 `Launch-4G2-Electron-Slate.cmd`。待用户完成 Modern / Slate 双主题终验。[Phase 4G 视觉改造与双主题验收步骤](experiments/windows-shell/README.md#phase-4g-1--modern-视觉精修wave-1--2)
 
