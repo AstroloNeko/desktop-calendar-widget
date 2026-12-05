@@ -356,3 +356,16 @@ npm.cmd --prefix experiments/windows-shell run agent:stop
 - **验证结果（2026-12-05）**：`node --check main.js` 与 `tsc --noEmit && vite build` 通过；4 组前端离线单测（11/11）通过；`bench.mjs` 全部 5 组 300 项套件通过（`--compact` 切日 `60` 格/`30` 议程/零投影查询、`--global` 点击/切日/拖宽零业务查询、`--settings` 零日历查询与 DOM 变更、`--editor` 拖拽 16 步 `moveIPC=0`、`--chat` 收发消息零工作台中心 DOM 变更）。全量隔离验收截图保存于仓库外 `DesktopCalendar-UI-Research/screenshots/electron-4g1-modern-global/` 及 `electron-4g1-wave2/feedback-qa/`。
 - **人工验收**：运行仓库外隔离脚本 `E:\文稿\Codes\DesktopCalendar-UI-Research\fixtures\Launch-4G1-Electron-Global.cmd`（或仓库内 `npm.cmd --prefix experiments/windows-shell run agent`），依次核对 Compact 展开/收起固定尺寸切换无 DDL 环裁切与留白、滚轮不再误触切月、Compact 与 Global 统一的 `···` 窗口菜单（含「设置」）、Global 三视图与右键菜单、以及设置中心左侧纵向导航、「外观」主题预览卡片与「远程」渐进披露折叠层级。
 
+## Phase 4G-2 · Slate 独立视觉语言与双主题联调（Pending Acceptance）
+
+- **交互体验微调**：
+  - `model.ts` / `app.tsx`：同月重载时保留已挂载的 `Month` 实例（仍由 `view.pending` 阻断并发写操作），并取消 Compact 已挂载后的加载底栏弹出，彻底消除勾选完成/取消完成时的整页闪刷与跳动。
+  - `compact.css` / `workspace.css`：`.agenda-actions` 在 `:hover` / `:focus-within` 过渡期间保持 `overflow: hidden` 且各纵向列表容器显式设定 `overflow-x: hidden`，消除光标滑过事项时底部横向滚动条闪动；同时修复周末恰逢今日时 Global 月历/Flow 今日胶囊文字被周末色覆盖的 CSS 特异性问题。
+  - `app.tsx` / `workspace.tsx` / `settings.tsx` / `icons.tsx`：设置中心拆分独立的「外观」与「快捷键」左侧分区（共 8 项，保持 `saveAppearance` 与 `bench.mjs --settings` 完整兼容）；Compact 点击设置时自动经共享 Global 窗打开同规格 `820×636` 设置中心，关闭后平滑切回 Compact（零改动 `main.js` / `preload` / IPC / Python 后端）。
+- **Slate 独立视觉语言（纯 `[data-theme="slate"]` CSS 驱动，零复制组件树）**：
+  - 核心色板：`#FAFAF8` → `#FCFCFA` → `#FDFCF9` 冷润三阶表面、深石板墨字 `#0F172A`、靛蓝 `#4F46E5` / `#EEF2FF`、静默无硬描边次级控件与输入框（`#F0F1EF`）。
+  - Compact 与 Global 特征分化：隐藏 Modern DDL 环与整格红框，改用日期旁极简鲜红圆点（`#DC2626`）；Global 周末列采用暖杏色 `#FBF4ED`、邻月列采用冷灰 `#EDF0F3`；Flow 采用 `~15%` 无硬框柔和粉彩排期块；Timeline 采用 `~22%` 柔和粉彩横条配深石板色高对比文字、无光晕锐利红菱形 `◆` 与 `!` 紧急标记。
+  - 历史归档主题兼容：`settings-client.ts` 增加 `normalizeTheme`（`aero` / `win7_aero` / `paper` / `frutiger` → `modern`，`gemini_reviewing` → `slate`），并由 `model.test.mjs` 离线单测覆盖。
+- **验证结果（2026-12-05）**：`tsc --noEmit && vite build` 通过；前端离线单测 13/13 通过；`bench.mjs` 全部 5 组 300 项套件（`--compact` / `--global` / `--settings` / `--editor` / `--chat`）全通过，双主题切换延迟与零额外业务 IPC 均零退化；12 张 Slate 隔离实机截图（含 192 DPI 原生 Electron Compact 与 Global 全视图/设置/编辑器/命令面板）已归档于仓库外 `DesktopCalendar-UI-Research/screenshots/electron-4g2-slate/`，测试结束残留 `electron.exe` 数为 `0`。
+- **一键隔离预览 Slate**：双击或运行 `E:\文稿\Codes\DesktopCalendar-UI-Research\fixtures\Launch-4G2-Electron-Slate.cmd`（Modern 预览入口继续使用 `Launch-4G1-Electron-Global.cmd`），可在 `···` 窗口菜单或「设置 → 外观」实时往返切换 `Modern ↔ Slate` 进行双主题终验。
+

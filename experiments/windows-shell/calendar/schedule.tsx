@@ -213,6 +213,7 @@ export const Timeline=memo(function Timeline({data,today,selected,date,choose,pi
               style={{gridRow:i+2,gridColumn:col(start)+' / '+(col(end)+1),'--item-color':item.color} as CSSProperties}
               onClick={()=>pick(item,start)}
             >
+              {item.kind==='urgent'&&<span className="axis-urgent" aria-label="紧急">!</span>}
               {spanDays>=2&&<span className="axis-seg-label">{item.title}</span>}
               {hasDdl&&<span className="axis-ddl" aria-label="截止日">◆</span>}
             </button>

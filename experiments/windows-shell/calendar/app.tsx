@@ -1,7 +1,7 @@
 import {lazy,Profiler,Suspense,useCallback,useEffect,useLayoutEffect,useReducer,useRef,useState,type CSSProperties} from 'react'
 import {createRoot} from 'react-dom/client'
 import {View,type API,type Row} from './model'
-import {settingsClient,useAppearance} from './settings-client'
+import {normalizeTheme,settingsClient,useAppearance} from './settings-client'
 import {useCalendarKeys} from './shortcuts'
 import {CommandPanel} from './command-panel'
 import {SettingsEntry} from './settings-entry'
@@ -63,7 +63,7 @@ function App(){
   const layer=useWindowLayer()
   const {info,error:infoError}=useCompactInfo(view.ddlVersion,Boolean(m))
   const prefs=useAppearance()
-  const theme=prefs?.theme??info?.theme??'modern'
+  const theme=normalizeTheme(prefs?.theme??info?.theme)
   const agendaOpen=!compact||(prefs?.agenda_open??info?.agendaOpen??true)
 
   useEffect(()=>{
@@ -125,7 +125,18 @@ function App(){
   const selectedRows=m?.cells[i]??empty
   const kindLabel=KIND_LABELS.find(x=>x.id===kind)?.label??'一般'
   const layerText=layer.pinned?'置顶':layer.autoLower?'桌面层':'普通'
-  const showSystemFooter=!compact||Boolean(view.error||message||infoError||view.pending||!m||window.bridge.fixtureDate)
+  const showSystemFooter=!compact||Boolean(view.error||message||infoError||!m||window.bridge.fixtureDate)
+
+  const openSettings=useCallback(()=>{
+    if(window.calendarHost?.mode==='compact'&&window.compactShell){
+      try{
+        localStorage.setItem('calendar.openSettings',JSON.stringify({date:selected,returnToCompact:true,at:Date.now()}))
+        window.compactShell.act('switch')
+        return
+      }catch{/* Fallback to local dialog if storage is unavailable */}
+    }
+    setSettingsOpen(true)
+  },[selected])
 
   const handleCommandActivate=(r:{kind:string;id:string;date:string})=>{
     if(r.kind==='event'||r.kind==='date'){go(r.date);if(r.kind==='event')management.open('event',r.id)}
@@ -170,7 +181,7 @@ function App(){
             layer={layer}
             canEdit={Boolean(m)}
             changeTheme={()=>void quick({theme:theme==='modern'?'slate':'modern'})}
-            onOpenSettings={()=>setSettingsOpen(true)}
+            onOpenSettings={openSettings}
             pin={()=>void quick({window_mode:prefs?.window_mode==='pinned'?'desktop':'pinned'})}
             opacity={()=>void quick({opacity:prefs?.opacity===.92?1:.92})}
             onCategories={()=>management.open('categories')}
@@ -333,7 +344,7 @@ function App(){
               date={selected}
               open={settingsOpen}
               onOpenChange={setSettingsOpen}
-              renderTrigger={openSettings=>(
+              renderTrigger={()=>(
                 <button type="button" className="dock-icon" title="设置" aria-label="设置" onClick={openSettings}>
                   <SettingsIcon size={13}/>
                 </button>
@@ -358,7 +369,7 @@ const Chat=lazy(()=>import('./chat'))
 const Workspace=lazy(()=>import('./workspace'))
 function StandaloneChat(){
   const appearance=useAppearance()
-  const theme=appearance?.theme??'modern'
+  const theme=normalizeTheme(appearance?.theme)
   useEffect(()=>{
     document.documentElement.dataset.theme=theme
     document.documentElement.dataset.colorMode='light'

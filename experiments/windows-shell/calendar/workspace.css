@@ -675,6 +675,7 @@
 .workspace .cat-list {
   flex: 1 1 auto;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   display: flex;
@@ -906,7 +907,7 @@
 }
 
 .workspace .day[data-deadline="true"] {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ddl-ring) 55%, transparent);
+  box-shadow: var(--ddl-day-cell-shadow);
 }
 
 .workspace .day:hover:not(:disabled) {
@@ -965,7 +966,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.workspace .day[data-weekend="true"]:not(.outside) .day-num strong {
+.workspace .day[data-weekend="true"]:not(.outside):not([aria-current="date"]) .day-num strong {
   color: var(--weekend-fg);
 }
 
@@ -1119,6 +1120,7 @@
 .workspace .flow-weeks {
   flex: 1 1 auto;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   display: flex;
@@ -1182,7 +1184,7 @@
 }
 
 .workspace .flow-date[data-ddl-day="true"] {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ddl-ring) 60%, transparent);
+  box-shadow: var(--ddl-day-cell-shadow);
 }
 
 .workspace .flow-date:hover:not(:disabled) {
@@ -1224,7 +1226,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.workspace .flow-date[data-weekend="true"]:not([data-outside="true"]) .flow-day-num {
+.workspace .flow-date[data-weekend="true"]:not([data-outside="true"]):not([data-today="true"]) .flow-day-num {
   color: var(--weekend-fg);
 }
 
@@ -1494,7 +1496,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.workspace .axis-day[data-weekend="true"] .axis-day-num {
+.workspace .axis-day[data-weekend="true"]:not([data-today="true"]) .axis-day-num {
   color: var(--weekend-fg);
 }
 
@@ -1675,6 +1677,14 @@
   text-align: left;
 }
 
+.workspace .axis-urgent {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  color: inherit;
+}
+
 .workspace .axis-ddl {
   flex: 0 0 auto;
   font-size: 11px;
@@ -1851,6 +1861,7 @@
 .workspace .side-body {
   flex: 1 1 auto;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   display: flex;
@@ -2016,6 +2027,8 @@
 }
 
 .workspace .agenda article {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2162,6 +2175,8 @@
   align-items: center;
   gap: 2px;
   max-width: 0;
+  padding: 2px 0;
+  margin: -2px 0;
   overflow: hidden;
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-standard), max-width var(--dur-fast) var(--ease-standard);
@@ -2169,8 +2184,10 @@
 
 .workspace .agenda article:hover .agenda-actions,
 .workspace .agenda article:focus-within .agenda-actions {
-  max-width: 52px;
-  overflow: visible;
+  max-width: 56px;
+  padding: 2px;
+  margin: -2px;
+  overflow: hidden;
   opacity: 1;
 }
 
@@ -2338,4 +2355,190 @@
   .workspace .work-stats {
     display: none;
   }
+}
+
+/* ==========================================================================
+   Slate Theme Personality — Global Workbench (Phase 4G-2)
+   Quiet borderless controls, minimalist crimson DDL dots,
+   15% borderless pastel Flow blocks & 22% soft pastel Timeline bars
+   ========================================================================== */
+[data-theme="slate"].workspace .nav-cluster {
+  background: transparent;
+  border-color: transparent;
+}
+
+[data-theme="slate"].workspace .nav-cluster button:hover:not(:disabled) {
+  background: var(--state-hover);
+}
+
+[data-theme="slate"].workspace .month-picker {
+  background: var(--surface-secondary);
+  border-color: transparent;
+}
+
+[data-theme="slate"].workspace .month-picker:hover {
+  background: var(--state-hover);
+  border-color: transparent;
+}
+
+[data-theme="slate"].workspace .month-picker:focus {
+  background: var(--surface-input);
+  border-color: var(--accent);
+}
+
+[data-theme="slate"].workspace .hdr-btn,
+[data-theme="slate"].workspace .sub-btn,
+[data-theme="slate"].workspace .cat-quick-btn,
+[data-theme="slate"].workspace .btn-quiet-sm,
+[data-theme="slate"].workspace .btn-edit-sm {
+  background: var(--surface-secondary);
+  border-color: transparent;
+}
+
+[data-theme="slate"].workspace .hdr-btn:hover:not(:disabled),
+[data-theme="slate"].workspace .sub-btn:hover:not(:disabled),
+[data-theme="slate"].workspace .cat-quick-btn:hover:not(:disabled),
+[data-theme="slate"].workspace .btn-quiet-sm:hover:not(:disabled),
+[data-theme="slate"].workspace .btn-edit-sm:hover:not(:disabled) {
+  background: var(--state-hover);
+  border-color: transparent;
+}
+
+[data-theme="slate"].workspace .hdr-btn.btn-pin[aria-pressed="true"],
+[data-theme="slate"].workspace .cat-quick-btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+}
+
+[data-theme="slate"].workspace .view-switch,
+[data-theme="slate"].workspace .side-tabs {
+  background: var(--surface-secondary);
+  border-color: transparent;
+}
+
+[data-theme="slate"].workspace .view-tab[aria-pressed="true"] {
+  background: var(--surface-card);
+  border-color: transparent;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="slate"].workspace .side-tabs button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+}
+
+[data-theme="slate"].workspace .quick-add-inline input {
+  background: var(--surface-secondary);
+  border-color: transparent;
+}
+
+[data-theme="slate"].workspace .quick-add-inline input:hover:not(:focus) {
+  background: var(--state-hover);
+}
+
+[data-theme="slate"].workspace .quick-add-inline input:focus {
+  background: var(--surface-input);
+  border-color: var(--accent);
+}
+
+/* Minimalist top-right crimson dot next to numeral on DDL days (replaces Modern red cell border) */
+[data-theme="slate"].workspace .flow-date[data-ddl-day="true"] .flow-date-left::after,
+[data-theme="slate"].workspace .day[data-deadline="true"] .day-head-left::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ddl-ring);
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+[data-theme="slate"].workspace .day .ddl {
+  display: none;
+}
+
+/* Global Calendar summaries & Flow blocks: ~15% borderless soft pastel fill + crisp left stripe */
+[data-theme="slate"].workspace .day .summary {
+  background: color-mix(in srgb, var(--item-color, var(--accent)) 15%, var(--surface-card));
+  border-top-color: transparent;
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+  color: var(--text-primary);
+}
+
+[data-theme="slate"].workspace .flow-block {
+  background: color-mix(in srgb, var(--item-color, var(--accent)) 15%, var(--surface-card));
+  border-top-color: transparent;
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+  color: var(--text-primary);
+}
+
+[data-theme="slate"].workspace .flow-block:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--item-color, var(--accent)) 23%, var(--surface-card));
+  border-top-color: transparent;
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+}
+
+[data-theme="slate"].workspace .flow-block[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--item-color, var(--accent)) 24%, var(--surface-card));
+  border-color: var(--accent);
+  border-left-color: var(--item-color, var(--accent));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent);
+}
+
+[data-theme="slate"].workspace .flow-block[data-done="true"] {
+  background: var(--surface-card-done);
+  border-color: transparent;
+  border-left-color: var(--dot-done);
+}
+
+/* Global Timeline bars: ~22% soft pastel fill + high-contrast #0f172a slate ink & crisp DDL diamond */
+[data-theme="slate"].workspace .axis-segment {
+  background: color-mix(in srgb, var(--item-color, var(--accent)) 22%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--item-color, var(--accent)) 14%, transparent);
+  color: var(--text-primary);
+  font-weight: 550;
+}
+
+[data-theme="slate"].workspace .axis-segment[data-ink="light"],
+[data-theme="slate"].workspace .axis-segment[data-ink="dark"] {
+  color: var(--text-primary);
+}
+
+[data-theme="slate"].workspace .axis-segment:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--item-color, var(--accent)) 31%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--item-color, var(--accent)) 38%, transparent);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="slate"].workspace .axis-segment[aria-pressed="true"] {
+  box-shadow: 0 0 0 1.5px var(--surface-card), 0 0 0 3px var(--accent);
+}
+
+[data-theme="slate"].workspace .axis-segment[data-done="true"] {
+  background: var(--surface-card-done);
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
+  opacity: 0.76;
+}
+
+[data-theme="slate"].workspace .axis-urgent {
+  color: var(--urgent-fg);
+}
+
+[data-theme="slate"].workspace .axis-ddl {
+  color: var(--ddl-ring);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+
+[data-theme="slate"].workspace .work-statusbar {
+  background: var(--surface-header);
+  border-top-color: var(--border-grid);
 }

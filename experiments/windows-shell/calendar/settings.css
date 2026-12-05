@@ -454,6 +454,16 @@
   gap: 12px;
 }
 
+.settings-center .settings-section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settings-center .settings-section-stack[hidden] {
+  display: none;
+}
+
 .settings-center .settings-loading {
   padding: 36px 18px;
   text-align: center;
@@ -768,6 +778,11 @@
   gap: 8px 18px;
   padding: 12px 16px 14px;
   border-top: 1px solid var(--border-subtle);
+}
+
+.settings-center .hotkey-grid.hotkey-grid-flat {
+  padding: 2px 0 0;
+  border-top: 0;
 }
 
 .settings-center .bento-details-body {
@@ -1671,4 +1686,42 @@
   .command-palette .palette-hints {
     display: none;
   }
+}
+
+/* --- Slate Theme Quiet Controls (Phase 4G-2) --- */
+[data-theme="slate"] .settings-center .btn-secondary,
+[data-theme="slate"] .settings-center .dialog-close,
+[data-theme="slate"] .command-palette .btn-secondary,
+[data-theme="slate"] .command-palette .dialog-close {
+  background: var(--surface-secondary);
+  border-color: transparent;
+}
+
+[data-theme="slate"] .settings-center .btn-secondary:hover:not(:disabled),
+[data-theme="slate"] .settings-center .dialog-close:hover:not(:disabled),
+[data-theme="slate"] .command-palette .btn-secondary:hover:not(:disabled),
+[data-theme="slate"] .command-palette .dialog-close:hover:not(:disabled) {
+  background: var(--state-hover);
+  border-color: transparent;
+}
+
+[data-theme="slate"] .command-palette .palette-tabs {
+  background: var(--surface-secondary);
+  border-color: transparent;
+}
+
+[data-theme="slate"] .command-palette .palette-tabs .palette-tab[aria-pressed="true"] {
+  background: var(--surface-card);
+  border-color: transparent;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="slate"] .command-palette .palette-search-bar {
+  background: var(--surface-secondary);
+  border-color: transparent;
+}
+
+[data-theme="slate"] .command-palette .palette-search-bar:focus-within {
+  background: var(--surface-input);
+  border-color: var(--accent);
 }

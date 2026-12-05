@@ -4,6 +4,7 @@ import {EventEmitter} from 'node:events'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 import {View} from './model.ts'
+import {normalizeTheme} from './settings-client.ts'
 const cursor=(seq,session='a')=>({seq,session,epoch:'e',revision:{session,generation:seq}})
 const metrics={backendMs:0,scans:0,expansions:0,projections:0}
 const row={id:'a',order:0,title:'a',rank:2,kind:'general',days:[0,1],done:[],deadline:-1}
@@ -86,5 +87,32 @@ test('rebuilding calendar releases actual preload listeners and current month',a
     assert.equal(emitter.listenerCount('bridge-offline'),0)
   }
   f.view.dispose()
+})
+
+test('same-month reload preserves mounted month without blank flash while errors still clear it',async()=>{
+  const f=fixture(),v=f.view
+  await v.load('2026-12-01')
+  const prev=v.month
+  let resolveReload
+  f.api.renderMonth=()=>new Promise(r=>{resolveReload=r})
+  const reloading=v.load('2026-12-01')
+  assert.equal(v.pending,true)
+  assert.equal(v.month,prev)
+  await Promise.resolve()
+  f.setSeq(2)
+  resolveReload(f.page())
+  await reloading
+  assert.equal(v.pending,false)
+  assert.equal(v.month.cursor.seq,2)
+  f.api.renderMonth=async()=>{throw Error('boom')}
+  await v.load('2026-12-01')
+  assert.equal(v.month,null)
+  assert.match(v.error,/boom/)
+  v.dispose()
+})
+
+test('normalizeTheme resolves archived historical theme aliases without reviving archived styles',()=>{
+  for(const legacy of ['modern','aero','win7_aero','paper','frutiger','',undefined])assert.equal(normalizeTheme(legacy),'modern')
+  for(const slateId of ['slate','gemini_reviewing'])assert.equal(normalizeTheme(slateId),'slate')
 })
 

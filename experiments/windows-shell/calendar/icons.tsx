@@ -253,3 +253,10 @@ export const InfoIcon = (p: IconProps) => (
     <path d="M8 7.4v3.4M8 5.2h.01" />
   </Svg>
 )
+
+export const KeyboardIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="2" y="4" width="12" height="8" rx="1.5" />
+    <path d="M4.5 6.8h.5M7 6.8h.5M9.5 6.8h.5M11.5 6.8h.5M5.2 9.4h5.6" />
+  </Svg>
+)

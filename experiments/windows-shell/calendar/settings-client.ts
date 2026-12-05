@@ -58,6 +58,10 @@ export const settingsClient={
   unbind:(version:string)=>window.calendarSettings.remoteUnbind({version}),
   file:(action:string)=>window.calendarSettings.manageFile({action})
 }
+export function normalizeTheme(id?:string):'modern'|'slate'{
+  return id==='slate'||id==='gemini_reviewing'?'slate':'modern'
+}
+
 export function useAppearance(){
   const [prefs,set]=useState<Appearance>()
   useEffect(()=>{

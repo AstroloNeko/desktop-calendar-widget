@@ -920,3 +920,49 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* --- Slate Theme Quiet Controls (Phase 4G-2) --- */
+[data-theme="slate"] .event-editor .btn-secondary,
+[data-theme="slate"] .event-editor .dialog-close,
+[data-theme="slate"] .event-editor .editor-color-custom {
+  background: var(--surface-secondary);
+  border-color: transparent;
+}
+
+[data-theme="slate"] .event-editor .btn-secondary:hover:not(:disabled),
+[data-theme="slate"] .event-editor .dialog-close:hover:not(:disabled),
+[data-theme="slate"] .event-editor .editor-color-custom:hover {
+  background: var(--state-hover);
+  border-color: transparent;
+}
+
+[data-theme="slate"] .event-editor .editor-segmented {
+  background: var(--surface-secondary);
+  border-color: transparent;
+}
+
+[data-theme="slate"] .event-editor .editor-seg-btn[aria-pressed="true"] {
+  border-color: transparent;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="slate"] .event-editor .editor-input,
+[data-theme="slate"] .event-editor .editor-select,
+[data-theme="slate"] .event-editor .editor-textarea {
+  background: var(--surface-secondary);
+  border-color: transparent;
+}
+
+[data-theme="slate"] .event-editor .editor-input:hover:not(:disabled),
+[data-theme="slate"] .event-editor .editor-select:hover:not(:disabled),
+[data-theme="slate"] .event-editor .editor-textarea:hover:not(:disabled) {
+  background: var(--state-hover);
+  border-color: transparent;
+}
+
+[data-theme="slate"] .event-editor .editor-input:focus,
+[data-theme="slate"] .event-editor .editor-select:focus,
+[data-theme="slate"] .event-editor .editor-textarea:focus {
+  background: var(--surface-input);
+  border-color: var(--accent);
+}

@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type ComponentType} from 'react'
-import {settingsClient as client,type SettingsState,type Fields} from './settings-client'
+import {normalizeTheme,settingsClient as client,type SettingsState,type Fields} from './settings-client'
 import './settings.css'
 import {
   BellIcon,
@@ -8,6 +8,7 @@ import {
   ChevronDownIcon,
   DatabaseIcon,
   InfoIcon,
+  KeyboardIcon,
   PaletteIcon,
   RefreshIcon,
   SettingsIcon,
@@ -15,11 +16,12 @@ import {
   SparklesIcon,
 } from './icons'
 
-const TABS=['外观','日期','提醒','AI','远程','数据','帮助'] as const
+const TABS=['外观','快捷键','日期','提醒','AI','远程','数据','帮助'] as const
 type TabId=(typeof TABS)[number]
 
 const TAB_META:Record<TabId,{title:string;desc:string;Icon:ComponentType<{size?:number;className?:string}>}>={
-  外观:{title:'外观与窗口',desc:'自定义桌面月历的主题风格、窗口行为与快捷键。',Icon:PaletteIcon},
+  外观:{title:'外观与窗口',desc:'自定义桌面月历的主题风格与窗口显示行为。',Icon:PaletteIcon},
+  快捷键:{title:'快捷键',desc:'配置全局呼出快捷键与应用内本地操作快捷键。',Icon:KeyboardIcon},
   日期:{title:'日期状态',desc:'将指定日期范围标记为请假或假日，用于月历高亮与跳过非工作日计算。',Icon:CalendarGridIcon},
   提醒:{title:'提醒与简报',desc:'配置日程提醒规则、早晚每日简报、通知通道与调度状态。',Icon:BellIcon},
   AI:{title:'AI 助理',desc:'配置远程模型接口、授权范围与本机 HTTP API 服务。',Icon:SparklesIcon},
@@ -154,8 +156,8 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
   },[tab])
 
   useEffect(()=>{
-    if(state?.appearance.theme)setThemeChoice(String(state.appearance.theme))
-  },[state?.version,state?.appearance.theme,tab])
+    if(state?.appearance.theme)setThemeChoice(normalizeTheme(String(state.appearance.theme)))
+  },[state?.version,state?.appearance.theme])
 
   useEffect(()=>{
     if(state)setBindOpen(!Boolean(state.remote.bound))
@@ -237,7 +239,7 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
           {v&&(
             <form
               id="settings-form"
-              key={tab+v.version}
+              key={(tab==='外观'||tab==='快捷键'?'appearance':tab)+v.version}
               className="settings-form"
               onSubmit={e=>{
                 e.preventDefault()
@@ -249,7 +251,7 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
                     return changed
                   })
                 }
-                if(tab==='外观'){
+                if(tab==='外观'||tab==='快捷键'){
                   void run(()=>client.save('saveAppearance',v.version,{
                     ...collect(form,v.appearance),
                     keyboard_hotkeys:collect(form,v.appearance.keyboard_hotkeys,'key-'),
@@ -296,120 +298,130 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
                       )}
                     </div>
 
-              {tab==='外观'&&(
+              {(tab==='外观'||tab==='快捷键')&&(
                 <>
-                  <section className="bento-card">
-                    <div className="bento-card-head">
-                      <h3>主题风格</h3>
-                    </div>
-                    <input type="hidden" name="theme" value={themeChoice}/>
-                    <div className="theme-picker-grid" role="group" aria-label="选择主题风格">
-                      {THEME_PREVIEWS.map(([item])=>{
-                        const activeTheme=themeChoice===item.id
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className="theme-preview-card"
-                            data-preview-theme={item.id}
-                            aria-pressed={activeTheme}
-                            onClick={()=>setThemeChoice(item.id)}
-                          >
-                            <div className="theme-mini-canvas" aria-hidden="true">
-                              <div className="theme-mini-bar">
-                                <span className="theme-mini-title"/>
-                                <span className="theme-mini-pill"/>
-                              </div>
-                              <div className="theme-mini-grid">
-                                <span/><span/><span/><span className="is-ddl"/><span/><span/><span/>
-                                <span/><span/><span className="is-today"/><span/><span/><span/><span/>
-                                <span/><span/><span/><span/><span/><span/><span/>
-                              </div>
-                            </div>
-                            <div className="theme-preview-meta">
-                              <span className="theme-preview-name">{item.name}</span>
-                              <span className="theme-preview-caption">{item.caption}</span>
-                            </div>
-                            {activeTheme&&<span className="theme-preview-badge" aria-hidden="true"><CheckIcon size={11}/></span>}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </section>
-
-                  <div className="bento-grid-2">
+                  <div className="settings-section-stack" hidden={tab!=='外观'}>
                     <section className="bento-card">
                       <div className="bento-card-head">
-                        <h3>窗口与显示</h3>
+                        <h3>主题风格</h3>
                       </div>
-                      <SelectField name="opacity" label="窗口透明度" value={v.appearance.opacity} optionKey="opacity"/>
-                      <SelectField name="window_mode" label="紧凑窗口模式" value={v.appearance.window_mode} optionKey="window_mode"/>
-                      <hr className="bento-divider"/>
-                      <div className="check-stack">
-                        <CheckField name="agenda_open" label="展开紧凑日程区" checked={Boolean(v.appearance.agenda_open)}/>
-                        <CheckField name="show_holidays" label="显示节假日与常用节日" checked={Boolean(v.appearance.show_holidays)}/>
-                        <CheckField name="global_pinned" label="Global 工作台置顶" checked={Boolean(v.appearance.global_pinned)}/>
+                      <input type="hidden" name="theme" value={themeChoice}/>
+                      <div className="theme-picker-grid" role="group" aria-label="选择主题风格">
+                        {THEME_PREVIEWS.map(([item])=>{
+                          const activeTheme=themeChoice===item.id
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              className="theme-preview-card"
+                              data-preview-theme={item.id}
+                              aria-pressed={activeTheme}
+                              onClick={()=>setThemeChoice(item.id)}
+                            >
+                              <div className="theme-mini-canvas" aria-hidden="true">
+                                <div className="theme-mini-bar">
+                                  <span className="theme-mini-title"/>
+                                  <span className="theme-mini-pill"/>
+                                </div>
+                                <div className="theme-mini-grid">
+                                  <span/><span/><span/><span className="is-ddl"/><span/><span/><span/>
+                                  <span/><span/><span className="is-today"/><span/><span/><span/><span/>
+                                  <span/><span/><span/><span/><span/><span/><span/>
+                                </div>
+                              </div>
+                              <div className="theme-preview-meta">
+                                <span className="theme-preview-name">{item.name}</span>
+                                <span className="theme-preview-caption">{item.caption}</span>
+                              </div>
+                              {activeTheme&&<span className="theme-preview-badge" aria-hidden="true"><CheckIcon size={11}/></span>}
+                            </button>
+                          )
+                        })}
                       </div>
                     </section>
 
+                    <div className="bento-grid-2">
+                      <section className="bento-card">
+                        <div className="bento-card-head">
+                          <h3>窗口外观</h3>
+                        </div>
+                        <SelectField name="opacity" label="窗口透明度" value={v.appearance.opacity} optionKey="opacity"/>
+                        <SelectField name="window_mode" label="紧凑窗口模式" value={v.appearance.window_mode} optionKey="window_mode"/>
+                      </section>
+
+                      <section className="bento-card">
+                        <div className="bento-card-head">
+                          <h3>显示选项</h3>
+                        </div>
+                        <div className="check-stack">
+                          <CheckField name="agenda_open" label="展开紧凑日程区" checked={Boolean(v.appearance.agenda_open)}/>
+                          <CheckField name="show_holidays" label="显示节假日与常用节日" checked={Boolean(v.appearance.show_holidays)}/>
+                          <CheckField name="global_pinned" label="Global 工作台置顶" checked={Boolean(v.appearance.global_pinned)}/>
+                        </div>
+                      </section>
+                    </div>
+                  </div>
+
+                  <div className="settings-section-stack" hidden={tab!=='快捷键'}>
                     <section className="bento-card">
                       <div className="bento-card-head">
                         <h3>全局快捷键</h3>
+                        {v.registered&&(
+                          <div className="status-chip-row">
+                            <span className="status-pill tabular-nums" data-tone={v.registered.global?'ok':'neutral'}>
+                              Global · {v.registered.global||'未注册'}
+                            </span>
+                            <span className="status-pill tabular-nums" data-tone={v.registered.assistant?'ok':'neutral'}>
+                              助理 · {v.registered.assistant||'未注册'}
+                            </span>
+                          </div>
+                        )}
                       </div>
-                      <p className="bento-desc">在任意桌面窗口呼出工作台或 AI 助理。</p>
-                      <label className="setting-stack-field">
-                        <span className="setting-label">Global 快捷键</span>
-                        <input
-                          className="setting-input tabular-nums"
-                          name="global_view_hotkey"
-                          type="text"
-                          defaultValue={String(v.appearance.global_view_hotkey??'')}
-                        />
-                      </label>
-                      <label className="setting-stack-field">
-                        <span className="setting-label">助理快捷键</span>
-                        <input
-                          className="setting-input tabular-nums"
-                          name="assistant_hotkey"
-                          type="text"
-                          defaultValue={String(v.appearance.assistant_hotkey??'')}
-                        />
-                      </label>
-                      {v.registered&&(
-                        <div className="status-chip-row">
-                          <span className="status-pill tabular-nums" data-tone={v.registered.global?'ok':'neutral'}>
-                            Global · {v.registered.global||'未注册'}
-                          </span>
-                          <span className="status-pill tabular-nums" data-tone={v.registered.assistant?'ok':'neutral'}>
-                            助理 · {v.registered.assistant||'未注册'}
-                          </span>
-                        </div>
-                      )}
-                    </section>
-                  </div>
-
-                  <details className="bento-card bento-details">
-                    <summary className="bento-details-summary">
-                      <span className="bento-details-title">
-                        <ChevronDownIcon size={14} className="bento-chevron"/>
-                        <span>本地快捷键</span>
-                      </span>
-                      <span className="bento-details-hint">应用窗口聚焦时生效</span>
-                    </summary>
-                    <div className="hotkey-grid">
-                      {Object.entries(v.appearance.keyboard_hotkeys).map(([k,val])=>(
-                        <label key={k} className="setting-row hotkey-row">
-                          <span className="setting-label">{localLabels[k]??k}</span>
+                      <p className="bento-desc">在任意桌面窗口呼出工作台或 AI 助理，留空表示停用对应全局快捷键。</p>
+                      <div className="bento-grid-2">
+                        <label className="setting-stack-field">
+                          <span className="setting-label">Global 工作台快捷键</span>
                           <input
-                            className="setting-input setting-input-sm tabular-nums"
-                            name={'key-'+k}
+                            className="setting-input tabular-nums"
+                            name="global_view_hotkey"
                             type="text"
-                            defaultValue={String(val)}
+                            placeholder="例如 Ctrl+Alt+G"
+                            defaultValue={String(v.appearance.global_view_hotkey??'')}
                           />
                         </label>
-                      ))}
-                    </div>
-                  </details>
+                        <label className="setting-stack-field">
+                          <span className="setting-label">AI 助理快捷键</span>
+                          <input
+                            className="setting-input tabular-nums"
+                            name="assistant_hotkey"
+                            type="text"
+                            placeholder="例如 Ctrl+Alt+A"
+                            defaultValue={String(v.appearance.assistant_hotkey??'')}
+                          />
+                        </label>
+                      </div>
+                    </section>
+
+                    <section className="bento-card">
+                      <div className="bento-card-head">
+                        <h3>应用内本地快捷键</h3>
+                        <span className="bento-details-hint">应用窗口聚焦时生效</span>
+                      </div>
+                      <div className="hotkey-grid hotkey-grid-flat">
+                        {Object.entries(v.appearance.keyboard_hotkeys).map(([k,val])=>(
+                          <label key={k} className="setting-row hotkey-row">
+                            <span className="setting-label">{localLabels[k]??k}</span>
+                            <input
+                              className="setting-input setting-input-sm tabular-nums"
+                              name={'key-'+k}
+                              type="text"
+                              defaultValue={String(val)}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </section>
+                  </div>
                 </>
               )}
 
@@ -1146,7 +1158,7 @@ export default function Settings({close,date}:{close:()=>void;date:string}){
                       <li>在「搜索 / 命令」中输入事项名称或 <code>YYYY-MM-DD</code> 日期，也可快速浏览未来 7 天与全部 DDL。</li>
                       <li>月度排期（Flow）与时间轴（Timeline）支持直接拖动事项或首尾端点调整排期，按 <code>Esc</code> 取消拖动。</li>
                       <li>按住 <code>Ctrl</code> 点击可多选事项，按住 <code>Shift</code> 可连选区间，右键打开快捷菜单。</li>
-                      <li>全局与应用内本地快捷键均可在「外观」页查看或自定义。</li>
+                      <li>全局与应用内本地快捷键均可在「快捷键」页查看或自定义。</li>
                     </ul>
                   </section>
 

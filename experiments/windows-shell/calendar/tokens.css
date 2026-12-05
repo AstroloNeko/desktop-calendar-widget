@@ -133,13 +133,15 @@
   --dur-normal: 130ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
-  /* --- Theme Personality Switches (Modern: DDL ring + explicit control edges) --- */
+  /* --- Theme Personality Switches (Modern: DDL ring + explicit control edges + solid timeline bars) --- */
   --ddl-ring-width: 1.5px;
   --ddl-selected-shadow: inset 0 0 0 1.5px var(--surface-panel), 0 0 0 1.5px var(--ddl-ring);
   --ddl-dot-display: none;
+  --ddl-day-cell-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ddl-ring) 58%, transparent);
   --btn-secondary-border: var(--border-control);
   --scrollbar-thumb: rgba(110, 112, 120, 0.28);
   --scrollbar-thumb-hover: rgba(110, 112, 120, 0.48);
+  --dialog-backdrop: rgba(24, 26, 32, 0.28);
 
   /* --- Legacy Token Aliases (compatibility for Workspace, Editor, Chat, Settings) --- */
   --background: var(--bg-window);
@@ -175,17 +177,18 @@
   --surface-header: #fcfcfa;
   --surface-panel: #fcfcfa;
   --surface-card: #fdfcf9;
-  --surface-card-hover: #f8fafc;
-  --surface-card-done: #f4f6f8;
+  --surface-card-hover: #f5f7fa;
+  --surface-card-done: #f3f5f8;
   --surface-secondary: #f0f1ef;
-  --surface-subtle: #f3f4f2;
-  --surface-sidebar: #f5f6f8;
+  --surface-subtle: #f4f5f3;
+  --surface-sidebar: #f6f7f9;
   --surface-input: #ffffff;
   --surface-popover: #ffffff;
   --surface-bubble-user: #eef2ff;
   --surface-bubble-assistant: #fdfcf9;
-  --bg-weekend-col: #f8fafc;
-  --bg-outside-col: #f4f5f7;
+  /* Signature Slate Global column tints (warm apricot weekend + cool slate outside-month) */
+  --bg-weekend-col: #fbf4ed;
+  --bg-outside-col: #edf0f3;
   --bg-today-col: color-mix(in srgb, var(--accent) 6%, transparent);
 
   --text-primary: #0f172a;
@@ -196,12 +199,12 @@
   --text-done: #94a3b8;
   --text-on-accent: #ffffff;
 
-  --border-window: #d8e0ea;
+  --border-window: #dce3ec;
   --border-subtle: #e2e8f0;
-  --border-grid: #e8edf3;
+  --border-grid: #edf1f5;
   --border-control: #dbe3ed;
   --border-control-hover: #cbd5e1;
-  --border-input: #cbd5e1;
+  --border-input: #dbe3ed;
   --border-popover: #dbe3ed;
 
   /* Exact #4f46e5 contract for Slate */
@@ -210,9 +213,9 @@
   --accent-pressed: #3730a3;
   --accent-soft: #eef2ff;
   --accent-border: #c7d2fe;
-  --state-hover: #eef2ff;
-  --state-pressed: #e0e7ff;
-  --state-selected: #f1f5f9;
+  --state-hover: #eceff5;
+  --state-pressed: #e2e7f0;
+  --state-selected: #eef2ff;
 
   --weekend-fg: #af4854;
   --today-bg: #eef2ff;
@@ -221,7 +224,7 @@
   --ddl-bg: #fef2f2;
   --ddl-border: #fecaca;
   --ddl-panel-bg: #fef6f6;
-  --ddl-panel-border: #f7d4d4;
+  --ddl-panel-border: #f8e2e2;
   --ddl-overdue-bg: #fee2e2;
   --ddl-overdue-fg: #b91c1c;
   --ddl-soon-bg: #fef3c7;
@@ -236,9 +239,9 @@
   --todo-bg: #eef2ff;
   --todo-border: #c7d2fe;
   --status-leave-fg: #b45309;
-  --status-leave-bg: #fef9ee;
+  --status-leave-bg: #f8f1e6;
   --status-holiday-fg: #be4a35;
-  --status-holiday-bg: #fdf2f0;
+  --status-holiday-bg: #f9efed;
   --status-festival-fg: #6d28d9;
   --status-workday-fg: #475569;
   --dot-done: #cbd5e1;
@@ -253,17 +256,19 @@
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 12px;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.035);
   --shadow-popover: 0 8px 24px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06);
   --shadow-dialog: 0 18px 44px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08);
 
-  /* Slate personality: top-right red dot + quiet borderless secondary controls */
+  /* Slate personality: top-right red dot + quiet borderless controls + soft pastel task bars */
   --ddl-ring-width: 0px;
   --ddl-selected-shadow: none;
   --ddl-dot-display: block;
+  --ddl-day-cell-shadow: none;
   --btn-secondary-border: transparent;
   --scrollbar-thumb: rgba(100, 116, 139, 0.28);
   --scrollbar-thumb-hover: rgba(100, 116, 139, 0.48);
+  --dialog-backdrop: rgba(15, 23, 42, 0.30);
 
   --shadow: rgba(15, 23, 42, 0.15);
 }
@@ -343,7 +348,7 @@ time {
 
 /* Top-layer dialog backdrop consistency */
 dialog::backdrop {
-  background: rgba(24, 26, 32, 0.28);
+  background: var(--dialog-backdrop, rgba(24, 26, 32, 0.28));
 }
 
 /* Shared pointer-positioned context menu (used by management.tsx in Compact & Global) */

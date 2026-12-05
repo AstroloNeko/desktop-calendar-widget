@@ -81,9 +81,12 @@ export class View {
     for(const k of ['scans','expansions','projections','backendMs'] as const)this.metrics[k]+=m[k]
   }
   async load(date:string){
+    const preserve=Boolean(this.month && this.date===date)
     this.date=date
     const t=++this.ticket
-    this.pending=true;this.error='';this.month=null;this.update()
+    this.pending=true;this.error=''
+    if(!preserve)this.month=null
+    this.update()
     try{
       await this.api.connect()
       let page:string|null='0', first:Page|undefined
@@ -100,7 +103,7 @@ export class View {
       this.month=new Month(first.days,rows,first.cursor,first.dayStates,first.dots)
       this.domainTick++
       this.ddlVersion++
-    }catch(e){if(t===this.ticket)this.error=String(e)}
+    }catch(e){if(t===this.ticket){this.error=String(e);this.month=null}}
     finally{if(t===this.ticket){this.pending=false;this.update()}}
   }
   async change(c:Change){

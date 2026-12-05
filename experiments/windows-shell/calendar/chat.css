@@ -734,3 +734,41 @@
   background: var(--state-hover);
   border-color: var(--border-control-hover);
 }
+
+/* --- Slate Theme Quiet Controls & Composer (Phase 4G-2) --- */
+[data-theme="slate"] .agent-chat .agent-tool-btn,
+[data-theme="slate"] .agent-chat .agent-btn-quiet {
+  background: var(--surface-secondary);
+  border-color: transparent;
+}
+
+[data-theme="slate"] .agent-chat .agent-tool-btn:hover:not(:disabled),
+[data-theme="slate"] .agent-chat .agent-btn-quiet:hover:not(:disabled) {
+  background: var(--state-hover);
+  border-color: transparent;
+}
+
+[data-theme="slate"] .agent-chat .agent-input-box {
+  background: var(--surface-secondary);
+  border-color: transparent;
+}
+
+[data-theme="slate"] .agent-chat .agent-input-box:focus-within {
+  background: var(--surface-input);
+  border-color: var(--accent);
+}
+
+[data-theme="slate"] .agent-chat .agent-session-select {
+  background: var(--surface-secondary);
+  border-color: transparent;
+}
+
+[data-theme="slate"] .agent-chat .agent-session-select:hover:not(:disabled) {
+  background: var(--state-hover);
+  border-color: transparent;
+}
+
+[data-theme="slate"] .agent-chat .agent-session-select:focus {
+  background: var(--surface-input);
+  border-color: var(--accent);
+}

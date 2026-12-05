@@ -385,12 +385,14 @@
 .compact .day .ddl-dot {
   display: var(--ddl-dot-display);
   position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 4.5px;
-  height: 4.5px;
+  top: 2px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--ddl-ring);
+  z-index: 2;
+  pointer-events: none;
 }
 
 /* Numeral capsule: Today / Selected / Modern crimson DDL ring */
@@ -610,6 +612,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -1028,6 +1031,7 @@
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   display: flex;
@@ -1067,6 +1071,8 @@
 
 .compact .agenda article {
   flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1190,6 +1196,8 @@
   align-items: center;
   gap: 2px;
   max-width: 0;
+  padding: 2px 0;
+  margin: -2px 0;
   overflow: hidden;
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-standard), max-width var(--dur-fast) var(--ease-standard);
@@ -1197,8 +1205,10 @@
 
 .compact .agenda article:hover .agenda-actions,
 .compact .agenda article:focus-within .agenda-actions {
-  max-width: 52px;
-  overflow: visible;
+  max-width: 56px;
+  padding: 2px;
+  margin: -2px;
+  overflow: hidden;
   opacity: 1;
 }
 
@@ -1412,4 +1422,90 @@
   .compact-dock {
     padding: 0 12px;
   }
+}
+
+/* ==========================================================================
+   Slate Theme Personality — Compact (Phase 4G-2)
+   Borderless quiet controls, airy calendar grid, minimalist crimson DDL dot
+   ========================================================================== */
+[data-theme="slate"].compact > header {
+  border-bottom-color: var(--border-grid);
+}
+
+[data-theme="slate"].compact .nav-cluster {
+  background: transparent;
+  border-color: transparent;
+}
+
+[data-theme="slate"].compact .nav-cluster button:hover {
+  background: var(--state-hover);
+}
+
+[data-theme="slate"].compact .layer-pill {
+  background: transparent;
+  border-color: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+[data-theme="slate"].compact .layer-pill:hover {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent-hover);
+}
+
+[data-theme="slate"].compact .layer-pill[data-pinned="true"] {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+
+[data-theme="slate"].compact .grid {
+  background: var(--surface-panel);
+  border-color: transparent;
+  border-radius: var(--radius-md);
+}
+
+[data-theme="slate"].compact .deadlines-pinned {
+  border-color: transparent;
+}
+
+[data-theme="slate"].compact .deadlines-regular {
+  border-color: var(--border-grid);
+}
+
+[data-theme="slate"].compact form.quick-add > input {
+  background: var(--surface-secondary);
+  border-color: transparent;
+}
+
+[data-theme="slate"].compact form.quick-add > input:hover:not(:focus) {
+  background: var(--state-hover);
+}
+
+[data-theme="slate"].compact form.quick-add > input:focus {
+  background: var(--surface-input);
+  border-color: var(--accent);
+}
+
+[data-theme="slate"].compact .quick-options summary,
+[data-theme="slate"].compact .btn-quiet,
+[data-theme="slate"].compact .agenda-pager button {
+  background: var(--surface-secondary);
+  border-color: transparent;
+}
+
+[data-theme="slate"].compact .quick-options summary:hover,
+[data-theme="slate"].compact .btn-quiet:hover:not(:disabled),
+[data-theme="slate"].compact .agenda-pager button:hover:not(:disabled) {
+  background: var(--state-hover);
+  border-color: transparent;
+}
+
+[data-theme="slate"].compact .segmented-kind button {
+  border-color: transparent;
+}
+
+[data-theme="slate"].compact .compact-dock {
+  background: var(--surface-header);
+  border-top-color: var(--border-grid);
 }

@@ -9,7 +9,7 @@ import {useCalendarKeys} from './shortcuts'
 import {CommandPanel} from './command-panel'
 import {SettingsEntry} from './settings-entry'
 import {WindowMenu} from './compact'
-import {useAppearance,settingsClient} from './settings-client'
+import {normalizeTheme,useAppearance,settingsClient} from './settings-client'
 import {
   CalendarGridIcon,
   CheckIcon,
@@ -66,6 +66,8 @@ export default function Workspace(){
   const [width,setWidth]=useState(280),[opened,open]=useState(true)
   const [catOpen,setCatOpen]=useState(true)
   const [settingsOpen,setSettingsOpen]=useState(false)
+  const [settingsDate,setSettingsDate]=useState<string|null>(null)
+  const returnToCompact=useRef(false)
   const [message,msg]=useState(''),[retry,again]=useReducer(n=>n+1,0)
   const [pinned,pin]=useState(false)
   const [currentDay,setCurrentDay]=useState(today)
@@ -191,9 +193,39 @@ export default function Workspace(){
     schedule?.weeks?.flatMap(w=>w.blocks).find(b=>b.item.id===selected)?.item
   const dayItem=rows.find(r=>r.id===selected)
   const startEdit=management.openRow
+  useEffect(()=>{
+    const consumePendingSettings=()=>{
+      try{
+        const raw=localStorage.getItem('calendar.openSettings')
+        if(!raw)return
+        localStorage.removeItem('calendar.openSettings')
+        const parsed=JSON.parse(raw) as {date?:string;returnToCompact?:boolean;at?:number}
+        if(parsed.at&&Date.now()-parsed.at>15000)return
+        if(parsed.date)setSettingsDate(parsed.date)
+        returnToCompact.current=Boolean(parsed.returnToCompact)
+        setSettingsOpen(true)
+      }catch{/* Ignore malformed storage handoff */}
+    }
+    consumePendingSettings()
+    const onStorage=(e:StorageEvent)=>{
+      if(e.key==='calendar.openSettings'&&e.newValue)consumePendingSettings()
+    }
+    window.addEventListener('storage',onStorage)
+    return ()=>window.removeEventListener('storage',onStorage)
+  },[])
+  const handleSettingsOpenChange=useCallback((next:boolean)=>{
+    setSettingsOpen(next)
+    if(!next){
+      setSettingsDate(null)
+      if(returnToCompact.current){
+        returnToCompact.current=false
+        window.compactShell?.act('switch')
+      }
+    }
+  },[])
   const prefs=useAppearance()
   useCalendarKeys(prefs,date,navigate,move,()=>management.open('event'),management.runHistory)
-  const theme=prefs?.theme||settings?.theme||'modern'
+  const theme=normalizeTheme(prefs?.theme||settings?.theme)
   useEffect(()=>{
     document.documentElement.dataset.theme=theme
     document.documentElement.dataset.colorMode='light'
@@ -297,7 +329,7 @@ export default function Workspace(){
         </button>
       </nav>
     </header>
-    <SettingsEntry date={date} open={settingsOpen} onOpenChange={setSettingsOpen} renderTrigger={()=>null}/>
+    <SettingsEntry date={settingsDate??date} open={settingsOpen} onOpenChange={handleSettingsOpenChange} renderTrigger={()=>null}/>
 
     {management.overlay}
 

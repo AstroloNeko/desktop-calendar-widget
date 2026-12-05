@@ -2,7 +2,13 @@
 
 当前发布版本为 v0.14.0，上一正式版为 `v0.13.1`（`adfc4af`）。发布从 `codex/v0140-integration` 和本地工作树 `build/v0140-integration` 完成。客户端功能来自 `133b3ff`，GitHub 主线治理来自 `05ece56`。云端运行时代码基线为 `a2b1d59`，由云端负责人维护。
 
-## Electron Phase 4G-1 · Modern 视觉精修（Wave 1 已通过，Wave 2 待验收）
+## Electron Phase 4G-2 · Slate 独立视觉语言与双主题联调（Pending Acceptance）
+
+- **四项交互微调收口**：在 `9b81a39` 基础上修复完成/取消完成事项整页闪刷（`model.ts` 同月重载保留已挂载月历并在 `pending` 期间锁写、消除 Compact 底部加载条跳动）、消除光标滑过日程项时的底部横向滚动条闪动（`.agenda-actions` 保持 `overflow: hidden` 且容器显式 `overflow-x: hidden`）、将设置中心「外观」与「快捷键」拆分为独立左侧分区、Compact 打开设置经共享 Global 窗呈现统一 `820×636` 尺寸（关闭后自动切回 Compact，零改动 `main.js`/IPC/后端），并顺带修复周末今日胶囊文字对比度特异性问题。
+- **Phase 4G-2（Slate 独立视觉语言）**：在 `tokens.css` 与各组件样式中完整实现 `[data-theme="slate"]` 的「石板墨韵 · 静默无框 · 粉彩条带」体系——三阶冷润表面（`#FAFAF8` → `#FCFCFA` → `#FDFCF9`）、深石板墨字 `#0F172A`、靛蓝强调色 `#4F46E5`、Compact/Global 右上角极简红点 DDL、无描边静默次级控件、Global 暖杏周末列 `#FBF4ED` + 邻月冷灰 `#EDF0F3`、Flow `15%` 无硬框柔和粉彩排期块与 Timeline `22%` 粉彩浅底深字横条（含 `!` 紧急标识与锐利红菱形 `◆`），覆盖左侧导航设置中心、共享编辑器、AI 聊天、命令面板与统一窗口菜单。补齐前端 `normalizeTheme` 历史主题别名兜底（`aero`/`win7_aero`/`paper`/`frutiger` → `modern`，`gemini_reviewing` → `slate`）。
+- **验证与证据**：`tsc --noEmit && vite build` 通过；前端离线单测 13/13 通过（新增同月无闪重载与历史主题别名用例）；`bench.mjs` 全部 5 组 300 项套件（`--compact`、`--global`、`--settings`、`--editor`、`--chat`）全通；验证设置弹窗开启态下 `Modern ↔ Slate` 实时往返切换零残留。12 张 Slate 隔离实机截图保存于仓库外 `DesktopCalendar-UI-Research/screenshots/electron-4g2-slate/`，一键预览脚本为 `Launch-4G2-Electron-Slate.cmd`。待用户完成 Modern / Slate 双主题终验。[Phase 4G 视觉改造与双主题验收步骤](experiments/windows-shell/README.md#phase-4g-1--modern-视觉精修wave-1--2)
+
+## Electron Phase 4G-1 · Modern 视觉精修（Wave 1 / 2 已通过前置检查）
 
 - **Wave 1（4G-1A/B，GO）**：检查点 `0f95697` 已通过用户真机人工验收，确立统一语义 Token 底座（`tokens.css`）、`1.5px` 线性 SVG 图标集（`icons.tsx`）与 Modern Compact 桌面挂件视觉基准。
 - **Wave 2（4G-1C/D，Pending Acceptance）**：在 `0f95697` 基础上完成 Modern 全量界面精修（Global 经典三栏工作台、共享 `<dialog>` 模态编辑器、AI 助理侧栏/独立窗口、命令面板与设置/提醒中心），并按首轮实机反馈完成 5 项定向微调：Compact 锁定固定宽度 `372 DIP`、展开 `696` / 收起 `498` 两档固定高度与固定日期格高（消除 DDL 环裁切与收起留白，禁用自由拖窄及滚轮误触切月）、统一 Compact 与 Global 顶栏 `···` 窗口菜单及「设置」入口、设置中心改为左侧纵向导航并加入 Modern/Slate 主题预览卡片、远程页按渐进披露重构（绑定成功后自动折叠服务器/激活码表单，将兜底检查与手动 Worker Token 收进「高级连接设置」）。未改 Python 后端、IPC 协议、preload、存储或版本号。
