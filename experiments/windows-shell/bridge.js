@@ -7,12 +7,14 @@ const writes = new Set(['testDelivery','setDayStatus','cancelSnooze','clearProvi
 
 class Bridge extends EventEmitter {
   constructor(profile, { python = process.env.SHELL_LAB_PYTHON || 'python.exe', timeout = 10000,
-    launch = spawn, agentFixture=false, bundledBackend } = {}) {
+    launch = spawn, agentFixture=false, bundledBackend, product=false } = {}) {
     super()
     this.agentFixture=agentFixture
     this.profile = profile
     this.python = python
     this.bundledBackend = bundledBackend
+    this.product = product
+    if (product && (!bundledBackend || agentFixture || profile)) throw new Error('invalid_product_backend')
     this.timeout = timeout
     this.launch = launch
     this.pending = new Map()
@@ -24,8 +26,8 @@ class Bridge extends EventEmitter {
     if (this.child) throw new Error('backend_already_started')
     this.closing = false
     const entryArgs = this.bundledBackend ? [] : ['-I', '-B', path.join(__dirname, 'backend.py')]
-    const child = this.launch(this.bundledBackend || this.python,
-      [...entryArgs, '--profile', this.profile,...(this.agentFixture?['--agent-fixture']:[])],
+    const args = this.product ? ['--stdio'] : [...entryArgs, '--profile', this.profile,...(this.agentFixture?['--agent-fixture']:[])]
+    const child = this.launch(this.bundledBackend || this.python, args,
       { windowsHide: true, stdio: ['pipe','pipe','pipe'] })
     this.child = child
     this.closed = new Promise(resolve => child.once('close', resolve))

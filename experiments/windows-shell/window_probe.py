@@ -93,7 +93,13 @@ def inspect_window(command, hwnd):
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(inspect_window(sys.argv[1], int(sys.argv[2], 16))))
+        if sys.argv[1:] == ['--instance-guard']:
+            from desktop_calendar.updates.update_state import reserve_application
+            with reserve_application():
+                print(json.dumps({"ready": True}), flush=True)
+                sys.stdin.buffer.read(1)  # Parent closes stdin at exit, including a crash.
+        else:
+            print(json.dumps(inspect_window(sys.argv[1], int(sys.argv[2], 16))))
     except Exception as exc:
         print(json.dumps({"error": str(exc), "winerror": getattr(exc, "winerror", None)}))
         sys.exit(1)

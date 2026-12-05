@@ -30,6 +30,23 @@ PERF-002 已验收，性能验证基线为 `eab2d02`。沿用既定顺序，先�
 
 ## 隔离候选包
 
+### 5A 双客户端验收（待独立 Windows 会话）
+
+正式入口已接入旧 Tk / Updater 的应用互斥量，通过管道在窗口切换、后端重启和隐藏期间保持保护，退出时释放。独立名称的 Win32 定向测试已覆盖 Tk 先开、Electron 先开和安装占用三个方向。5A 实机包使用相同的入口、窗口及实例保护，日历后端仍使用合成档案与替身。此次验收范围为启动与生命周期，正式档案接管在 5B 验证。
+
+已准备 `build/phase5/entry-smoke-01/Phase5A-Windows-QA.zip`，内含校验过的 v0.14.0 解压版和普通 Production renderer 的 5A 候选。仅在断网、可丢弃的独立 Windows 会话内解压到可写目录，从解压根目录的 PowerShell 执行：
+
+```powershell
+.\phase5_entry_acceptance.ps1 -Client Tk -DisposableSession
+.\phase5_entry_acceptance.ps1 -Client Electron -DisposableSession
+.\phase5_entry_acceptance.ps1 -Client Status -DisposableSession
+```
+
+1. Tk 先开时，启动 Electron 应提示实例占用。关闭提示，记录 Status，然后从 Tk 托盘退出。
+2. 单独启动 Electron，等待 Compact 日历加载。再次启动 Electron 应唤起同一实例。切至 Global，隐藏后从托盘唤起，核对一项合成编辑仍在。分别在启动、隐藏、唤起后记录 Status。
+3. Electron 运行期间启动 Tk，应提示月历已运行。关闭提示，从 Electron 托盘退出，稍候记录 Status。确认测试进程全部退出，再启动 Tk 确认保护已释放，最后从托盘退出。
+4. 保存 `acceptance-data/processes.jsonl`、`acceptance-data/electron/shell.jsonl` 及两种占用提示的实际结果。启动脚本只为本次进程树设置测试路径。真实旧版使用固定会话互斥量，请勿在日常 Windows 会话中运行。
+
 使用仓库当前已有 Electron、npm 依赖及 Python 打包环境。从仓库根目录执行。
 
 ```powershell

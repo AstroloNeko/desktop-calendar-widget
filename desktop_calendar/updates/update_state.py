@@ -34,6 +34,27 @@ def update_in_progress() -> bool:
 
 
 @contextmanager
+def reserve_application():
+    """Share the released Tk client's lifetime mutex with the Electron shell."""
+    if os.name != "nt":
+        raise RuntimeError("正式客户端需要 Windows。")
+    if update_in_progress():
+        raise RuntimeError("更新正在进行，请稍后启动月历。")
+    kernel = _kernel()
+    kernel.SetLastError(0)
+    handle = kernel.CreateMutexW(None, False, APP_MUTEX)
+    error = kernel.GetLastError()
+    if not handle:
+        raise OSError(error, "无法确认月历实例状态。")
+    try:
+        if error == 183:
+            raise RuntimeError("桌面月历或更新程序已经在运行。")
+        yield
+    finally:
+        kernel.CloseHandle(handle)
+
+
+@contextmanager
 def reserve_installation():
     """Hold the original app mutex too, so already-released apps are excluded.
 

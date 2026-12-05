@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$Python,
-    [ValidatePattern('^[A-Za-z0-9-]+$')][string]$Run = 'package-qa'
+    [ValidatePattern('^[A-Za-z0-9-]+$')][string]$Run = 'package-qa',
+    [switch]$EntrySmoke
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,6 +28,15 @@ New-Item -ItemType Directory -Path $app,$helpers | Out-Null
 $files = @('package.json','main.js','bridge.js','bridge-panel.js','bridge-preload.js',
     'bridge-renderer.js','bridge.html','index.html','preload.js','renderer.js','shell.css','shortcut-bindings.js')
 foreach ($file in $files) { Copy-Item -LiteralPath (Join-Path $shell $file) -Destination $app }
+if ($EntrySmoke) {
+    foreach ($file in 'product-main.js','instance-guard.js') {
+        Copy-Item -LiteralPath (Join-Path $shell $file) -Destination $app
+    }
+    $manifest = Get-Content -LiteralPath (Join-Path $app 'package.json') -Raw | ConvertFrom-Json
+    $manifest.main = 'product-main.js'
+    $manifest | Add-Member -NotePropertyName phase5EntrySmoke -NotePropertyValue $true
+    [IO.File]::WriteAllText((Join-Path $app 'package.json'), ($manifest | ConvertTo-Json))
+}
 
 $renderer = Join-Path $app 'calendar/dist'
 Push-Location (Join-Path $shell 'calendar')

@@ -317,6 +317,30 @@ class UpdaterSequenceTests(unittest.TestCase):
 
 class InstallationExclusionTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Win32 only")
+    def test_electron_guard_excludes_tk_in_both_orders_and_installer(self):
+        from win_integration import SingleInstance
+        app_name = 'Local\\CalendarEntryQA' + str(os.getpid())
+        with patch.object(update_state, 'APP_MUTEX', app_name), patch.object(
+                update_state, 'UPDATE_MUTEX', app_name + 'Install'):
+            tk = SingleInstance(app_name)
+            try:
+                self.assertFalse(tk.already_running)
+                with self.assertRaises(RuntimeError), update_state.reserve_application():
+                    self.fail('Tk already owns the application mutex')
+            finally:
+                tk.close()
+            with update_state.reserve_application():
+                tk = SingleInstance(app_name)
+                try:
+                    self.assertTrue(tk.already_running)
+                    with self.assertRaises(RuntimeError), update_state.reserve_installation():
+                        self.fail('Electron still owns the application mutex')
+                finally:
+                    tk.close()
+            with update_state.reserve_installation(), self.assertRaises(RuntimeError), update_state.reserve_application():
+                self.fail('Installation still owns the application mutex')
+
+    @unittest.skipUnless(os.name == "nt", "Win32 only")
     def test_real_guard_blocks_existing_single_instance_protocol_and_releases(self):
         # Use unique names so the test never reserves the actual user's app.
         kernel = ctypes.windll.kernel32

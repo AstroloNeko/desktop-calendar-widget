@@ -4,18 +4,21 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { execFile } = require('node:child_process')
 
-const fixture = process.argv.find(s => /^--fixture=(100|300|1000|10000)$/.test(s))
+const product = app.isPackaged && require('./package.json').main === 'product-main.js'
+const entrySmoke = product && require('./package.json').phase5EntrySmoke === true
+const fixture = !product && process.argv.find(s => /^--fixture=(100|300|1000|10000)$/.test(s))
 const compactClient = app.isPackaged || process.argv.includes('--compact')
-const agentFixture=app.isPackaged || process.argv.includes('--agent-fixture')
-const name = (app.isPackaged?'DesktopCalendarPhase5QA':'DesktopCalendarShellLab') + (agentFixture?'-Agent':'') + (fixture ? '-Render-'+fixture.split('=')[1] : '')
-const root = path.join(app.getPath('temp'), name)
+const agentFixture=entrySmoke || (!product && (app.isPackaged || process.argv.includes('--agent-fixture')))
+const name = product ? 'DesktopCalendar' : (app.isPackaged?'DesktopCalendarPhase5QA':'DesktopCalendarShellLab') + (agentFixture?'-Agent':'') + (fixture ? '-Render-'+fixture.split('=')[1] : '')
+const root = entrySmoke ? path.join(process.env.DESKTOP_CALENDAR_QA_ROOT,'electron') :
+  product ? path.join(app.getPath('appData'),'DesktopCalendar-Web') : path.join(app.getPath('temp'), name)
 fs.mkdirSync(root, { recursive: true })
 app.setName(name)
 app.setPath('userData', root)
 app.setPath('sessionData', root)
 const logFile = path.join(root, 'shell.jsonl')
 const key = 'Control+Shift+Alt+F11'
-const command = process.argv.includes('--lab-quit') ? 'quit' : 'show'
+const command = !product && process.argv.includes('--lab-quit') ? 'quit' : 'show'
 const wins = new Map()
 let mode = 'compact'
 let autoLower = true
@@ -205,7 +208,7 @@ function makeTray() {
       { label: '打开 Global', click: () => show('global', true) },
       ...(compactClient?[{label:'AI 私人助理',click:()=>backendPanel?.openChat()}]:[]),
       { label: '隐藏', click: () => wins.get(mode).hide() },
-      { label: '退出实验', click: () => app.quit() }
+      { label: product?'退出桌面月历':'退出实验', click: () => app.quit() }
     ]))
     tray.on('double-click', () => show(mode, true))
     log('tray-created')
@@ -223,7 +226,12 @@ function recover(reason) {
 }
 
 async function start() {
-  app.setAppUserModelId('DesktopCalendar.WindowsShellLab')
+  if (product) {
+    const guard = path.join(process.resourcesPath,'helpers','CalendarWindowProbe','CalendarWindowProbe.exe')
+    const release = await require('./instance-guard').reserveApplication(guard,()=>app.quit())
+    app.once('will-quit',release)
+  }
+  app.setAppUserModelId(product?'AstroloNeko.DesktopCalendar':'DesktopCalendar.WindowsShellLab')
   log('start', { electron: process.versions.electron, windows: require('node:os').release() })
   for (const target of ['compact', 'global']) {
     const compact = target === 'compact'
@@ -300,7 +308,7 @@ async function start() {
   ready = true
   if (compactClient) wins.get('compact').webContents.send('lab-layer',{pinned:pinned.has('compact'),autoLower})
   show('compact')
-  if (process.argv.includes('--calendar')) openCalendar()
+  if (!product && process.argv.includes('--calendar')) openCalendar()
 }
 
 function openCalendar() {
@@ -315,7 +323,7 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
 } else {
   app.on('second-instance', (_event, argv, _dir, data) => {
     if (data.command === 'quit') app.quit()
-    else if (argv.includes('--calendar')) openCalendar()
+    else if (!product && argv.includes('--calendar')) openCalendar()
     else show(mode, true)
   })
   ipcMain.handle('lab-active',event=>{
@@ -326,6 +334,7 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
     const win = wins.get(mode)
     if (!ready || closing || event.sender !== win.webContents ||
         event.senderFrame !== win.webContents.mainFrame) return
+    if(product && ['calendar','backend','snapshot','hotkey'].includes(action))return
     switch (action) {
       case 'layer-state':
         win.webContents.send('lab-layer',{pinned:pinned.has(mode),autoLower});break
@@ -389,6 +398,7 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
   app.whenReady().then(start).catch(error => {
     log('startup-error', { error: error.message })
     console.error(error.message, logFile)
+    if(product)require('electron').dialog.showErrorBox('桌面月历启动失败', error.message)
     app.quit()
   })
 }
