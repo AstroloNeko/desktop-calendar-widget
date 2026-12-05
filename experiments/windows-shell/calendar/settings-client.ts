@@ -42,6 +42,7 @@ export const settingsClient={
   deliveries:()=>window.calendarSettings.deliveryTests(),
   day:(date:string)=>window.calendarSettings.dayStatus({date}),
   setDay:(date:string,end:string,status:string,cursor:ReminderPage['cursor'])=>window.calendarSettings.setDayStatus({date,end,status,cursor}),
+  holidays:(date:string)=>window.calendarSettings.holidayLabels({date}),
   read:()=>window.calendarSettings.settingsState(),
   save:(method:'saveAppearance'|'saveReminders'|'saveProvider'|'saveRemote',version:string,patch:object)=>
     window.calendarSettings[method]({version,payload:JSON.stringify(patch)}),

@@ -6,6 +6,9 @@ import {
   CalendarGridIcon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CloseIcon,
   DatabaseIcon,
   InfoIcon,
   KeyboardIcon,
@@ -20,14 +23,38 @@ const TABS=['外观','快捷键','日期','提醒','AI','远程','数据','帮�
 type TabId=(typeof TABS)[number]
 
 const TAB_META:Record<TabId,{title:string;desc:string;Icon:ComponentType<{size?:number;className?:string}>}>={
-  外观:{title:'外观与窗口',desc:'自定义桌面月历的主题风格与窗口显示行为。',Icon:PaletteIcon},
-  快捷键:{title:'快捷键',desc:'配置全局呼出快捷键与应用内本地操作快捷键。',Icon:KeyboardIcon},
-  日期:{title:'日期状态',desc:'将指定日期范围标记为请假或假日，用于月历高亮与跳过非工作日计算。',Icon:CalendarGridIcon},
+  外观:{title:'外观与窗口',desc:'修改下方任意选项都会实时预览并立即生效，无需关闭设置窗口。',Icon:PaletteIcon},
+  快捷键:{title:'快捷键',desc:'配置全局呼出快捷键与应用内本地操作快捷键，点击右下角「应用修改」生效。',Icon:KeyboardIcon},
+  日期:{title:'请假与放假管理',desc:'快速为指定日期或连续区间增删请假/假日标记，立即生效并同步到月历与「跳过非工作日」计算。',Icon:CalendarGridIcon},
   提醒:{title:'提醒与简报',desc:'配置日程提醒规则、早晚每日简报、通知通道与调度状态。',Icon:BellIcon},
   AI:{title:'AI 助理',desc:'配置远程模型接口、授权范围与本机 HTTP API 服务。',Icon:SparklesIcon},
   远程:{title:'私人远程服务',desc:'通过即时通讯平台远程使用本机 AI 助理。',Icon:SmartphoneIcon},
   数据:{title:'数据管理',desc:'查看当前存储引擎，执行安全备份、恢复与旧版档案导入。',Icon:DatabaseIcon},
   帮助:{title:'帮助与版本',desc:'查看常用快捷操作说明及本地版本更新记录。',Icon:InfoIcon},
+}
+
+const WEEKDAY_CN=['周日','周一','周二','周三','周四','周五','周六']
+function addDaysIso(isoDate:string,delta:number){
+  const dt=new Date(isoDate+'T12:00:00')
+  if(Number.isNaN(dt.getTime()))return isoDate
+  dt.setDate(dt.getDate()+delta)
+  return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`
+}
+function diffDaysInclusive(startIso:string,endIso:string){
+  const a=new Date(startIso+'T12:00:00'), b=new Date(endIso+'T12:00:00')
+  if(Number.isNaN(a.getTime())||Number.isNaN(b.getTime()))return 1
+  return Math.max(1,Math.round((b.getTime()-a.getTime())/86400000)+1)
+}
+function shiftMonthFirst(isoDate:string,deltaMonths:number){
+  const dt=new Date(isoDate.slice(0,7)+'-01T12:00:00')
+  if(Number.isNaN(dt.getTime()))return isoDate
+  dt.setMonth(dt.getMonth()+deltaMonths)
+  return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-01`
+}
+function formatShortDay(isoDate:string){
+  const dt=new Date(isoDate+'T12:00:00')
+  if(Number.isNaN(dt.getTime()))return isoDate
+  return `${dt.getMonth()+1}月${dt.getDate()}日 · ${WEEKDAY_CN[dt.getDay()]}`
 }
 
 const THEME_PREVIEWS:[{id:'modern'|'slate';name:string;caption:string}][]=[
@@ -123,24 +150,44 @@ type DeliveryResult={channel:string;status:string;detail:string}
 
 export default function Settings({close,date,standalone=false}:{close:()=>void;date:string;standalone?:boolean}){
   const [state,set]=useState<SettingsState>(),[tab,pick]=useState<TabId>('外观'),[message,notice]=useState(''),[busy,wait]=useState(false)
-  const [day,setDay]=useState<Awaited<ReturnType<typeof client.day>>>(),[end,setEnd]=useState(date),[dayChoice,chooseDay]=useState('')
+  const [startDate,setStartDate]=useState(date),[end,setEnd]=useState(date)
+  const [day,setDay]=useState<Awaited<ReturnType<typeof client.day>>>()
+  const [monthMarks,setMonthMarks]=useState<{date:string;kind:'leave'|'holiday';label:string}[]>([])
   const [rows,showRows]=useState<Awaited<ReturnType<typeof client.reminders>>>()
   const [page,setPage]=useState(0),[history,setHistory]=useState<Awaited<ReturnType<typeof client.remoteHistory>>>([])
   const [release,setRelease]=useState<Awaited<ReturnType<typeof client.releases>>>()
   const [remoteStatus,status]=useState('')
   const [briefPreview,setBriefPreview]=useState<BriefPreviewData|null>(null)
   const [deliveryResults,setDeliveryResults]=useState<DeliveryResult[]|null>(null)
-  const [themeChoice,setThemeChoice]=useState('modern')
   const [bindOpen,setBindOpen]=useState(true)
+  const [formNonce,setFormNonce]=useState(0)
   const box=useRef<HTMLDialogElement>(null),active=useRef(false),locked=useRef(false)
   const bindDetailsRef=useRef<HTMLDetailsElement>(null)
 
   useEffect(()=>{
+    setStartDate(date)
+    setEnd(date)
+  },[date])
+
+  async function refreshDatePanel(targetStart:string){
+    const monthStart=targetStart.slice(0,7)+'-01'
+    const [info,labels]=await Promise.all([client.day(targetStart),client.holidays(monthStart)])
+    if(!active.current)return
+    setDay(info)
+    const monthPrefix=targetStart.slice(0,7)
+    const marks=Object.entries(labels)
+      .filter(([d,lbl])=>d.startsWith(monthPrefix)&&(lbl==='请假'||lbl==='假日'))
+      .sort(([a],[b])=>a.localeCompare(b))
+      .map(([d,lbl])=>({date:d,kind:(lbl==='请假'?'leave':'holiday') as 'leave'|'holiday',label:lbl}))
+    setMonthMarks(marks)
+  }
+
+  useEffect(()=>{
     if(tab!=='日期')return
     let live=true
-    client.day(date).then(value=>{if(live){setDay(value);chooseDay(value.status)}}).catch(e=>{if(live)notice(String(e))})
+    refreshDatePanel(startDate).catch(e=>{if(live)notice(String(e))})
     return ()=>{live=false}
-  },[date,tab])
+  },[startDate,tab])
 
   useEffect(()=>{
     active.current=true
@@ -163,14 +210,10 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   },[tab])
 
   useEffect(()=>{
-    if(state?.appearance.theme)setThemeChoice(normalizeTheme(String(state.appearance.theme)))
-  },[state?.version,state?.appearance.theme])
-
-  useEffect(()=>{
     if(state)setBindOpen(!Boolean(state.remote.bound))
   },[state?.version,state?.remote.bound])
 
-  async function run(task:()=>Promise<unknown>,success='已保存'){
+  async function run(task:()=>Promise<unknown>,success='已保存',bumpForm=false){
     if(locked.current)return
     locked.current=true;wait(true);notice('')
     try{
@@ -178,6 +221,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
       if(active.current){
         if(result&&typeof result==='object'&&'version' in result){
           set(result as SettingsState);setHistory([]);showRows(undefined);status('');setBriefPreview(null);setDeliveryResults(null)
+          if(bumpForm)setFormNonce(n=>n+1)
         }
         notice(result===false?'操作未执行':success)
       }
@@ -186,6 +230,20 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
     }finally{
       locked.current=false;if(active.current)wait(false)
     }
+  }
+
+  function applyAppearanceNow(patch:Record<string,string|number|boolean>){
+    if(!state)return
+    void run(()=>client.save('saveAppearance',state.version,patch),'已即时应用')
+  }
+
+  function applyDayRange(targetStart:string,targetEnd:string,nextStatus:'normal'|'leave'|'holiday',label:string){
+    void run(async()=>{
+      const latest=await client.day(targetStart)
+      const changed=await client.setDay(targetStart,targetEnd,nextStatus,latest.cursor)
+      await refreshDatePanel(startDate)
+      return changed
+    },label)
   }
 
   function loadPage(n:number){
@@ -198,7 +256,10 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const snoozedCount=reminderRows.filter(r=>r.snoozed).length
   const attentionCount=reminderRows.filter(r=>!r.snoozed&&isAttentionStatus(r.status)).length
   const upcomingCount=Math.max(0,reminderRows.length-snoozedCount-attentionCount)
-  const canSave=Boolean(v&&tab!=='数据'&&tab!=='帮助')
+  const canSave=Boolean(v&&tab!=='外观'&&tab!=='日期'&&tab!=='数据'&&tab!=='帮助')
+  const instantTab=tab==='外观'||tab==='日期'
+  const currentTheme=normalizeTheme(v?.appearance.theme)
+  const rangeDays=diffDaysInclusive(startDate,end)
   const meta=TAB_META[tab]
   const liveRemoteStatus=v?(remoteStatus||String(v.remote.status||'')):''
   const remoteBound=Boolean(v?.remote.bound)
@@ -246,23 +307,16 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
           {v&&(
             <form
               id="settings-form"
-              key={(tab==='外观'||tab==='快捷键'?'appearance':tab)+v.version}
+              key={tab==='外观'||tab==='快捷键'?'appearance-'+formNonce:tab+v.version}
               className="settings-form"
               onSubmit={e=>{
                 e.preventDefault()
                 const form=e.currentTarget
-                if(tab==='日期'&&day){
-                  void run(async()=>{
-                    const changed=await client.setDay(date,end,dayChoice,day.cursor)
-                    if(active.current)setDay(await client.day(date))
-                    return changed
-                  })
-                }
                 if(tab==='外观'||tab==='快捷键'){
                   void run(()=>client.save('saveAppearance',v.version,{
                     ...collect(form,v.appearance),
                     keyboard_hotkeys:collect(form,v.appearance.keyboard_hotkeys,'key-'),
-                  }))
+                  }),'已保存',true)
                 }
                 if(tab==='提醒'){
                   const fields=collect(form,v.reminders)
@@ -311,11 +365,12 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                     <section className="bento-card">
                       <div className="bento-card-head">
                         <h3>主题风格</h3>
+                        <span className="bento-details-hint">点击即可实时切换</span>
                       </div>
-                      <input type="hidden" name="theme" value={themeChoice}/>
+                      <input type="hidden" name="theme" value={currentTheme}/>
                       <div className="theme-picker-grid" role="group" aria-label="选择主题风格">
                         {THEME_PREVIEWS.map(([item])=>{
-                          const activeTheme=themeChoice===item.id
+                          const activeTheme=currentTheme===item.id
                           return (
                             <button
                               key={item.id}
@@ -323,7 +378,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                               className="theme-preview-card"
                               data-preview-theme={item.id}
                               aria-pressed={activeTheme}
-                              onClick={()=>setThemeChoice(item.id)}
+                              onClick={()=>{if(currentTheme!==item.id)applyAppearanceNow({theme:item.id})}}
                             >
                               <div className="theme-mini-canvas" aria-hidden="true">
                                 <div className="theme-mini-bar">
@@ -352,8 +407,31 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                         <div className="bento-card-head">
                           <h3>窗口外观</h3>
                         </div>
-                        <SelectField name="opacity" label="窗口透明度" value={v.appearance.opacity} optionKey="opacity"/>
-                        <SelectField name="window_mode" label="紧凑窗口模式" value={v.appearance.window_mode} optionKey="window_mode"/>
+                        <label className="setting-row">
+                          <span className="setting-label">窗口透明度</span>
+                          <select
+                            className="setting-select"
+                            name="opacity"
+                            value={String(v.appearance.opacity??'1')}
+                            onChange={e=>applyAppearanceNow({opacity:Number(e.target.value)})}
+                          >
+                            {!OPTION_ITEMS.opacity.some(([val])=>val===String(v.appearance.opacity??'1'))&&v.appearance.opacity!==undefined&&(
+                              <option value={String(v.appearance.opacity)}>{Math.round(Number(v.appearance.opacity)*100)}%</option>
+                            )}
+                            {OPTION_ITEMS.opacity.map(([val,text])=><option key={val} value={val}>{text}</option>)}
+                          </select>
+                        </label>
+                        <label className="setting-row">
+                          <span className="setting-label">紧凑窗口模式</span>
+                          <select
+                            className="setting-select"
+                            name="window_mode"
+                            value={String(v.appearance.window_mode??'desktop')}
+                            onChange={e=>applyAppearanceNow({window_mode:e.target.value})}
+                          >
+                            {OPTION_ITEMS.window_mode.map(([val,text])=><option key={val} value={val}>{text}</option>)}
+                          </select>
+                        </label>
                       </section>
 
                       <section className="bento-card">
@@ -361,9 +439,33 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                           <h3>显示选项</h3>
                         </div>
                         <div className="check-stack">
-                          <CheckField name="agenda_open" label="展开紧凑日程区" checked={Boolean(v.appearance.agenda_open)}/>
-                          <CheckField name="show_holidays" label="显示节假日与常用节日" checked={Boolean(v.appearance.show_holidays)}/>
-                          <CheckField name="global_pinned" label="Global 工作台置顶" checked={Boolean(v.appearance.global_pinned)}/>
+                          <label className="setting-check">
+                            <input
+                              name="agenda_open"
+                              type="checkbox"
+                              checked={Boolean(v.appearance.agenda_open)}
+                              onChange={e=>applyAppearanceNow({agenda_open:e.target.checked})}
+                            />
+                            <span>展开紧凑日程区</span>
+                          </label>
+                          <label className="setting-check">
+                            <input
+                              name="show_holidays"
+                              type="checkbox"
+                              checked={Boolean(v.appearance.show_holidays)}
+                              onChange={e=>applyAppearanceNow({show_holidays:e.target.checked})}
+                            />
+                            <span>显示节假日与常用节日</span>
+                          </label>
+                          <label className="setting-check">
+                            <input
+                              name="global_pinned"
+                              type="checkbox"
+                              checked={Boolean(v.appearance.global_pinned)}
+                              onChange={e=>applyAppearanceNow({global_pinned:e.target.checked})}
+                            />
+                            <span>Global 工作台置顶</span>
+                          </label>
                         </div>
                       </section>
                     </div>
@@ -433,43 +535,157 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
               )}
 
               {tab==='日期'&&(
-                <section className="bento-card">
-                  <div className="bento-card-head">
-                    <h3>日期状态标记</h3>
-                    <span className="status-pill tabular-nums" data-tone={dayChoice==='holiday'?'danger':dayChoice==='leave'?'warn':'neutral'}>
-                      当前状态 · {DAY_STATUS_LABELS[dayChoice]||dayChoice||'读取中'}
-                    </span>
-                  </div>
-                  <p className="bento-desc">将选定日期范围标记为请假或假日，用于月历高亮与「跳过非工作日」计算。</p>
-                  <div className="date-range-grid">
-                    <div className="setting-stack-field">
-                      <span className="setting-label">起始日期</span>
-                      <div className="readonly-value tabular-nums">{date}</div>
+                <>
+                  <section className="bento-card">
+                    <div className="bento-card-head">
+                      <div className="bento-head-left">
+                        <h3>新增或调整日期标记</h3>
+                        <span className="status-pill tabular-nums" data-tone={day?.status==='holiday'?'danger':day?.status==='leave'?'warn':'neutral'}>
+                          起始日 · {DAY_STATUS_LABELS[day?.status??'']||'读取中'}
+                        </span>
+                      </div>
+                      <span className="bento-details-hint tabular-nums">已选 {rangeDays} 天</span>
                     </div>
-                    <label className="setting-stack-field">
-                      <span className="setting-label">结束日期</span>
-                      <input
-                        className="setting-input tabular-nums"
-                        type="date"
-                        min={date}
-                        value={end}
-                        onChange={e=>setEnd(e.target.value)}
-                      />
-                    </label>
-                    <label className="setting-stack-field">
-                      <span className="setting-label">日期状态</span>
-                      <select
-                        className="setting-select setting-select-full"
-                        value={dayChoice}
-                        onChange={e=>chooseDay(e.target.value)}
+
+                    <div className="date-range-grid-2">
+                      <label className="setting-stack-field">
+                        <span className="setting-label">起始日期</span>
+                        <input
+                          className="setting-input tabular-nums"
+                          type="date"
+                          value={startDate}
+                          onChange={e=>{
+                            const next=e.target.value
+                            if(!next)return
+                            setStartDate(next)
+                            if(end<next)setEnd(next)
+                          }}
+                        />
+                      </label>
+                      <label className="setting-stack-field">
+                        <span className="setting-label">结束日期</span>
+                        <input
+                          className="setting-input tabular-nums"
+                          type="date"
+                          min={startDate}
+                          value={end}
+                          onChange={e=>{if(e.target.value)setEnd(e.target.value)}}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="date-quick-row">
+                      <span className="setting-label">快捷跨度</span>
+                      <div className="date-quick-pills">
+                        {([
+                          [1,'仅当天'],
+                          [2,'2 天'],
+                          [3,'3 天'],
+                          [5,'5 天'],
+                          [7,'连续一周'],
+                        ] as const).map(([days,text])=>(
+                          <button
+                            key={days}
+                            type="button"
+                            className="date-pill-btn tabular-nums"
+                            aria-pressed={rangeDays===days}
+                            onClick={()=>setEnd(addDaysIso(startDate,days-1))}
+                          >
+                            {text}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <hr className="bento-divider"/>
+
+                    <div className="date-action-bar">
+                      <button
+                        type="button"
+                        className="btn-date-leave"
+                        onClick={()=>applyDayRange(startDate,end,'leave',`已将 ${startDate}${end!==startDate?' 至 '+end:''} 设为请假`)}
                       >
-                        <option value="normal">正常</option>
-                        <option value="leave">请假</option>
-                        <option value="holiday">假日</option>
-                      </select>
-                    </label>
-                  </div>
-                </section>
+                        设为请假
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-date-holiday"
+                        onClick={()=>applyDayRange(startDate,end,'holiday',`已将 ${startDate}${end!==startDate?' 至 '+end:''} 设为假日`)}
+                      >
+                        设为假日
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary btn-sm"
+                        onClick={()=>applyDayRange(startDate,end,'normal',`已清除 ${startDate}${end!==startDate?' 至 '+end:''} 的自定义标记`)}
+                      >
+                        恢复正常（清除）
+                      </button>
+                    </div>
+                  </section>
+
+                  <section className="bento-card">
+                    <div className="bento-card-head">
+                      <div className="bento-head-left">
+                        <h3 className="tabular-nums">{startDate.slice(0,4)} 年 {Number(startDate.slice(5,7))} 月已标记日期</h3>
+                        <span className="status-pill tabular-nums" data-tone="neutral">{monthMarks.length} 天</span>
+                      </div>
+                      <div className="date-month-nav">
+                        <button
+                          type="button"
+                          className="btn-secondary btn-xs"
+                          aria-label="上一月"
+                          onClick={()=>{
+                            const next=shiftMonthFirst(startDate,-1)
+                            setStartDate(next);setEnd(next)
+                          }}
+                        >
+                          <ChevronLeftIcon size={12}/>上月
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary btn-xs"
+                          aria-label="下一月"
+                          onClick={()=>{
+                            const next=shiftMonthFirst(startDate,1)
+                            setStartDate(next);setEnd(next)
+                          }}
+                        >
+                          下月<ChevronRightIcon size={12}/>
+                        </button>
+                      </div>
+                    </div>
+
+                    {monthMarks.length>0?(
+                      <div className="date-marks-list">
+                        {monthMarks.map(m=>(
+                          <div key={m.date} className="date-mark-chip" data-kind={m.kind}>
+                            <button
+                              type="button"
+                              className="date-mark-select tabular-nums"
+                              title="选中此日期"
+                              onClick={()=>{setStartDate(m.date);setEnd(m.date)}}
+                            >
+                              <span>{formatShortDay(m.date)}</span>
+                              <span className="date-mark-tag">{m.label}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="date-mark-remove"
+                              aria-label={`移除 ${m.date} 的${m.label}标记`}
+                              title="移除标记（恢复正常）"
+                              onClick={()=>applyDayRange(m.date,m.date,'normal',`已移除 ${m.date} 的${m.label}标记`)}
+                            >
+                              <CloseIcon size={11}/>
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ):(
+                      <p className="bento-desc">本月暂未手动标记请假或假日日期。选择上方日期范围后点击「设为请假」或「设为假日」即可添加。</p>
+                    )}
+                  </section>
+                </>
               )}
 
               {tab==='提醒'&&(
@@ -1211,14 +1427,14 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
               role="status"
               aria-live="polite"
               className="settings-status"
-              data-tone={/失败|错误|无效|变化|未启动|未执行/.test(message)?'danger':/已保存|已完成|通过|已复制|已读取|已重新读取|已取消|已移除|已重置|绑定完成|已解绑/.test(message)?'ok':undefined}
-            >{message}</output>
+              data-tone={/失败|错误|无效|变化|未启动|未执行/.test(message)?'danger':/已保存|已即时应用|已将|已清除|已移除|已完成|通过|已复制|已读取|已重新读取|已取消|已重置|绑定完成|已解绑/.test(message)?'ok':undefined}
+            >{message||(instantTab?'本页操作实时生效，无需关闭设置窗口':'')}</output>
             <div className="settings-footer-actions">
               <button
                 type="button"
                 className="btn-secondary"
                 disabled={busy}
-                onClick={()=>void run(client.read,'已重新读取')}
+                onClick={()=>void run(client.read,'已重新读取',true)}
               >
                 重新读取
               </button>
@@ -1229,7 +1445,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                   className="btn-primary"
                   disabled={busy}
                 >
-                  保存当前页
+                  应用修改
                 </button>
               )}
             </div>

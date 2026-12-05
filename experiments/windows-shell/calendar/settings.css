@@ -705,6 +705,173 @@ main.standalone-settings-host {
   gap: 10px;
 }
 
+.settings-center .date-range-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.settings-center .date-quick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.settings-center .date-quick-pills {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.settings-center .date-pill-btn {
+  height: 25px;
+  padding: 0 9px;
+  border: 1px solid var(--btn-secondary-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-secondary);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.settings-center .date-pill-btn:hover:not(:disabled) {
+  background: var(--state-hover);
+  color: var(--text-primary);
+}
+
+.settings-center .date-pill-btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.settings-center .date-action-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-center .btn-date-leave,
+.settings-center .btn-date-holiday {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+
+.settings-center .btn-date-leave {
+  background: var(--status-leave-bg);
+  border: 1px solid color-mix(in srgb, var(--status-leave-fg) 35%, transparent);
+  color: var(--status-leave-fg);
+}
+
+.settings-center .btn-date-leave:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--status-leave-fg) 16%, var(--surface-card));
+  border-color: var(--status-leave-fg);
+}
+
+.settings-center .btn-date-holiday {
+  background: var(--status-holiday-bg);
+  border: 1px solid color-mix(in srgb, var(--status-holiday-fg) 35%, transparent);
+  color: var(--status-holiday-fg);
+}
+
+.settings-center .btn-date-holiday:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--status-holiday-fg) 16%, var(--surface-card));
+  border-color: var(--status-holiday-fg);
+}
+
+.settings-center .date-month-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.settings-center .date-marks-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.settings-center .date-mark-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-panel);
+  overflow: hidden;
+}
+
+.settings-center .date-mark-chip[data-kind="leave"] {
+  background: var(--status-leave-bg);
+  border-color: color-mix(in srgb, var(--status-leave-fg) 26%, transparent);
+}
+
+.settings-center .date-mark-chip[data-kind="holiday"] {
+  background: var(--status-holiday-bg);
+  border-color: color-mix(in srgb, var(--status-holiday-fg) 26%, transparent);
+}
+
+.settings-center .date-mark-select {
+  height: 27px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-center .date-mark-select:hover {
+  background: rgba(15, 23, 42, 0.04);
+}
+
+.settings-center .date-mark-tag {
+  font-weight: 650;
+}
+
+.settings-center .date-mark-chip[data-kind="leave"] .date-mark-tag {
+  color: var(--status-leave-fg);
+}
+
+.settings-center .date-mark-chip[data-kind="holiday"] .date-mark-tag {
+  color: var(--status-holiday-fg);
+}
+
+.settings-center .date-mark-remove {
+  width: 24px;
+  height: 27px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid color-mix(in srgb, var(--border-subtle) 75%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+
+.settings-center .date-mark-remove:hover:not(:disabled) {
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
 /* --- Status Pills & Banners --- */
 .settings-center .status-banner,
 .settings-center .status-chip-row {
