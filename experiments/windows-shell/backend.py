@@ -259,7 +259,8 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                     else:
                         raise ValueError('无效文件操作')
                     reviewed = (action,path,fingerprint,runtime.request('health',{})['cursor'])
-                    result = True
+                    result = dict(source=str(path.resolve()), profile=str(runtime.storage_session.manager.root),
+                                  storage='SQLite' if runtime.storage_session.sqlite else 'JSON')
                 elif method == 'storageApply' and not params:
                     if outstanding and not outstanding.done():
                         raise ValueError('连接操作进行中')

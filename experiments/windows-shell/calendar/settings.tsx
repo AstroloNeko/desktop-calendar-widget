@@ -1354,9 +1354,10 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                   <div className="action-row">
                     {([
                       ['backup','创建备份'],
+                      ['restore','恢复备份'],
                       ...(v.storage==='JSON'
                         ?[['upgrade','升级到 SQLite']]
-                        :[['restore','恢复备份'],['import','导入旧 JSON']]),
+                        :[['import','导入旧 JSON']]),
                     ] as [string,string][]).map(([action,text])=>(
                       <button
                         type="button"
