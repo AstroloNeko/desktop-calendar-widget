@@ -113,7 +113,7 @@ function App(){
   useCalendarKeys(prefs,selected,go,move,()=>{if(!agendaOpen)toggleAgenda();requestAnimationFrame(()=>document.querySelector('.agenda')?.scrollIntoView({block:'nearest'}))},management.runHistory)
   const edit=management.openRow
   async function run(){
-    if(!m || measuring)return
+    if(import.meta.env.MODE==='product' || !m || measuring)return
     measure(true);setReport('')
     try{
       const {measureCalendar}=await import('./measure')
@@ -354,7 +354,7 @@ function App(){
 
     {showSystemFooter && <footer className={compact?'system-footer':''}>
       {(!compact||view.error||infoError||!m)&&<button onClick={()=>void view.load(view.date||now)}>刷新 / 重连</button>}
-      {(!compact||window.bridge.fixtureDate)&&<button disabled={!m||measuring} onClick={()=>void run()}>{measuring?'测量中…':'测量切日与空闲资源'}</button>}
+      {import.meta.env.MODE!=='product'&&(!compact||window.bridge.fixtureDate)&&<button disabled={!m||measuring} onClick={()=>void run()}>{measuring?'测量中…':'测量切日与空闲资源'}</button>}
       <output role="status" aria-live="polite">{view.error||message||infoError||(view.pending?'正在读取…':compact?'':'合成档案')}</output>
     </footer>}
     {report&&<pre>{report}</pre>}

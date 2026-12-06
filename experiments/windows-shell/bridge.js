@@ -63,6 +63,7 @@ class Bridge extends EventEmitter {
           if (msg.method === 'calendar.changed' && !('id' in msg)) this.emit('change', msg.params)
           else if (msg.method === 'remote.changed' && !('id' in msg)) this.emit('remote',msg.params)
           else if (msg.method === 'agent.changed' && !('id' in msg)) this.emit('agent')
+          else if (msg.method === 'notification.open' && !('id' in msg)) this.emit('open-notification',msg.params)
           else {
             if (!Number.isSafeInteger(msg.id) || ('error' in msg) === ('result' in msg))
               throw new Error('invalid_response')

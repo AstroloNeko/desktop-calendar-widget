@@ -18,6 +18,19 @@ if(agent.standalone){
 }
 contextBridge.exposeInMainWorld('calendarAgent',agent)
 const settings={}
+if(process.argv.includes('--settings-client')||process.argv.includes('--global-client')){
+  const batch=process.argv.find(arg=>arg.startsWith('--reminder-batch='))?.slice('--reminder-batch='.length)
+  let pending=batch?{kind:'batch',key:batch}:undefined, listener
+  ipcRenderer.on('notification-target',(_event,value)=>{
+    if(listener)listener(value)
+    else pending=value
+  })
+  settings.onNotification=callback=>{
+    listener=callback
+    if(pending){const value=pending;pending=undefined;callback(value)}
+    return ()=>{if(listener===callback)listener=undefined}
+  }
+}
 for(const method of ['releaseHistory','dayStatus','setDayStatus','appearanceState','settingsState','holidayLabels','reminderStatus','cancelSnooze','remoteHistory','remoteHealth','briefPreview','testDelivery','deliveryTests','copyLocalToken','clearProvider','providerCheck','remoteCheck','saveAppearance',
     'saveReminders','saveProvider','saveRemote','remoteBind','remoteUnbind','manageFile'])
   settings[method]=(params={})=>ipcRenderer.invoke('bridge-'+method,params)

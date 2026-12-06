@@ -25,11 +25,12 @@ interface SettingsAPI {
   saveProvider(p:Write):Promise<SettingsState>;saveRemote(p:Write):Promise<SettingsState>
   remoteUnbind(p:{version:string}):Promise<SettingsState>
   remoteBind(p:{version:string;url:string;code:string}):Promise<SettingsState>
-  reminderStatus(p:{page:string}):Promise<ReminderPage>
+  reminderStatus(p:{page:string;batch?:string}):Promise<ReminderPage>
   remoteCheck():Promise<boolean>;providerCheck():Promise<boolean>;manageFile(p:{action:string}):Promise<boolean>
   holidayLabels(p:{date:string}):Promise<Record<string,string>>
   onAppearance(fn:(prefs:Appearance)=>void):()=>void;onRemote(fn:(data:{status:string})=>void):()=>void
   standalone?:boolean
+  onNotification?(fn:(action:{kind:'event';date:string;id:string}|{kind:'batch';key:string})=>void):()=>void
   initialDate?:string
   onDate?(fn:(date:string)=>void):()=>void
   openWindow?(date:string):Promise<boolean>
@@ -50,7 +51,7 @@ export const settingsClient={
     const current=await this.read()
     return this.save('saveAppearance',current.version,patch)
   },
-  reminders:(page=0)=>window.calendarSettings.reminderStatus({page:String(page)}),
+  reminders:(page=0,batch='')=>window.calendarSettings.reminderStatus({page:String(page),...(batch?{batch}:{})}),
   clearProvider:(version:string)=>window.calendarSettings.clearProvider({version}),
   copyToken:()=>window.calendarSettings.copyLocalToken(),
   remoteHistory:()=>window.calendarSettings.remoteHistory(),

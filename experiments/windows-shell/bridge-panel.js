@@ -33,6 +33,15 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   }
   bridge.on('remote',data=>{shellSettings?.remoteStatus(data.status);publish('remote-change',data)})
   bridge.on('agent',()=>publish('agent-change',{}))
+  bridge.on('open-notification',action=>{
+    if (maintaining || !product) return
+    if (action.kind==='event' && typeof action.id==='string' && /^\d{4}-\d{2}-\d{2}$/.test(action.date)) {
+      shellSettings.revealGlobal()
+      globalWindow?.webContents.send('notification-target',action)
+    } else if (action.kind==='batch' && /^[a-f0-9]{64}$/.test(action.key)) {
+      openSettings(undefined, action.key)
+    }
+  })
   bridge.on('change', data => publish('bridge-change', data))
   bridge.on('offline', reason => publish('bridge-offline', reason))
   const shapes = {connect:[], disconnect:[], health:[], day:['date'], month:['date'],
@@ -67,6 +76,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       if(settingsActions.has(method) && !trusted(compact,calendarUrl) && !trusted(globalWindow,calendarUrl) && !trusted(settingsWindow,calendarUrl))
         throw new Error('unauthorized_frame')
       let keys=required
+      if(method==='reminderStatus' && p && Object.hasOwn(p,'batch'))keys=[...required,'batch']
       if(method==='create' && p && Object.hasOwn(p,'kind'))keys=[...required,'kind','color']
       if(method==='workspace' && p && Object.hasOwn(p,'focus'))keys=[...required,'focus']
       if (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).length !== keys.length ||
@@ -185,15 +195,16 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       }
     }
   }
-  function openSettings(date) {
+  function openSettings(date,batch) {
     if(settingsWindow && !settingsWindow.isDestroyed()){
       if(date)settingsWindow.webContents.send('settings-date',date)
+      if(batch)settingsWindow.webContents.send('notification-target',{kind:'batch',key:batch})
       if(settingsWindow.isMinimized())settingsWindow.restore()
       settingsWindow.show();settingsWindow.focus();return
     }
     settingsWindow=new BrowserWindow({title:'设置中心 · 桌面月历',width:820,height:640,minWidth:680,minHeight:500,frame:false,backgroundColor:'#f5f4ef',
       webPreferences:{preload:path.join(__dirname,'bridge-preload.js'),sandbox:true,
-        contextIsolation:true,nodeIntegration:false,additionalArguments:['--settings-client',...(date?['--settings-date='+date]:[])]}})
+        contextIsolation:true,nodeIntegration:false,additionalArguments:['--settings-client',...(date?['--settings-date='+date]:[]),...(batch?['--reminder-batch='+batch]:[])]}})
     settingsWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}))
     settingsWindow.webContents.on('will-navigate',event=>event.preventDefault())
     settingsWindow.on('closed',()=>{settingsWindow=null})

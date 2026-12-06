@@ -96,6 +96,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
     with ChangeOutput(emit) as changes, BridgeRuntime(directory, notify, notification_backend=notification_backend or LabNotifications(), provider=provider) as runtime, closing(AgentPanel(runtime)) as chat, ThreadPoolExecutor(max_workers=1) as checks:
         outstanding = None
         core = runtime._core
+        runtime.on_notification = lambda action: emit(dict(method='notification.open',params=action))
         if getattr(provider, 'install_remote_fixture', None):
             provider.install_remote_fixture(core)
         core.on_remote_status_change = lambda: emit(dict(method='remote.changed',params={'status':core.remote_tray_status()[1]}))

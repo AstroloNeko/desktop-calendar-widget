@@ -38,6 +38,8 @@ class BridgeRuntime(HeadlessRuntime):
         self._reviewed_restore = None
         self.restore_error = None
         self.notice_submissions = None
+        self._activation_times = {}
+        self.on_notification = lambda action: None
         self.delivery_tests = {}
         self._operation = None
         super().__init__(None, session_factory=lambda: open_desktop_storage(startup), queue_capacity=32, **options)
@@ -52,6 +54,26 @@ class BridgeRuntime(HeadlessRuntime):
             self._presentation = True
             engine = self._reminders
             qq = engine.delivery.qq
+            native_events = getattr(engine.backend, 'events', None)
+            if native_events is not None:
+                for _ in range(32):
+                    try:
+                        kind, value = native_events.get_nowait()
+                    except Empty:
+                        break
+                    if kind == 'notice_delivery':
+                        key, attempt, status, reason = value
+                        if key in self.delivery_tests:
+                            self.delivery_tests[key] = dict(channel='windows', status=status, detail=reason)
+                        else:
+                            engine.delivery.acknowledge(key, 'windows', attempt, status, now, reason)
+                    elif kind == 'delivery':
+                        key, success = value
+                        engine.acknowledge(key, success, now)
+                    elif kind in ('error', 'status'):
+                        engine.error = value if kind == 'error' else ''
+                    elif kind == 'native':
+                        self._native_activation(value, now)
             for source in ('windows','qq'):
                 events = self.notice_submissions if source=='windows' else getattr(qq,'events',None)
                 for _ in range(32):
@@ -71,6 +93,37 @@ class BridgeRuntime(HeadlessRuntime):
             delay=engine.tick(now)
             return min(delay,1000) if any(v['status']=='pending' for v in self.delivery_tests.values()) else delay
         return self._call(tick)
+
+    def _native_activation(self, value, now):
+        from desktop_calendar.reminders.reminder_engine import parse_activation
+        from time import monotonic
+        kind, arguments = value
+        engine = self._reminders
+        if kind == 2:
+            engine.delivery.acknowledge_tag(arguments.split(':', 1)[0], now, 'Windows 报告通知失败')
+            return
+        if kind != 1:
+            return
+        moment = monotonic()
+        self._activation_times = {k:t for k,t in self._activation_times.items() if moment-t < 2}
+        if arguments in self._activation_times:
+            return
+        if re.fullmatch(r'batch=[0-9a-f]{64}', arguments):
+            if engine.batch_record(arguments[6:]) is not None:
+                self._activation_times[arguments] = moment
+                self.on_notification(dict(kind='batch', key=arguments[6:]))
+            return
+        action = parse_activation(arguments)
+        if action is None:
+            return
+        event = self._store.event_by_id(action['event'])
+        if event is None or not engine.activation_is_current(event.id, action['plan']):
+            return
+        self._activation_times[arguments] = moment
+        if action['action'] == 'open':
+            self.on_notification(dict(kind='event', id=event.id, date=self._store.event_start_date(event).isoformat()))
+        else:
+            engine.snooze(event.id, action['plan'], int(action['action']), now)
 
     def start_producers(self, *, remote=False):
         with self._stop_lock:
@@ -223,6 +276,8 @@ class BridgeRuntime(HeadlessRuntime):
             raise ChatError('unknown_method', '未知方法')
         write = method in ('create','edit','delete','undo') or method in bridge_editor.WRITES
         expected = set(fields[method])
+        if method=='reminderStatus' and 'batch' in p:
+            expected.add('batch')
         if method=='workspace' and 'focus' in p:
             expected.add('focus')
         if method == 'create' and 'kind' in p:
@@ -282,10 +337,16 @@ class BridgeRuntime(HeadlessRuntime):
             if not p['page'].isascii() or not p['page'].isdigit():
                 raise ValueError('提醒页码无效')
             overview = self._reminders.overview(datetime.now())
+            rows = overview.rows
+            if 'batch' in p:
+                if not re.fullmatch(r'[0-9a-f]{64}',p['batch']):
+                    raise ValueError('提醒批次无效')
+                members = set(self._reminders.batch_members(p['batch']))
+                rows = [row for row in rows if (row.event_id,row.plan_key) in members]
             start = int(p['page'])*50
-            return dict(cursor=self.cursor(),total=len(overview.rows),rows=[dict(id=row.event_id,plan=row.plan_key,
+            return dict(cursor=self.cursor(),total=len(rows),rows=[dict(id=row.event_id,plan=row.plan_key,
                 snoozed=row.snoozed,title=row.title, when=row.when.isoformat(timespec='minutes'),status=row.status,
-                detail=row.detail,qq=row.qq,windows=row.windows) for row in overview.rows[start:start+50]])
+                detail=row.detail,qq=row.qq,windows=row.windows) for row in rows[start:start+50]])
         if method == 'cancelSnooze':
             if self.cursor()!=p['cursor']:
                 raise ValueError('提醒已变化，请重新读取')

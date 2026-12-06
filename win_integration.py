@@ -455,6 +455,41 @@ def is_autostart_enabled() -> bool:
     return startup_file().exists()
 
 
+def product_autostart(executable: Path, enabled: bool | None = None) -> bool:
+    """Maintain the released Startup filename for this portable installation."""
+    from tempfile import NamedTemporaryFile
+    executable = executable.resolve(strict=True)
+    target = startup_file()
+    header = 'Set shell = CreateObject("WScript.Shell")\n'
+    command = header + f'shell.Run """{executable}""", 0, False\n'
+    pyw = Path(os.getenv("SystemRoot", "C:\\Windows")) / "pyw.exe"
+    legacy = header + f'shell.Run """{pyw}"" -3 ""{executable.parent / "_internal" / "app.py"}""", 0, False\n'
+    if target.is_symlink():
+        raise ValueError('自启快捷脚本是链接，请手动核对。')
+    try:
+        current = target.read_text(encoding='utf-16')
+    except FileNotFoundError:
+        if enabled:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open('x', encoding='utf-16') as output:
+                output.write(command)
+        return bool(enabled)
+    if current not in (command, legacy):
+        raise ValueError('自启脚本指向其他位置，请先核对原安装。')
+    if enabled is False:
+        target.unlink()
+        return False
+    if current == legacy:
+        with NamedTemporaryFile(dir=target.parent, delete=False, mode='w', encoding='utf-16') as output:
+            output.write(command)
+        staged = Path(output.name)
+        try:
+            staged.replace(target)
+        finally:
+            staged.unlink(missing_ok=True)
+    return True
+
+
 def set_autostart(enabled: bool, app_script: Path) -> None:
     target = startup_file()
     if enabled:

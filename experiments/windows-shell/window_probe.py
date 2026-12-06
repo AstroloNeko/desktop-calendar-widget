@@ -98,6 +98,12 @@ if __name__ == "__main__":
             with reserve_application():
                 print(json.dumps({"ready": True}), flush=True)
                 sys.stdin.buffer.read(1)  # Parent closes stdin at exit, including a crash.
+        elif getattr(sys,'frozen',False) and sys.argv[1:] in (['--startup-status'],['--startup-enable'],['--startup-disable']):
+            from pathlib import Path
+            from win_integration import product_autostart
+            exe = Path(sys.executable).resolve().parents[3] / 'DesktopCalendar.exe'
+            enabled = {'--startup-status':None,'--startup-enable':True,'--startup-disable':False}[sys.argv[1]]
+            print(json.dumps({'enabled':product_autostart(exe,enabled)}))
         else:
             print(json.dumps(inspect_window(sys.argv[1], int(sys.argv[2], 16))))
     except Exception as exc:

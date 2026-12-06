@@ -148,6 +148,11 @@ export default function Workspace(){
     choose(day);locate('');setMonth(day.slice(0,7));sessionStorage.setItem('global.month',day.slice(0,7));setPage(0)
   }
   const move=(n:number)=>{const d=new Date(month+'-01T12:00:00');d.setMonth(d.getMonth()+n);navigate(iso(d))}
+  useEffect(()=>window.calendarSettings?.onNotification?.(action=>{
+    if(action.kind==='event'){
+      navigate(action.date);select(action.id);locate(action.id);open(true);showChat(false)
+    }
+  }),[])
   const changeMode=(next:Mode)=>{
     if(mode===next||!m)return
     setMode(next);setPage(0);select('');msg('')

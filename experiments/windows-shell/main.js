@@ -56,6 +56,7 @@ function resizeCompact(win, expanded) {
   } finally { win.setResizable(false) }
 }
 const shellSettings={
+  revealGlobal:()=>show('global',true),
   prepare:bindings.prepare,
   registered:bindings.current,
   remoteStatus(status){tray?.setToolTip(status?name+'\n'+status:name)},
@@ -192,6 +193,19 @@ function changeLayer(action) {
   sample(win, target === 'compact' && !win.isFocused() ? 'desktop' : 'snapshot', action)
 }
 
+let startupEnabled
+async function startupSetting(action) {
+  const executable=path.join(process.resourcesPath,'helpers','CalendarWindowProbe','CalendarWindowProbe.exe')
+  try {
+    const {stdout}=await require('node:util').promisify(execFile)(executable,['--startup-'+action],{windowsHide:true,timeout:10000})
+    startupEnabled=JSON.parse(stdout).enabled
+  } catch(error) {
+    startupEnabled=undefined
+    log('startup-setting-error',{action})
+    if(action!=='status')require('electron').dialog.showErrorBox('自启设置失败','请核对当前安装和已有自启脚本。')
+  }
+  if(ready&&!closing)makeTray()
+}
 function makeTray() {
   if (tray) tray.destroy()
   tray = null
@@ -208,6 +222,13 @@ function makeTray() {
       { label: '打开 Global', click: () => show('global', true) },
       ...(compactClient?[{label:'AI 私人助理',click:()=>backendPanel?.openChat()}]:[]),
       { label: '隐藏', click: () => wins.get(mode).hide() },
+      ...(product&&!entrySmoke?[{label:'开机自动启动',type:'checkbox',enabled:typeof startupEnabled==='boolean',
+        checked:startupEnabled===true,click:item=>void startupSetting(item.checked?'enable':'disable')}]:[]),
+      ...(product&&!entrySmoke?[{label:'退出并检查更新或修复',click:()=>{
+        const child=require('node:child_process').spawn(path.join(path.dirname(process.execPath),'DesktopCalendarRepair.exe'),[],{detached:true,stdio:'ignore'})
+        child.once('error',error=>require('electron').dialog.showErrorBox('无法打开修复工具',error.message))
+        child.once('spawn',()=>{child.unref();app.quit()})
+      }}]:[]),
       { label: product?'退出桌面月历':'退出实验', click: () => app.quit() }
     ]))
     tray.on('double-click', () => show(mode, true))
@@ -230,6 +251,7 @@ async function start() {
     const guard = path.join(process.resourcesPath,'helpers','CalendarWindowProbe','CalendarWindowProbe.exe')
     const release = await require('./instance-guard').reserveApplication(guard,()=>app.quit())
     app.once('will-quit',release)
+    if(!entrySmoke)void startupSetting('status')
   }
   app.setAppUserModelId(product?'AstroloNeko.DesktopCalendar':'DesktopCalendar.WindowsShellLab')
   log('start', { electron: process.versions.electron, windows: require('node:os').release() })

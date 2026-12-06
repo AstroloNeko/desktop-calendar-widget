@@ -154,6 +154,16 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const [day,setDay]=useState<Awaited<ReturnType<typeof client.day>>>()
   const [monthMarks,setMonthMarks]=useState<{date:string;kind:'leave'|'holiday';label:string}[]>([])
   const [rows,showRows]=useState<Awaited<ReturnType<typeof client.reminders>>>()
+  const [batch,setBatch]=useState('')
+  useEffect(()=>window.calendarSettings?.onNotification?.(action=>{
+    if(action.kind==='batch'){setBatch(action.key);pick('提醒')}
+  }),[])
+  useEffect(()=>{
+    if(!batch)return
+    let current=true
+    client.reminders(0,batch).then(result=>{if(current){showRows(result);setPage(0)}}).catch(error=>{if(current)notice(String(error))})
+    return ()=>{current=false}
+  },[batch])
   const [page,setPage]=useState(0),[history,setHistory]=useState<Awaited<ReturnType<typeof client.remoteHistory>>>([])
   const [release,setRelease]=useState<Awaited<ReturnType<typeof client.releases>>>()
   const [remoteStatus,status]=useState('')
@@ -247,7 +257,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   }
 
   function loadPage(n:number){
-    return run(async()=>{const result=await client.reminders(n);if(active.current){showRows(result);setPage(n)}},'已读取提醒状态')
+    return run(async()=>{const result=await client.reminders(n,batch);if(active.current){showRows(result);setPage(n)}},'已读取提醒状态')
   }
 
   const v=state
@@ -922,6 +932,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
 
                     {rows?(
                       <>
+                        {batch&&<button type="button" onClick={()=>{setBatch('');void run(async()=>{const result=await client.reminders();if(active.current){showRows(result);setPage(0)}},'已读取全部提醒')}}>查看全部提醒</button>}
                         <div className="metric-strip">
                           <div className="metric-tile" data-tone={attentionCount>0?'danger':'neutral'}>
                             <strong className="tabular-nums">{attentionCount}</strong>
@@ -972,7 +983,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                                           className="btn-secondary btn-xs"
                                           onClick={()=>void run(async()=>{
                                             const changed=await client.cancelSnooze(r.id,r.plan,rows.cursor)
-                                            if(active.current)showRows(await client.reminders(page))
+                                            if(active.current)showRows(await client.reminders(page,batch))
                                             return changed
                                           },'已取消稍后提醒')}
                                         >

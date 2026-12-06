@@ -33,6 +33,29 @@ class BridgeTests(unittest.TestCase):
         self.addCleanup(runtime.stop)
         return runtime
 
+    def test_windows_notification_receipt_and_activation(self):
+        from datetime import datetime
+        from queue import Queue
+        backend = Mock(events=Queue())
+        runtime = self.open(notification_backend=backend)
+        day = '2026-12-06'
+        event = runtime.request('create',dict(date=day,title='Synthetic',cursor=runtime.cursor(),
+                                             operation='windows-activation-test'))['ids'][0]
+        key = 'a'*64
+        runtime.delivery_tests[key] = dict(channel='windows',status='pending')
+        backend.events.put(('notice_delivery',(key,1,'failed','test failure')))
+        runtime.on_notification = Mock()
+        action = 'v=1&event='+event+'&plan='+key+'&action='
+        for suffix in ('open','open','10'):
+            backend.events.put(('native',(1,action+suffix)))
+        engine = runtime._reminders
+        now = datetime.fromisoformat(day)
+        with patch.object(engine,'tick',return_value=2000), patch.object(engine,'activation_is_current',return_value=True), patch.object(engine,'snooze') as snooze:
+            runtime.reminder_tick(now)
+            snooze.assert_called_once_with(event,key,10,now)
+        runtime.on_notification.assert_called_once_with(dict(kind='event',id=event,date=day))
+        self.assertEqual(runtime.delivery_tests[key],dict(channel='windows',status='failed',detail='test failure'))
+
     def test_freeze_ddl_pages_and_agent_risk(self):
         runtime = self.open()
         events = [Event(id=str(i),title=str(i),event_type='ddl',due='2020-01-01T09:00',done=i>=31)
