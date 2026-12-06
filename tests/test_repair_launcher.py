@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from install_fixture import portable_install
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
@@ -53,9 +54,13 @@ assert {'app', 'calendar_core', 'desktop_calendar.storage.calendar_storage_lifec
             with self.assertRaises(repair_launcher.RepairError):
                 repair_launcher.installation_directory(launcher)
             (directory / "DesktopCalendar.exe").write_bytes(b"broken")
-            self.assertEqual(repair_launcher.installation_directory(launcher), directory)
+            with self.assertRaises(repair_launcher.RepairError):
+                repair_launcher.installation_directory(launcher)
             (directory / "DesktopCalendar.exe").unlink()
             (directory / "_internal").mkdir()
+            with self.assertRaises(repair_launcher.RepairError):
+                repair_launcher.installation_directory(launcher)
+            portable_install(directory)
             self.assertEqual(repair_launcher.installation_directory(launcher), directory)
             self.assertEqual(repair_launcher.validate_installation_directory(directory), directory)
 

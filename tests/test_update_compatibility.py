@@ -12,6 +12,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from install_fixture import portable_install
 from unittest.mock import Mock, patch
 import zipfile
 
@@ -247,6 +248,29 @@ class HandoffTests(unittest.TestCase):
 
 
 class UpdaterSequenceTests(unittest.TestCase):
+    def test_target_identity_lost_after_backup_prevents_copy_and_restart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            install = portable_install(root/'old install')
+            profile = root/'roaming'/'DesktopCalendar'
+            profile.mkdir(parents=True)
+            (profile/'calendar_data.json').write_text('{"events":[],"version":8}')
+            archive = root/'payload.zip'
+            with zipfile.ZipFile(archive,'w') as pkg:
+                pkg.writestr('DesktopCalendar/DesktopCalendar.exe', b'new')
+            args = SimpleNamespace(pid=1, archive=archive, install_dir=install, executable='DesktopCalendar.exe')
+            def changed(*args, **kwargs):
+                (install/'_internal/assets/calendar.ico').unlink()
+                return root/'protected'
+            with patch.object(updater,'parse_args',return_value=args), patch.dict(os.environ, APPDATA=str(profile.parent)), \
+                    patch.object(updater,'wait_for_process'), patch.object(updater,'ensure_no_calendar_instance'), \
+                    patch.object(updater,'reserve_installation'), patch.object(updater,'automatic_backup',side_effect=changed), \
+                    patch.object(updater,'show_error'), patch.object(updater.subprocess,'Popen') as restart:
+                self.assertEqual(updater.main(),1)
+                restart.assert_not_called()
+            self.assertFalse((install/'DesktopCalendar.exe').exists())
+            self.assertTrue(archive.is_file())
+
     def run_updater(self, failure=None):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -255,7 +279,7 @@ class UpdaterSequenceTests(unittest.TestCase):
         data.parent.mkdir(parents=True)
         data.write_bytes(b'{"version":8,"events":[],"routines":[]}')
         install = root / "new install"
-        install.mkdir()
+        portable_install(install)
         calls = []
         def step(name):
             calls.append(name)

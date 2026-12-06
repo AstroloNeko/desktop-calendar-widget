@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 from data_backup import automatic_backup
+from desktop_calendar.updates.install_target import installation_target
 from desktop_calendar.updates.update_state import reserve_installation
 
 
@@ -132,6 +133,9 @@ def main() -> int:
         wait_for_process(args.pid)
         ensure_no_calendar_instance()
         with reserve_installation():
+            install = installation_target(args.install_dir)
+            if args.executable != 'DesktopCalendar.exe':
+                raise ValueError('月历更新目标程序名无效。')
             safe_extract(args.archive, extracted)
             source = payload_root(extracted)
             from desktop_calendar.updates.update_storage_guard import profile_root
@@ -140,7 +144,6 @@ def main() -> int:
             from desktop_calendar.updates.update_storage_guard import check_directory
             from desktop_calendar.storage.calendar_sqlite_backup import create_sqlite_backup
             manager = StorageLifecycle(data_file.parent, existing_only=True)
-            install = args.install_dir.resolve()
             if install == manager.root or install in manager.root.parents or manager.root in install.parents:
                 raise RuntimeError('程序安装目录与日历数据目录重叠，已拒绝覆盖。')
             with manager.lease():
@@ -154,7 +157,9 @@ def main() -> int:
                 elif authority is not None:
                     if automatic_backup(authority, reason="before-update", force=True) is None:
                         raise RuntimeError('更新前保护备份未生成，已取消安装。')
-                copy_payload(source, args.install_dir, args.executable)
+                if installation_target(args.install_dir) != install:
+                    raise ValueError('月历安装目录已变化。')
+                copy_payload(source, install, args.executable)
         executable = args.install_dir / args.executable
         subprocess.Popen([str(executable)], cwd=str(args.install_dir), close_fds=True)
         args.archive.unlink(missing_ok=True)

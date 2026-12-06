@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from install_fixture import portable_install
 from unittest.mock import patch
 import zipfile
 
@@ -284,6 +285,7 @@ s.restore_json(backup,digest(backup))
             install.mkdir()
             target = install / 'DesktopCalendar.exe'
             target.write_bytes(b'old')
+            portable_install(install)
             archive = Path(work) / 'update.zip'
             with zipfile.ZipFile(archive, 'w') as package:
                 package.writestr('DesktopCalendar/DesktopCalendar.exe', b'new')
@@ -331,6 +333,7 @@ s.restore_json(backup,digest(backup))
         with tempfile.TemporaryDirectory() as install, \
                 patch('desktop_calendar.updates.update_state.APP_MUTEX', f'Local\\CalendarTestApp-{nonce}'), \
                 patch('desktop_calendar.updates.update_state.UPDATE_MUTEX', f'Local\\CalendarTestUpdate-{nonce}'):
+            portable_install(install)
             args = SimpleNamespace(pid=123, archive=self.root/'download.zip', install_dir=Path(install), executable='DesktopCalendar.exe')
             for compatible, copy_fails in ((False,False),(True,True),(True,False)):
                 if compatible:

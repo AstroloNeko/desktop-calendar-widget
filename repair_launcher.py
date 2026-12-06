@@ -18,6 +18,7 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Callable
 
 from desktop_calendar.updates.update_manager import GITHUB_REPOSITORY, UpdateInfo, check_for_update, download_update, version_tuple
+from desktop_calendar.updates.install_target import installation_target
 from version import __version__
 from desktop_calendar.updates.update_payload import PayloadError, stage_verified_updater as _stage_verified_updater
 from dpi_utils import dpi_for_window, work_area_for_window
@@ -133,10 +134,10 @@ class RepairNotesDialog(tk.Toplevel):
 
 
 def validate_installation_directory(directory: Path) -> Path:
-    directory = directory.resolve()
-    if not (directory / APP_EXE).is_file() and not (directory / "_internal").is_dir():
-        raise RepairError("所选文件夹不是桌面月历安装文件夹。")
-    return directory
+    try:
+        return installation_target(directory)
+    except (ValueError, OSError) as exc:
+        raise RepairError(str(exc)) from exc
 
 
 def installation_directory(launcher: Path) -> Path:
