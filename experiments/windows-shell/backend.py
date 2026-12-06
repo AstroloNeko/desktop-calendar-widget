@@ -76,7 +76,7 @@ class ChangeOutput:
         self.thread.join(timeout=2)
 
 
-def serve(directory, source, output, *, provider=None):
+def serve(directory, source, output, *, provider=None, notification_backend=None):
     lock = Lock()
     subscribed = False
 
@@ -93,7 +93,7 @@ def serve(directory, source, output, *, provider=None):
         if subscribed:
             changes.put(change)
 
-    with ChangeOutput(emit) as changes, BridgeRuntime(directory, notify, notification_backend=LabNotifications(), provider=provider) as runtime, closing(AgentPanel(runtime)) as chat, ThreadPoolExecutor(max_workers=1) as checks:
+    with ChangeOutput(emit) as changes, BridgeRuntime(directory, notify, notification_backend=notification_backend or LabNotifications(), provider=provider) as runtime, closing(AgentPanel(runtime)) as chat, ThreadPoolExecutor(max_workers=1) as checks:
         outstanding = None
         core = runtime._core
         if getattr(provider, 'install_remote_fixture', None):
@@ -102,7 +102,7 @@ def serve(directory, source, output, *, provider=None):
         from desktop_calendar.reminders.qq_reminders import QQReminderBackend
         from desktop_calendar.remote_transport import Client
         transport = core.remote.client_factory if core.remote else Client
-        runtime.attach_delivery(QQReminderBackend(lambda: core.remote,client_factory=transport), runtime._reminders.backend.submissions)
+        runtime.attach_delivery(QQReminderBackend(lambda: core.remote,client_factory=transport), getattr(runtime._reminders.backend,'submissions',None))
         runtime.start_producers(remote=True)
         if core.configuration.load()['http_enabled']:
             from desktop_calendar.assistant.calendar_chat_protocol import ChatError
@@ -282,6 +282,9 @@ def serve(directory, source, output, *, provider=None):
                         if action == 'import':
                             manager.import_legacy_json(path, authorize_import=True, expected_source_hash=fingerprint)
                         else:
+                            if directory is None:
+                                from desktop_storage_startup import StartupOptions
+                                manager = StartupOptions(upgrade_storage=True).manager()
                             manager.migrate(expected_source_hash=fingerprint)
                         emit(dict(id=rid,result=True))
                     except Exception as exc:

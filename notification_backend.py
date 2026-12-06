@@ -99,9 +99,10 @@ class NotificationRegistration:
 
 
 class WindowsNotificationBackend:
-    def __init__(self, root, data_file, *, identity=None):
+    def __init__(self, root, data_file, *, identity=None, executable=None):
         self.root = Path(root)
-        self.identity = identity or notification_identity(sys.executable if getattr(sys, "frozen", False) else Path(__file__),
+        self.executable = executable
+        self.identity = identity or notification_identity(executable or (sys.executable if getattr(sys, "frozen", False) else Path(__file__)),
                                                           data_file, frozen=bool(getattr(sys, "frozen", False)))
         self.events = queue.Queue()
         self._jobs = queue.Queue()
@@ -157,7 +158,7 @@ class WindowsNotificationBackend:
         transport = registration = None
         initialization_error = None
         try:
-            executable = Path(sys.executable)
+            executable = Path(self.executable or sys.executable)
             arguments = ""
             if not getattr(sys, "frozen", False):
                 candidate = executable.with_name("pythonw.exe")

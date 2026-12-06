@@ -11,7 +11,7 @@ const compactClient = app.isPackaged || process.argv.includes('--compact')
 const agentFixture=entrySmoke || (!product && (app.isPackaged || process.argv.includes('--agent-fixture')))
 const name = product ? 'DesktopCalendar' : (app.isPackaged?'DesktopCalendarPhase5QA':'DesktopCalendarShellLab') + (agentFixture?'-Agent':'') + (fixture ? '-Render-'+fixture.split('=')[1] : '')
 const root = entrySmoke ? path.join(process.env.DESKTOP_CALENDAR_QA_ROOT,'electron') :
-  product ? path.join(app.getPath('appData'),'DesktopCalendar-Web') : path.join(app.getPath('temp'), name)
+  product ? path.join(process.env.APPDATA || app.getPath('appData'),'DesktopCalendar-Web') : path.join(app.getPath('temp'), name)
 fs.mkdirSync(root, { recursive: true })
 app.setName(name)
 app.setPath('userData', root)

@@ -22,7 +22,7 @@ from desktop_calendar.assistant.calendar_chat_tools import ChatError
 
 class BridgeRuntime(HeadlessRuntime):
     def __init__(self, directory, notify, **options):
-        directory = Path(directory)
+        startup = StartupOptions(isolated_directory=Path(directory)) if directory is not None else StartupOptions()
         self.session_id = uuid4().hex
         self.settings_nonce = uuid4().bytes
         self.sequence = 0
@@ -40,8 +40,7 @@ class BridgeRuntime(HeadlessRuntime):
         self.notice_submissions = None
         self.delivery_tests = {}
         self._operation = None
-        super().__init__(None, session_factory=lambda: open_desktop_storage(
-            StartupOptions(isolated_directory=directory)), queue_capacity=32, **options)
+        super().__init__(None, session_factory=lambda: open_desktop_storage(startup), queue_capacity=32, **options)
 
     def attach_delivery(self, qq, submissions):
         self.notice_submissions = submissions
