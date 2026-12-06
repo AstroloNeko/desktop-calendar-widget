@@ -1,6 +1,7 @@
 import importlib.util
 from concurrent.futures import ThreadPoolExecutor
 import json
+import queue
 from pathlib import Path
 import tempfile
 import threading
@@ -152,7 +153,8 @@ class BridgeTests(unittest.TestCase):
         r.stop()
         backup = self.directory.parent/'backup.sqlite3'
         manager.backup(backup)
-        manager.restore(backup,authorize_replacement=True,reminder_replay_reviewed=True)
+        with patch("desktop_calendar.assistant.llm_provider.UserProtection", return_value=self.protector):
+            manager.restore(backup,authorize_replacement=True,reminder_replay_reviewed=True)
         new = self.open()
         self.assertNotEqual(old_journal,new._core.journal.path)
         with self.assertRaises(ValueError):
@@ -169,7 +171,7 @@ class BridgeTests(unittest.TestCase):
             self.open()
 
     def test_scheduler_and_remote_share_owner_and_stop(self):
-        r = self.open(notification_backend=Mock())
+        r = self.open(notification_backend=Mock(events=queue.Queue()))
         ticked = threading.Event()
         owners = []
         def tick(now):

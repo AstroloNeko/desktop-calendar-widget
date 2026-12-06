@@ -154,7 +154,8 @@ test('Main IPC routes reject other frames and paths; panel reload obtains curren
   class MockWindow extends EventEmitter {
     constructor(options) {
       super()
-      const {additionalArguments,...preferences}=options.webPreferences
+      const {additionalArguments:[environment,...additionalArguments],...preferences}=options.webPreferences
+      assert.equal(environment,'--calendar-lab')
       if (additionalArguments && options.title.includes('AI 助理')) {
         assert.equal(additionalArguments[0],'--agent-client')
         assert.match(additionalArguments[1],/^--agent-session=[a-zA-Z0-9_-]+$/)

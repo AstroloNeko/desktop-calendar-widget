@@ -1,5 +1,11 @@
 const {contextBridge, ipcRenderer} = require('electron')
-const api = { fixtureDate:process.argv.includes('--render-fixture') ? '2026-08-01' : null }
+const lab = process.argv.includes('--calendar-lab') && !process.argv.includes('--calendar-product')
+const api = {}
+if (lab) {
+  api.fixtureDate = process.argv.includes('--render-fixture') ? '2026-08-01' : null
+  for (const method of ['disconnect','resources','day','month','edit','delete'])
+    api[method] = params => ipcRenderer.invoke('bridge-' + method, params)
+}
 const agent={}
 for(const method of ['agentState','agentResult','agentNew','agentClear','agentSend','agentSelect','agentConfirm','agentCancel'])
   agent[method]=params=>ipcRenderer.invoke('bridge-'+method,params)
@@ -54,7 +60,7 @@ contextBridge.exposeInMainWorld('calendarSettings',settings)
 api.setSidebar=params=>ipcRenderer.invoke('bridge-setSidebar',params)
 api.commandSearch=params=>ipcRenderer.invoke('bridge-commandSearch',params)
 api.workspaceSearch=params=>ipcRenderer.invoke('bridge-workspaceSearch',params)
-for (const method of ['connect','disconnect','health','day','month','renderMonth','renderEvent','resources','compactInfo','create','edit','delete','undo','redo','editorRead','previewSchedule','saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule','receipt','workspace','workspaceState','setDisplay'])
+for (const method of ['connect','health','renderMonth','renderEvent','compactInfo','create','undo','redo','editorRead','previewSchedule','saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule','receipt','workspace','workspaceState','setDisplay'])
   api[method] = params => ipcRenderer.invoke('bridge-' + method, params)
 for (const [name,channel] of [['changed','bridge-change'],['offline','bridge-offline']]) {
   api[name] = callback => {
@@ -76,7 +82,7 @@ if (process.argv.some(arg=>arg==='--compact-client'||arg==='--global-client')) {
   })
   contextBridge.exposeInMainWorld('compactShell', {
     act(action) {
-      if (['chat','switch','pin','auto-lower','opacity','hide','backend','quit','expand-agenda','collapse-agenda'].includes(action)) ipcRenderer.send('lab-action',action)
+      if (['chat','switch','pin','auto-lower','opacity','hide',...(lab ? ['backend'] : []),'quit','expand-agenda','collapse-agenda'].includes(action)) ipcRenderer.send('lab-action',action)
     },
     onLayer(callback) {
       const fn=(_event,state)=>callback(state)

@@ -270,7 +270,7 @@ async function start() {
       minHeight: calendar ? 315 : undefined,
       resizable: !compact, skipTaskbar: compact, backgroundColor: '#f5f4ef',
       webPreferences: { preload: path.join(__dirname, calendar ? 'bridge-preload.js' : 'preload.js'),
-        additionalArguments: calendar ? ['--'+target+'-client', ...(fixture ? ['--render-fixture'] : [])] : [],
+        additionalArguments: calendar ? [product && !entrySmoke ? '--calendar-product' : '--calendar-lab','--'+target+'-client', ...(fixture ? ['--render-fixture'] : [])] : [],
         sandbox: true, contextIsolation: true, nodeIntegration: false } })
     wins.set(target, win)
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

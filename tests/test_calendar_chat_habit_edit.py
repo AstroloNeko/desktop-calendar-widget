@@ -1,6 +1,6 @@
 """Habit edits: scoped patches, temporal stats, unified undo and compatibility."""
 from dataclasses import asdict, replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import json
 from unittest.mock import patch, Mock
 import unittest
@@ -99,6 +99,7 @@ class HabitEditingTests(unittest.TestCase):
         self.assertEqual(self.store.routines[0].schedule_history[0]['rule']['frequency'], 'daily')
 
     def test_start_end_workdays_and_reminder_patches(self):
+        self.reference_now = datetime(2026, 11, 15, 12).astimezone()
         self.seed(); self.select_habit()
         for text, changes in [('这个习惯从下个月一号开始', {'start_on': '2099-01-01'}),
                 ('这个习惯持续到今年年底', {'end_on': '2099-12-31'}),
@@ -112,7 +113,7 @@ class HabitEditingTests(unittest.TestCase):
         self.assertFalse(item.reminder_enabled)
         self.assertIsNone(item.end_on)
         self.assertEqual(item.reminder_time, '09:00')
-        self.assertEqual(item.start_on, date(date.today().year+(date.today().month == 12), date.today().month % 12+1, 1).isoformat())
+        self.assertEqual(item.start_on, '2026-12-01')
 
     def test_multiple_same_name_clarifies_then_number_selection(self):
         self.seed(); self.seed('habit-two')

@@ -6,6 +6,7 @@ const { Bridge } = require('./bridge')
 function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   const manifest = require('./package.json')
   const product = app?.isPackaged && manifest.main === 'product-main.js' && !manifest.phase5EntrySmoke
+  const preloadMode = product ? '--calendar-product' : '--calendar-lab'
   const helper = product ? 'CalendarRuntime' : 'CalendarBackend'
   const bundledBackend = app?.isPackaged
     ? path.join(product?path.join(process.resourcesPath,'..','_internal'):path.join(process.resourcesPath,'helpers'),helper,helper+'.exe')
@@ -44,13 +45,15 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   })
   bridge.on('change', data => publish('bridge-change', data))
   bridge.on('offline', reason => publish('bridge-offline', reason))
-  const shapes = {connect:[], disconnect:[], health:[], day:['date'], month:['date'],
+  const shapes = {connect:[], health:[],
     workspaceSearch:['text'],
     workspace:['date','mode','page','filter'],workspaceState:[],setDisplay:['mode','cursor'],setSidebar:['width','open','cursor'],
-    renderMonth:['date','page'], renderEvent:['date','id'], resources:[], compactInfo:[],
-    create:['date','title','operation','cursor'], edit:['id','title','operation','cursor'],
-    delete:['id','operation','cursor'], undo:['operation','cursor'], receipt:['operation']}
+    renderMonth:['date','page'], renderEvent:['date','id'], compactInfo:[],
+    create:['date','title','operation','cursor'],
+    undo:['operation','cursor'], receipt:['operation']}
   for (const method of ['saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule']) shapes[method]=['id','payload','operation','cursor']
+  if (!product) Object.assign(shapes, {disconnect:[], resources:[], day:['date'], month:['date'],
+    edit:['id','title','operation','cursor'], delete:['id','operation','cursor']})
   shapes.redo=['operation','cursor']
   shapes.editorRead=['kind','id','date','page']
   shapes.previewSchedule=['id','payload','cursor']
@@ -204,7 +207,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
     }
     settingsWindow=new BrowserWindow({title:'设置中心 · 桌面月历',width:820,height:640,minWidth:680,minHeight:500,frame:false,backgroundColor:'#f5f4ef',
       webPreferences:{preload:path.join(__dirname,'bridge-preload.js'),sandbox:true,
-        contextIsolation:true,nodeIntegration:false,additionalArguments:['--settings-client',...(date?['--settings-date='+date]:[]),...(batch?['--reminder-batch='+batch]:[])]}})
+        contextIsolation:true,nodeIntegration:false,additionalArguments:[preloadMode,'--settings-client',...(date?['--settings-date='+date]:[]),...(batch?['--reminder-batch='+batch]:[])]}})
     settingsWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}))
     settingsWindow.webContents.on('will-navigate',event=>event.preventDefault())
     settingsWindow.on('closed',()=>{settingsWindow=null})
@@ -214,7 +217,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       if(chatWindow){if(sid)chatWindow.webContents.send('agent-session',sid);if(chatWindow.isMinimized())chatWindow.restore();chatWindow.show();chatWindow.focus();return}
       chatWindow=new BrowserWindow({title:'日历 AI 助理 · 实验档案',width:600,height:720,
         webPreferences:{preload:path.join(__dirname,'bridge-preload.js'),sandbox:true,
-          contextIsolation:true,nodeIntegration:false,additionalArguments:['--agent-client',...(sid?['--agent-session='+sid]:[])]}})
+          contextIsolation:true,nodeIntegration:false,additionalArguments:[preloadMode,'--agent-client',...(sid?['--agent-session='+sid]:[])]}})
       chatWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}))
       chatWindow.webContents.on('will-navigate',event=>event.preventDefault())
       chatWindow.on('closed',()=>{chatWindow=null})
@@ -230,7 +233,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       calendar = new BrowserWindow({title:'月历 · 合成档案',width:1120,height:820,
         webPreferences:{preload:path.join(__dirname,'bridge-preload.js'),sandbox:true,
           additionalArguments: /^DesktopCalendarShellLab-Render-(100|300|1000|10000)$/.test(path.basename(root))
-            ? ['--render-fixture'] : [],
+            ? [preloadMode,'--render-fixture'] : [preloadMode],
           contextIsolation:true,nodeIntegration:false}})
       calendar.webContents.setWindowOpenHandler(() => ({action:'deny'}))
       calendar.webContents.on('will-navigate', e => e.preventDefault())
@@ -241,7 +244,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       if (panel) { panel.show(); return }
       panel = new BrowserWindow({title:'Backend Bridge · 合成档案', width:700, height:550,
         webPreferences:{preload:path.join(__dirname,'bridge-preload.js'), sandbox:true,
-          contextIsolation:true, nodeIntegration:false}})
+          additionalArguments:[preloadMode], contextIsolation:true, nodeIntegration:false}})
       panel.webContents.setWindowOpenHandler(() => ({action:'deny'}))
       panel.webContents.on('will-navigate', e => e.preventDefault())
       panel.on('closed', () => { panel = null })

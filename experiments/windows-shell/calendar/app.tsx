@@ -95,14 +95,14 @@ function App(){
   useEffect(()=>{
     alive.current=true;view.mount();void view.load(compactMonth||window.bridge.fixtureDate||today())
     const observer=new MutationObserver(records=>{commits.mutations+=records.length})
-    if(!compact || window.bridge.fixtureDate)observer.observe(document.getElementById('root')!,{subtree:true,attributes:true,childList:true,characterData:true})
+    if(import.meta.env.MODE!=='product' && (!compact || window.bridge.fixtureDate))observer.observe(document.getElementById('root')!,{subtree:true,attributes:true,childList:true,characterData:true})
     let timer:ReturnType<typeof setTimeout>
     function midnight(){setNow(today());const d=new Date();d.setHours(24,0,0,50);timer=setTimeout(midnight,d.getTime()-Date.now())}
     midnight()
     return ()=>{alive.current=false;clearTimeout(timer);observer.disconnect();view.dispose()}
   },[view])
   useLayoutEffect(()=>{if(m&&!firstCommit.current){
-    firstCommit.current=performance.now();if(!compact || window.bridge.fixtureDate)cold.current=window.bridge.resources().catch(String)
+    firstCommit.current=performance.now();if(import.meta.env.MODE!=='product' && (!compact || window.bridge.fixtureDate))cold.current=window.bridge.resources().catch(String)
   }},[m])
   const go=(date:string)=>{
     compactMonth=date
