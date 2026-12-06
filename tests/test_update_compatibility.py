@@ -276,7 +276,7 @@ class UpdaterSequenceTests(unittest.TestCase):
              patch("updater.reserve_installation", side_effect=reservation), \
              patch("updater.safe_extract", side_effect=lambda *a: step("extract")), \
              patch("updater.payload_root", return_value=root), \
-             patch("updater.automatic_backup", side_effect=lambda *a, **k: step("backup")), \
+             patch("updater.automatic_backup", side_effect=lambda *a, **k: step("backup") or root/"backup.dcalbackup"), \
              patch("updater.copy_payload", side_effect=lambda *a: step("copy")), \
              patch("updater.subprocess.Popen", side_effect=lambda *a, **k: step("restart")), patch("updater.show_error"):
             code = updater.main()

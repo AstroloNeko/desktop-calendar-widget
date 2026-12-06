@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path
 import zipfile
-from desktop_calendar.storage.authority_state import LifecycleError, read_authority_state
+from desktop_calendar.storage.authority_state import LifecycleError
 
 
 def profile_root():
@@ -25,11 +25,13 @@ def validate_capabilities(data, version):
 
 
 def managed_state(root):
-    state = read_authority_state(root)
-    if state['state'] == 'NOT_STARTED': return False
-    if state['state'] != 'ACTIVE':
-        raise LifecycleError('存储迁移或恢复尚未完成，已拒绝更新。')
-    return True
+    try:
+        Path(root).stat()
+    except FileNotFoundError:
+        return False
+    from desktop_calendar.storage.calendar_storage_lifecycle import StorageLifecycle
+    _, sqlite = StorageLifecycle(root, existing_only=True).update_source()
+    return sqlite
 
 
 def check_archive(archive, root=None):

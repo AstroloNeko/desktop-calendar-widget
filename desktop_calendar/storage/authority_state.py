@@ -34,6 +34,14 @@ def read_authority_state(directory):
             raise ValueError()
         if state['state'] != 'NOT_STARTED' and witness_stat is None:
             raise ValueError()
+        if witness_stat is not None:
+            # These are the three witness formats written by the released
+            # lifecycle (fresh SQLite, explicit migration, disaster restore).
+            with witness.open('rb') as stream:
+                if stream.read(64) not in (b'Native SQLite profile initialization v1\n',
+                                           b'Explicit isolated storage lifecycle v1\n',
+                                           b'Explicit disaster recovery\n'):
+                    raise ValueError()
         return state
     except (ValueError, KeyError, TypeError, OSError) as exc:
         raise LifecycleError('state_corrupt_recovery_required') from exc

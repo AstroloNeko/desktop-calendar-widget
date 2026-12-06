@@ -274,6 +274,51 @@ s.restore_json(backup,digest(backup))
             with self.assertRaises(PayloadError): stage_verified_updater(archive)
             stage.assert_not_called()
 
+    def test_update_and_repair_recheck_authority_after_preflight(self):
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+        import repair_launcher
+        import updater
+        with tempfile.TemporaryDirectory() as work:
+            install = Path(work) / 'install'
+            install.mkdir()
+            target = install / 'DesktopCalendar.exe'
+            target.write_bytes(b'old')
+            archive = Path(work) / 'update.zip'
+            with zipfile.ZipFile(archive, 'w') as package:
+                package.writestr('DesktopCalendar/DesktopCalendar.exe', b'new')
+                package.writestr('DesktopCalendar/app-version.txt', '0.15.0')
+                package.writestr('DesktopCalendar/storage-capabilities.json', json.dumps(capabilities('0.15.0')))
+            check_archive(archive, self.root)
+            state = self.manager.state_path.read_bytes()
+            witness = self.manager.witness.read_bytes()
+            args = SimpleNamespace(pid=1, install_dir=install, executable=target.name, archive=archive)
+            for missing_state, witness_value in ((True, witness), (False, None), (True, None), (False, b'truncated')):
+                with self.subTest(state=missing_state, witness=witness_value):
+                    self.manager.state_path.write_bytes(state)
+                    if missing_state:
+                        self.manager.state_path.unlink()
+                    if witness_value is None:
+                        self.manager.witness.unlink(missing_ok=True)
+                    else:
+                        self.manager.witness.write_bytes(witness_value)
+                    snapshot = {p: digest(p) for p in self.root.iterdir() if p.is_file()}
+                    with patch('desktop_calendar.updates.update_storage_guard.profile_root', return_value=self.root), \
+                            patch.object(updater, 'parse_args', return_value=args), \
+                            patch.object(updater, 'wait_for_process'), patch.object(updater, 'ensure_no_calendar_instance'), \
+                            patch.object(updater, 'reserve_installation', side_effect=nullcontext), \
+                            patch.object(updater, 'show_error') as error, patch.object(updater.subprocess, 'Popen') as restart:
+                        with self.assertRaises(LifecycleError):
+                            check_archive(archive, self.root)
+                        with self.assertRaises(repair_launcher.RepairError):
+                            repair_launcher.stage_verified_updater(archive)
+                        self.assertEqual(updater.main(), 1)
+                        error.assert_called_once()
+                        restart.assert_not_called()
+                    self.assertEqual(target.read_bytes(), b'old')
+                    self.assertEqual(snapshot, {p: digest(p) for p in self.root.iterdir() if p.is_file()})
+                    self.assertFalse((self.root/'backups').exists())
+
     def test_updater_gate_copy_and_restart_are_ordered(self):
         import updater
         from uuid import uuid4

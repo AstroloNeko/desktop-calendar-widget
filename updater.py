@@ -144,15 +144,16 @@ def main() -> int:
             if install == manager.root or install in manager.root.parents or manager.root in install.parents:
                 raise RuntimeError('程序安装目录与日历数据目录重叠，已拒绝覆盖。')
             with manager.lease():
-                state, authority, factory = manager._select()
-                if factory is not None:
+                authority, sqlite = manager.update_source()
+                if sqlite:
                     check_directory(source)
                     import uuid
                     folder = data_file.parent / 'backups'
                     folder.mkdir(exist_ok=True)
                     create_sqlite_backup(authority, folder / ('before-update-'+uuid.uuid4().hex+'.dcalbackup'))
-                else:
-                    automatic_backup(data_file, reason="before-update", force=True)
+                elif authority is not None:
+                    if automatic_backup(authority, reason="before-update", force=True) is None:
+                        raise RuntimeError('更新前保护备份未生成，已取消安装。')
                 copy_payload(source, args.install_dir, args.executable)
         executable = args.install_dir / args.executable
         subprocess.Popen([str(executable)], cwd=str(args.install_dir), close_fds=True)

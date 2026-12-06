@@ -284,10 +284,32 @@ class StorageLifecycle:
         if state['state']=='PREPARING' and state.get('operation')=='initialize':
             raise LifecycleError('initialization_recovery_required：首次初始化未完成，保留存储状态及候选文件，不会再建空库。')
         if state['state']!='ACTIVE':raise LifecycleError('recovery_required')
+        return self._active_source(state)
+
+    def _active_source(self, state):
         path=self._path(state['database']);identity=inspect_database(path)
         if identity['calendar_id']!=state['identity']['calendar_id'] or identity['revision']<state['identity']['revision']:
             raise LifecycleError('active_database_identity')
         return state,path,SqliteCalendarRepository
+
+    def update_source(self):
+        """Read-only selection; an installer must never advance recovery."""
+        state = self._read()
+        if state['state'] == 'NOT_STARTED':
+            self.validate_desktop_state(state, sqlite=False)
+            return self.uninitialized_desktop_source(), False
+        if state['state'] != 'ACTIVE':
+            raise LifecycleError('存储迁移或恢复尚未完成，已拒绝更新。')
+        _, path, _ = self._active_source(state)
+        self.validate_desktop_state(state, sqlite=True)
+        return path, True
+
+    @staticmethod
+    def validate_desktop_state(state, *, sqlite):
+        if sqlite and not re.fullmatch(r'[0-9a-f]{32}', str(state.get('epoch', ''))):
+            raise LifecycleError('invalid_storage_epoch')
+        if state.get('operation') in ('restore', 'disaster_restore', 'import_json') and state.get('reminder_replay_reviewed') is not True:
+            raise LifecycleError('restored_desktop_requires_review_c2')
 
     def backup(self,destination):
         from desktop_calendar.storage.calendar_sqlite_backup import create_sqlite_backup

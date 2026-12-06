@@ -105,11 +105,7 @@ def open_desktop_storage(options=StartupOptions(), *, confirm=lambda: False,
                     lease.__enter__()
                     notify('activated')
         state, path, factory = manager._select()
-        if factory is not None and not re.fullmatch(r'[0-9a-f]{32}', str(state.get('epoch', ''))):
-            raise LifecycleError('invalid_storage_epoch')
-        # Legacy/offline restores without explicit replay review remain blocked.
-        if state.get('operation') in ('restore', 'disaster_restore', 'import_json') and state.get('reminder_replay_reviewed') is not True:
-            raise LifecycleError('restored_desktop_requires_review_c2')
+        manager.validate_desktop_state(state, sqlite=factory is not None)
         store = Store(path, repository_factory=factory)
         if store.load_error:
             raise DataCompatibilityError(store.load_error)
