@@ -38,7 +38,7 @@ if(process.argv.includes('--settings-client')||process.argv.includes('--global-c
   }
 }
 for(const method of ['releaseHistory','dayStatus','setDayStatus','appearanceState','settingsState','holidayLabels','reminderStatus','cancelSnooze','remoteHistory','remoteHealth','briefPreview','testDelivery','deliveryTests','copyLocalToken','clearProvider','providerCheck','remoteCheck','saveAppearance',
-    'saveReminders','saveProvider','saveRemote','remoteBind','remoteUnbind','manageFile'])
+    'saveReminders','saveProvider','saveRemote','remoteBind','retryRemoteSave','remoteUnbind','manageFile'])
   settings[method]=(params={})=>ipcRenderer.invoke('bridge-'+method,params)
 for(const [key,channel] of [['onAppearance','appearance-change'],['onRemote','remote-change']]){
   settings[key]=callback=>{

@@ -23,6 +23,7 @@ interface SettingsAPI {
   settingsState():Promise<SettingsState>;appearanceState():Promise<Appearance>
   saveAppearance(p:Write):Promise<SettingsState>;saveReminders(p:Write):Promise<SettingsState>
   saveProvider(p:Write):Promise<SettingsState>;saveRemote(p:Write):Promise<SettingsState>
+  retryRemoteSave(p:{ticket:string}):Promise<SettingsState>
   remoteUnbind(p:{version:string}):Promise<SettingsState>
   remoteBind(p:{version:string;url:string;code:string}):Promise<SettingsState>
   reminderStatus(p:{page:string;batch?:string}):Promise<ReminderPage>
@@ -61,6 +62,7 @@ export const settingsClient={
   health:(url:string)=>window.calendarSettings.remoteHealth({url}),
   checkRemote:()=>window.calendarSettings.remoteCheck(),
   bind:(version:string,url:string,code:string)=>window.calendarSettings.remoteBind({version,url,code}),
+  retryBinding:(ticket:string)=>window.calendarSettings.retryRemoteSave({ticket}),
   unbind:(version:string)=>window.calendarSettings.remoteUnbind({version}),
   file:(action:string)=>window.calendarSettings.manageFile({action})
 }

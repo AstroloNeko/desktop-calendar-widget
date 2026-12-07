@@ -59,9 +59,9 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   shapes.previewSchedule=['id','payload','cursor']
   Object.assign(shapes,{releaseHistory:['version'],dayStatus:['date'],setDayStatus:['date','end','status','cursor'],commandSearch:['text','group','page'],appearanceState:[],settingsState:[],holidayLabels:['date'],reminderStatus:['page'],cancelSnooze:['id','plan','cursor'],remoteHistory:[],briefPreview:['slot','payload'],deliveryTests:[],testDelivery:['slot','payload','channel','version'],remoteHealth:['url'],copyLocalToken:[],clearProvider:['version'],providerCheck:[],remoteCheck:[],
     saveAppearance:['payload','version'],saveReminders:['payload','version'],saveProvider:['payload','version'],
-    saveRemote:['payload','version'],remoteBind:['url','code','version'],remoteUnbind:['version'],manageFile:['action']})
+    saveRemote:['payload','version'],remoteBind:['url','code','version'],retryRemoteSave:['ticket'],remoteUnbind:['version'],manageFile:['action']})
   const settingsActions = new Set(['saveAppearance','saveReminders','saveProvider','saveRemote','remoteBind',
-    'remoteUnbind','remoteHealth','remoteCheck','copyLocalToken','clearProvider','providerCheck','testDelivery','manageFile'])
+    'remoteUnbind','retryRemoteSave','remoteHealth','remoteCheck','copyLocalToken','clearProvider','providerCheck','testDelivery','manageFile'])
   const settingsWindowMethods = new Set(['connect','appearanceState','settingsState','holidayLabels','releaseHistory',
     'dayStatus','setDayStatus','reminderStatus','cancelSnooze','remoteHistory','briefPreview','deliveryTests',...settingsActions])
   const session=['sid','version']

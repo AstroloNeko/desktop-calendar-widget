@@ -12,6 +12,7 @@ from queue import SimpleQueue
 
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from desktop_calendar import bridge_binding
 from desktop_calendar.bridge_runtime import BridgeRuntime
 from desktop_calendar.bridge_chat import AgentPanel, FIELDS as CHAT_FIELDS
 from global_hotkey import saved_global_shortcuts
@@ -171,22 +172,28 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                                 core.service.provider.complete([{'role':'user','content':'连接测试'}], [])
                                 result = True
                             else:
-                                from desktop_calendar.remote_transport import normalize_url
-                                from desktop_calendar.bridge_settings import snapshot
-                                url = normalize_url(p['url'])
-                                if runtime.request('settingsState',{})['version'] != p['version']:
-                                    raise ValueError('设置已变化')
+                                original,url = runtime.executor(lambda: bridge_binding.begin(runtime,p))
                                 bind = getattr(provider,'bind',core.request_remote_binding)
-                                binding = bind(url,p['code'])
-                                def save_binding():
-                                    if snapshot(runtime)['version'] != p['version']:
-                                        raise ValueError('设置已变化')
-                                    core.save_remote_binding(url,binding)
-                                runtime.executor(save_binding)
-                                result = runtime.request('settingsState',{})
+                                try:
+                                    binding = bind(url,p['code'])
+                                except ValueError as exc:
+                                    message = str(exc)
+                                    known = ('激活码无效、已使用或已过期。请在微信公众号获取新的激活码。',
+                                             '该微信账户已停用。','绑定尝试次数过多，请稍后再试。')
+                                    connection = message.startswith('未收到有效')
+                                    result = runtime.executor(lambda: bridge_binding.reply(runtime,
+                                        'connection' if connection else 'activation',
+                                        message if message in known else '连接失败，请核对绑定状态。' if connection else '激活失败，请核对服务器和激活码。'))
+                                else:
+                                    result = runtime.executor(lambda: bridge_binding.finish(runtime,original,url,binding))
                             emit(dict(id=request_id,result=result))
-                        except Exception:
-                            emit(dict(id=request_id,error=dict(code=-32000,message='连接或绑定未完成，请核对配置及设备状态')))
+                        except Exception as exc:
+                            if action=='remoteBind':
+                                print('remoteBind: '+type(exc).__name__,file=sys.stderr)
+                                result = runtime.executor(lambda: bridge_binding.reply(runtime,'conflict','无法开始绑定，请刷新设置并核对服务器地址。'))
+                                emit(dict(id=request_id,result=result))
+                            else:
+                                emit(dict(id=request_id,error=dict(code=-32000,message='连接测试未完成，请核对配置。')))
                     outstanding = checks.submit(check)
                     continue
                 elif method == 'checkAppearance' and set(params)=={'version','payload'}:
@@ -227,13 +234,9 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                     runtime.executor(clear_provider)
                     result = runtime.request('settingsState',{})
                 elif method == 'remoteUnbind' and set(params) == {'version'}:
-                    def unbind():
-                        from desktop_calendar.bridge_settings import snapshot
-                        if snapshot(runtime)['version'] != params['version']:
-                            raise ValueError('设置已变化')
-                        core.clear_remote_binding()
-                    runtime.executor(unbind)
-                    result = runtime.request('settingsState',{})
+                    result = runtime.executor(lambda: bridge_binding.unbind(runtime,params['version']))
+                elif method == 'retryRemoteSave' and set(params)=={'ticket'}:
+                    result = runtime.executor(lambda: bridge_binding.retry(runtime,params['ticket']))
                 elif method == 'remoteCheck' and not params:
                     result = bool(core.remote and core.remote.request_check())
                 elif method == 'storageReview' and set(params) == {'action','path'}:

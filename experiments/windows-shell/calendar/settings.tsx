@@ -233,7 +233,8 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
           set(result as SettingsState);setHistory([]);showRows(undefined);status('');setBriefPreview(null);setDeliveryResults(null)
           if(bumpForm)setFormNonce(n=>n+1)
         }
-        notice(result===false?'操作未执行':success)
+        const receipt=(result as {bindingResult?:{message:string}}|null)?.bindingResult
+        notice(receipt?.message || (result===false?'操作未执行':success))
       }
     }catch(e){
       if(active.current)notice(String(e))
@@ -1222,10 +1223,10 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                             const code=form.elements.namedItem('code') as HTMLInputElement
                             const value=code.value
                             code.value=''
-                            void run(()=>client.bind(v.version,url,value),'绑定完成')
+                            void run(()=>v.remote.pendingSave?client.retryBinding(String(v.remote.pendingSave)):client.bind(v.version,url,value),'绑定完成')
                           }}
                         >
-                          {remoteBound?'使用新激活码重新绑定':'绑定设备'}
+                          {v.remote.pendingSave?'重试本地保存':remoteBound?'使用新激活码重新绑定':'绑定设备'}
                         </button>
                         <span className="bento-desc">绑定成功后，此处表单将自动收起。</span>
                       </div>

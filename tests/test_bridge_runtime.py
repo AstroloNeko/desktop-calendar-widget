@@ -34,6 +34,51 @@ class BridgeTests(unittest.TestCase):
         self.addCleanup(runtime.stop)
         return runtime
 
+    def test_binding_local_retry_and_unbind_write_outcomes(self):
+        from desktop_calendar import bridge_binding as binding
+        from desktop_calendar.remote_cloud import Binding
+        r = self.open()
+        core = r._core
+        state = lambda: r.request('settingsState', {})
+        url = 'https://fixture.invalid'
+        start = lambda: binding.begin(r, {'url':url,'version':state()['version']})
+        original, target = start()
+        activated = Binding('device-one','fixture-local-token')
+        r.request('saveAppearance',dict(version=state()['version'],payload='{"theme":"slate"}'))
+        with patch.object(core.configuration,'save',side_effect=PermissionError()):
+            receipt = binding.finish(r,original,target,activated)
+            ticket = receipt['remote']['pendingSave']
+            self.assertTrue(ticket)
+            for _ in range(2):
+                self.assertEqual(binding.retry(r,ticket)['bindingResult']['code'],'local_save')
+            self.assertNotIn(activated.worker_token,str(receipt))
+        self.assertTrue(binding.retry(r,ticket)['remote']['bound'])
+        self.assertFalse(state()['remote']['pendingSave'])
+        with patch.object(core.configuration,'save',side_effect=PermissionError()):
+            receipt = binding.unbind(r,state()['version'])
+            self.assertEqual(receipt['bindingResult']['code'],'local_save')
+            self.assertTrue(receipt['remote']['bound'])
+            self.assertEqual(core.configuration.load()['remote_token'],activated.worker_token)
+        self.assertIn('cursor',r.request('health',{}))
+        self.assertIn('items',r.request('day',{'date':'2026-12-01'}))
+        original,target = start()
+        replacement = Binding('device-two','different-local-token')
+        core.save_remote_binding(url,replacement)
+        self.assertEqual(binding.finish(r,original,target,activated)['bindingResult']['code'],'conflict')
+        self.assertEqual(core.configuration.load()['remote_token'],replacement.worker_token)
+        original,target = start()
+        r.session_id = 'another-session'
+        self.assertEqual(binding.finish(r,original,target,activated)['bindingResult']['code'],'conflict')
+        save = core.configuration.save
+        def after_replace(config):
+            save(config)
+            raise OSError('synthetic after replace')
+        with patch.object(core.configuration,'save',side_effect=after_replace):
+            receipt = binding.unbind(r,state()['version'])
+            self.assertFalse(receipt['remote']['bound'])
+            self.assertEqual(receipt['bindingResult']['code'],'')
+        self.assertFalse(binding.unbind(r,state()['version'])['remote']['bound'])
+
     def test_windows_notification_receipt_and_activation(self):
         from datetime import datetime
         from queue import Queue

@@ -33,7 +33,7 @@ def snapshot(runtime):
     payload = [prefs, config, reminder, runtime._reminders.delivery.qq_status()[1] if runtime._reminders else None]
     version = sign(runtime.settings_nonce, json.dumps(payload, sort_keys=True).encode(), sha256).hexdigest()
     return dict(appearance=prefs, version=version, provider=dict(provider, hasKey=bool(config['api_key']), httpRunning=bool(core.http)),
-                remote=dict(remote, bound=bool(config['remote_token']), status=core.remote_tray_status()[1]),
+                remote=dict(remote, pendingSave=runtime.pending_binding[3] if runtime.pending_binding else "", bound=bool(config['remote_token']), status=core.remote_tray_status()[1]),
                 reminders={k:reminder[k] for k in (*REMINDERS,'brief') if k in reminder},
                 storage='SQLite' if runtime.storage_session.sqlite else 'JSON')
 
@@ -91,6 +91,7 @@ def save(runtime, method, params):
             raise ValueError('远程设置字段无效')
         old = core.configuration.load()
         if any(k in values and values[k]!=old[k] for k in ('remote_url','remote_token')):
+            runtime.pending_binding = None
             values.update(remote_account='',remote_display_name='')
             if 'remote_token' not in values:
                 values['remote_token'] = ''

@@ -24,6 +24,7 @@ class BridgeRuntime(HeadlessRuntime):
     def __init__(self, directory, notify, **options):
         startup = StartupOptions(isolated_directory=Path(directory)) if directory is not None else StartupOptions()
         self.session_id = uuid4().hex
+        self.pending_binding = None
         self.settings_nonce = uuid4().bytes
         self.sequence = 0
         self.render_view = CalendarProjection()

@@ -3,7 +3,7 @@ const { EventEmitter } = require('node:events')
 const path = require('node:path')
 
 const limit = 1024 * 1024
-const writes = new Set(['testDelivery','setDayStatus','cancelSnooze','clearProvider','saveAppearance','saveProvider','saveRemote','saveReminders','remoteBind','remoteUnbind','storageApply','backupTo','agentNew','agentSend','agentSelect','agentConfirm','agentCancel','agentClear','create', 'edit', 'delete', 'undo','redo','saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule'])
+const writes = new Set(['testDelivery','setDayStatus','cancelSnooze','clearProvider','saveAppearance','saveProvider','saveRemote','saveReminders','remoteBind','retryRemoteSave','remoteUnbind','storageApply','backupTo','agentNew','agentSend','agentSelect','agentConfirm','agentCancel','agentClear','create', 'edit', 'delete', 'undo','redo','saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule'])
 
 class Bridge extends EventEmitter {
   constructor(profile, { python = process.env.SHELL_LAB_PYTHON || 'python.exe', timeout = 10000,
