@@ -2,15 +2,15 @@
 
 当前发布版本为 v0.14.0，上一正式版为 `v0.13.1`（`adfc4af`）。发布从 `codex/v0140-integration` 和本地工作树 `build/v0140-integration` 完成。客户端功能来自 `133b3ff`，GitHub 主线治理来自 `05ece56`。云端运行时代码基线为 `a2b1d59`，由云端负责人维护。
 
-## Electron Phase 5 · v0.15.0 最终候选包封板（Conditional GO · 待人工快速复验与发布授权）
+## Electron Phase 5 · v0.15.0 最终候选包封板（Conditional GO · 待联网与更新交互人工验收及发布授权）
 
-- **最终产品冻结提交**：`dd1c0b4`（`dd1c0b4a7114635a5a212405879997a0418bd297`，构建自 `main` 唯一根工作树，未打标签、未推送远端）。历史演进基线：4G 视觉冻结 `ec04601` → PERF-002 验收 `eab2d02` → 首轮 RC `a81cc98`（用户已完成 12 项真实桌面验收）→ 远程绑定本地重试与解绑容错 `3840bf7` → 托盘图标与共用更新入口 `3f8ca91` → 全语言 PE 图标替换 `4a8a448` → 最终边界加固、窗口/Repair 图标与离线 `v0.15.0` 更新日志封板 `dd1c0b4`。
-- **Phase 5 八项发布阻断全部闭环**：历史 JSON 恢复失败、跨版本 AI Pending 恢复重现、异常存储权威升级覆盖、恢复确认框实验档案文案不符与 JSON 恢复入口缺失、Repair 误认通用目录、正式包残留实验 `bridge.disconnect` 控制口、远程激活后本地保存失败丢弃结果、以及解绑凭据写入异常终止共享 Runtime（连同英文 PE 图标组残留 Electron 旧图标与独立 Repair 窗口默认图标）均已修复并经隔离验证。`v0.15.0` 继续保留 SQLite（新档默认）与历史 JSON 双活动存储兼容，SQLite-only 启动策略延期至后续版本。
-- **最终 Production 产物与校验值**（位于 `build/phase5/rc-37edea5979e142288cd8149e7ff2c309/release/`）：
-  - `DesktopCalendar-win64.zip`：`215,354,453` 字节（解压 160 文件合计 `459,177,053` 字节），SHA-256 `7319a72e4407c4ab49258ff373ccc652e18d43382e09d07ef8388fcae5285422`。
-  - `DesktopCalendarRepair.exe`：`17,201,409` 字节，SHA-256 `a63d7324dcdd43f78dfbf9061a4fe99788b85b3efb4d9d6d2f3aefb470a15cdf`。
-- **完整 L3 与包内验证**：在同一冻结提交 `dd1c0b4` 一次性运行完整 L3（`py -3 tools/run_tests.py --all`），**1,583 项全通（0 失败 / 0 错误 / 0 跳过，151.2s）**；前端单测 `14/14` 与 `test-settings.js` `4/4` 通过；实际发行包通过纯净度、62 项正式 IPC 权限隔离、三个 EXE 全语言 PE 图标组逐帧校验、独立 Repair 内嵌图标校验及包内 `CalendarRuntime.exe --stdio` 离线 `v0.15.0` 日志读取、绑定脱敏错误分类、解绑存活与 SQLite 重启持久化核验。
-- **人工复验入口与剩余边界**：运行 `./tools/windows_tests/start_phase5_rc.ps1` 启动最新隔离 RC，目视复核托盘/任务栏/Alt+Tab/独立窗/Repair 正式图标及「设置中心 → 关于与更新 → 版本与更新日志 / 检查更新」入口后即可授权正式发布。真实云端激活码端到端绑定留待单独授权验收。[Phase 5 完整验收记录](docs/electron-phase-5.md#v0150-最终冻结候选包与完整回归交付2026-12-07)
+- **最终产品冻结提交**：`a5ba1d7`（`a5ba1d704a4bc006098d6687d6e8d0a062eab282`，构建自 `main` 唯一根工作树，未打标签、未推送远端）。历史演进基线：4G 视觉冻结 `ec04601` → PERF-002 验收 `eab2d02` → 首轮 RC `a81cc98`（用户已完成 12 项真实桌面验收）→ 远程绑定本地重试与解绑容错 `3840bf7` → 托盘图标与更新入口 `3f8ca91` → 全语言 PE 图标替换 `4a8a448` → 远程边界加固与六项收尾通过 `dd1c0b4` → 非破坏性「检查更新」与更新器/Repair 分离 `058900c` → 设置中心「关于」标题文案收口 `a5ba1d7`。
+- **Phase 5 发布阻断与体验收口全部闭环**：此前八项发布阻断及上一版 RC 的六项产品收尾人工验收均已通过；本轮额外完成两项收尾：① 核实此前隔离 RC 无法绑定远程服务与 AI 离线 100% 由 `start_phase5_rc.ps1` 人为设置的 `127.0.0.1:1` 断网代理所致，并为该脚本增加显式 `-AllowNetwork` 参数（默认仍断网，联网模式下继续使用独立安装目录与合成档案）；② 复用 `v0.14.0` 既有版本查询与下载校验机制，将设置中心「关于 → 检查更新」改为后台非破坏性检查（检查与下载校验期间主程序、提醒与远程服务保持运行，仅在确认安装新版本且校验通过后按安全退出顺序交接 `DesktopCalendarUpdater.exe`，并将「修复或重装…」独立为单独确认入口），同时将设置中心左侧导航及对应页面标题统一收口为「关于」。`v0.15.0` 继续保留 SQLite（新档默认）与历史 JSON 双活动存储兼容。
+- **最终 Production 产物与校验值**（位于 `build/phase5/rc-1f12a12349924658bee79e56a9ebd083/release/`）：
+  - `DesktopCalendar-win64.zip`：`215,370,643` 字节（解压 153 文件合计 `459,195,993` 字节），SHA-256 `bc0163cd87db45eb325ec7105c7790419f037c5fe0497c38b8758f310316a7c9`。
+  - `DesktopCalendarRepair.exe`：`17,201,415` 字节，SHA-256 `edbd004e158b7a93b3a806ff22120b900634c13c4dfcc0c128501930cbff6807`。
+- **完整 L3 与包内验证**：在同一冻结提交 `a5ba1d7` 一次性运行完整 L3（`py -3 tools/run_tests.py --all`），**1,584 项全通（0 失败 / 0 错误 / 0 跳过，160.8s）**；前端单测 `14/14` 与 `test-settings.js` `4/4` 通过；实际发行包通过纯净度、`certifi/cacert.pem` 内置核验、64 项正式 IPC 权限隔离、三个 EXE 全语言 PE 图标组逐帧校验、独立 Repair 内嵌图标、`stage_verified_updater` 活动档案校验，以及包内 `CalendarRuntime.exe --stdio` 非破坏性 `checkUpdate` 存活、离线 `v0.15.0` 日志读取、绑定脱敏错误分类、解绑存活与 SQLite 重启持久化核验。
+- **人工验收入口与剩余边界**：离线隔离运行 `./tools/windows_tests/start_phase5_rc.ps1`，联网隔离运行 `./tools/windows_tests/start_phase5_rc.ps1 -AllowNetwork`（由用户人工完成真实 AI 调用、设备绑定、远程查询、事项编辑、解绑及「设置中心 → 关于 → 检查更新 / 修复或重装…」交互确认，授权后再进入正式发布）。[Phase 5 完整验收记录](docs/electron-phase-5.md#v0150-最终冻结候选包与完整回归交付2026-12-08)
 
 ## PERF-002 · GO
 
