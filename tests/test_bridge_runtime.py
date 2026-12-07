@@ -341,7 +341,8 @@ class BridgeTests(unittest.TestCase):
                 finally:
                     dst.close()
             with patch.object(module.BridgeRuntime, '__init__', allow_existing_only), \
-                 patch('desktop_calendar.updates.update_manager.running_as_packaged_app', return_value=True):
+                 patch('desktop_calendar.updates.update_manager.running_as_packaged_app', return_value=True), \
+                 patch('desktop_calendar.updates.update_storage_guard.profile_root', return_value=self.directory):
                 worker = threading.Thread(target=run_serve, daemon=True)
                 worker.start()
                 progress_events = []

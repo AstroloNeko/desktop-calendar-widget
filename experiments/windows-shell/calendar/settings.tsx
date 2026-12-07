@@ -30,7 +30,7 @@ const TAB_META:Record<TabId,{title:string;desc:string;Icon:ComponentType<{size?:
   AI:{title:'AI 助理',desc:'配置远程模型接口、授权范围与本机 HTTP API 服务。',Icon:SparklesIcon},
   远程:{title:'私人远程服务',desc:'通过即时通讯平台远程使用本机 AI 助理。',Icon:SmartphoneIcon},
   数据:{title:'数据管理',desc:'查看当前存储引擎，执行安全备份、恢复与旧版档案导入。',Icon:DatabaseIcon},
-  帮助:{title:'关于与更新',desc:'查看常用快捷操作说明及本地版本更新记录。',Icon:InfoIcon},
+  帮助:{title:'关于',desc:'查看常用快捷操作说明及本地版本更新记录。',Icon:InfoIcon},
 }
 
 const WEEKDAY_CN=['周日','周一','周二','周三','周四','周五','周六']
@@ -320,7 +320,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                 onClick={()=>{pick(t);notice('')}}
               >
                 <TabIcon size={15} className="settings-nav-icon"/>
-                <span>{t==='帮助'?'关于与更新':t}</span>
+                <span>{t==='帮助'?'关于':t}</span>
               </button>
             )
           })}
