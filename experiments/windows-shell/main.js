@@ -55,7 +55,13 @@ function resizeCompact(win, expanded) {
     win.setBounds({ x:left, y:top, width:COMPACT_WIDTH, height:targetH })
   } finally { win.setResizable(false) }
 }
+function startUpdate(){
+        const child=require('node:child_process').spawn(path.join(path.dirname(process.execPath),'DesktopCalendarRepair.exe'),[],{detached:true,stdio:'ignore'})
+        child.once('error',error=>require('electron').dialog.showErrorBox('无法打开修复工具',error.message))
+        child.once('spawn',()=>{child.unref();app.quit()})
+}
 const shellSettings={
+  startUpdate,
   revealGlobal:()=>show('global',true),
   prepare:bindings.prepare,
   registered:bindings.current,
@@ -210,11 +216,9 @@ function makeTray() {
   if (tray) tray.destroy()
   tray = null
   try {
-    const pixels = Buffer.alloc(16 * 16 * 4)
-    for (let i = 0; i < pixels.length; i += 4) {
-      pixels.set([0x98, 0x62, 0x24, 0xff], i)
-    }
-    tray = new Tray(nativeImage.createFromBitmap(pixels, { width: 16, height: 16 }))
+    const icon = product && !entrySmoke ? path.join(process.resourcesPath,'app','calendar.ico') :
+      path.join(__dirname,'../../assets/calendar.ico')
+    tray = new Tray(fs.existsSync(icon) ? icon : nativeImage.createFromPath(process.execPath))
     tray.setToolTip(name)
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: '显示 Compact', click: () => show('compact') },
@@ -225,9 +229,7 @@ function makeTray() {
       ...(product&&!entrySmoke?[{label:'开机自动启动',type:'checkbox',enabled:typeof startupEnabled==='boolean',
         checked:startupEnabled===true,click:item=>void startupSetting(item.checked?'enable':'disable')}]:[]),
       ...(product&&!entrySmoke?[{label:'退出并检查更新或修复',click:()=>{
-        const child=require('node:child_process').spawn(path.join(path.dirname(process.execPath),'DesktopCalendarRepair.exe'),[],{detached:true,stdio:'ignore'})
-        child.once('error',error=>require('electron').dialog.showErrorBox('无法打开修复工具',error.message))
-        child.once('spawn',()=>{child.unref();app.quit()})
+        startUpdate()
       }}]:[]),
       { label: product?'退出桌面月历':'退出实验', click: () => app.quit() }
     ]))

@@ -73,6 +73,8 @@ if ($ElectronRC) {
     $defaultApp = Join-Path $appDir 'resources/default_app.asar'
     if (Test-Path -LiteralPath $defaultApp) { Remove-Item -LiteralPath $defaultApp }
     $app = (New-Item -ItemType Directory (Join-Path $appDir 'resources/app')).FullName
+    Copy-Item -LiteralPath (Join-Path $projectDir 'assets/calendar.ico') -Destination $app
+    Invoke-PythonBuild -Arguments @('-c','from PyInstaller.utils.win32.icon import CopyIcons_FromIco; import sys; CopyIcons_FromIco(sys.argv[1],[sys.argv[2]])',(Join-Path $appDir 'DesktopCalendar.exe'),(Join-Path $app 'calendar.ico')) -FailureMessage 'Cannot apply product executable icon'
     foreach ($file in 'product-main.js','main.js','instance-guard.js','bridge.js','bridge-panel.js','bridge-preload.js','shortcut-bindings.js') {
         Copy-Item -LiteralPath (Join-Path $shellDir $file) -Destination $app
     }

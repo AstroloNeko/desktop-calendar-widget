@@ -60,7 +60,8 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   Object.assign(shapes,{releaseHistory:['version'],dayStatus:['date'],setDayStatus:['date','end','status','cursor'],commandSearch:['text','group','page'],appearanceState:[],settingsState:[],holidayLabels:['date'],reminderStatus:['page'],cancelSnooze:['id','plan','cursor'],remoteHistory:[],briefPreview:['slot','payload'],deliveryTests:[],testDelivery:['slot','payload','channel','version'],remoteHealth:['url'],copyLocalToken:[],clearProvider:['version'],providerCheck:[],remoteCheck:[],
     saveAppearance:['payload','version'],saveReminders:['payload','version'],saveProvider:['payload','version'],
     saveRemote:['payload','version'],remoteBind:['url','code','version'],retryRemoteSave:['ticket'],remoteUnbind:['version'],manageFile:['action']})
-  const settingsActions = new Set(['saveAppearance','saveReminders','saveProvider','saveRemote','remoteBind',
+  if(product) Object.assign(shapes,{productUpdate:[],projectHome:[]})
+  const settingsActions = new Set(['productUpdate','projectHome','saveAppearance','saveReminders','saveProvider','saveRemote','remoteBind',
     'remoteUnbind','retryRemoteSave','remoteHealth','remoteCheck','copyLocalToken','clearProvider','providerCheck','testDelivery','manageFile'])
   const settingsWindowMethods = new Set(['connect','appearanceState','settingsState','holidayLabels','releaseHistory',
     'dayStatus','setDayStatus','reminderStatus','cancelSnooze','remoteHistory','briefPreview','deliveryTests',...settingsActions])
@@ -94,6 +95,8 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
         } else if (typeof p[k] !== 'string' || (!p[k].trim()&&!(method==='commandSearch'&&k==='text')) || p[k].length > (k==='message'?4000:k==='payload'?65536:k==='filter'?8192:200)) throw new Error('invalid_params')
       }
       if(maintaining)throw new Error('档案操作进行中')
+      if(method==='productUpdate')return shellSettings.startUpdate()
+      if(method==='projectHome')return require('electron').shell.openExternal('https://github.com/AstroloNeko/desktop-calendar-widget')
       if(method==='settingsState'){
         const state=await bridge.request(method)
         return {...state,registered:shellSettings?.registered()}

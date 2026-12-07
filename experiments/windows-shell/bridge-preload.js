@@ -24,6 +24,10 @@ if(agent.standalone){
 }
 contextBridge.exposeInMainWorld('calendarAgent',agent)
 const settings={}
+if(process.argv.includes('--calendar-product')){
+  settings.productUpdate=()=>ipcRenderer.invoke('bridge-productUpdate')
+  settings.projectHome=()=>ipcRenderer.invoke('bridge-projectHome')
+}
 if(process.argv.includes('--settings-client')||process.argv.includes('--global-client')){
   const batch=process.argv.find(arg=>arg.startsWith('--reminder-batch='))?.slice('--reminder-batch='.length)
   let pending=batch?{kind:'batch',key:batch}:undefined, listener

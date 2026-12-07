@@ -32,7 +32,8 @@ def snapshot(runtime):
     remote = {key: config[key] for key in ('remote_url','remote_enabled','remote_display_name','remote_safety_check_minutes')}
     payload = [prefs, config, reminder, runtime._reminders.delivery.qq_status()[1] if runtime._reminders else None]
     version = sign(runtime.settings_nonce, json.dumps(payload, sort_keys=True).encode(), sha256).hexdigest()
-    return dict(appearance=prefs, version=version, provider=dict(provider, hasKey=bool(config['api_key']), httpRunning=bool(core.http)),
+    from version import __version__
+    return dict(productVersion=__version__, appearance=prefs, version=version, provider=dict(provider, hasKey=bool(config['api_key']), httpRunning=bool(core.http)),
                 remote=dict(remote, pendingSave=runtime.pending_binding[3] if runtime.pending_binding else "", bound=bool(config['remote_token']), status=core.remote_tray_status()[1]),
                 reminders={k:reminder[k] for k in (*REMINDERS,'brief') if k in reminder},
                 storage='SQLite' if runtime.storage_session.sqlite else 'JSON')

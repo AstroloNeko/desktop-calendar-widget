@@ -6,10 +6,11 @@ export interface Appearance {
 }
 export type Fields=Record<string,string|boolean|number>
 export interface SettingsState {
-  registered?:Record<string,string>;version:string;appearance:Appearance;provider:Fields;remote:Fields;reminders:Fields&{brief:Fields};storage:string
+  productVersion?:string;registered?:Record<string,string>;version:string;appearance:Appearance;provider:Fields;remote:Fields;reminders:Fields&{brief:Fields};storage:string
 }
 type ReminderPage={rows:{id:string;plan:string;snoozed:boolean;title:string;when:string;status:string;detail:string;qq:string;windows:string}[];total:number;cursor:import('./model').Cursor}
 interface SettingsAPI {
+  productUpdate?():Promise<void>;projectHome?():Promise<void>
   testDelivery(p:{slot:string;payload:string;channel:string;version:string}):Promise<boolean>
   deliveryTests():Promise<{channel:string;status:string;detail:string}[]>
   releaseHistory(p:{version:string}):Promise<{current:string;versions:string[];notes:string}>
@@ -40,6 +41,8 @@ interface Write {version:string;payload:string}
 declare global {interface Window{calendarSettings:SettingsAPI}}
 export const settingsClient={
   delivery:(slot:string,channel:string,version:string,brief:Fields,privacy:boolean)=>window.calendarSettings.testDelivery({slot,channel,version,payload:JSON.stringify({brief,private:privacy})}),
+  update:()=>window.calendarSettings.productUpdate?.(),
+  home:()=>window.calendarSettings.projectHome?.(),
   releases:(version:string)=>window.calendarSettings.releaseHistory({version}),
   deliveries:()=>window.calendarSettings.deliveryTests(),
   day:(date:string)=>window.calendarSettings.dayStatus({date}),
