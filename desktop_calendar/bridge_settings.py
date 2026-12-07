@@ -34,7 +34,9 @@ def snapshot(runtime):
     version = sign(runtime.settings_nonce, json.dumps(payload, sort_keys=True).encode(), sha256).hexdigest()
     from version import __version__
     return dict(productVersion=__version__, appearance=prefs, version=version, provider=dict(provider, hasKey=bool(config['api_key']), httpRunning=bool(core.http)),
-                remote=dict(remote, pendingSave=runtime.pending_binding[3] if runtime.pending_binding else "", bound=bool(config['remote_token']), status=core.remote_tray_status()[1]),
+                remote=dict(remote, pendingSave=runtime.pending_binding[3] if runtime.pending_binding else "",
+                            pendingUrl=runtime.pending_binding[1] if runtime.pending_binding else "",
+                            bound=bool(config['remote_token']), status=core.remote_tray_status()[1]),
                 reminders={k:reminder[k] for k in (*REMINDERS,'brief') if k in reminder},
                 storage='SQLite' if runtime.storage_session.sqlite else 'JSON')
 
@@ -91,12 +93,16 @@ def save(runtime, method, params):
         if values.keys() - {'remote_enabled','remote_safety_check_minutes','remote_url','remote_token'}:
             raise ValueError('远程设置字段无效')
         old = core.configuration.load()
-        if any(k in values and values[k]!=old[k] for k in ('remote_url','remote_token')):
-            runtime.pending_binding = None
+        changing_target = any(k in values and values[k]!=old[k] for k in ('remote_url','remote_token'))
+        if runtime.pending_binding and (changing_target or ('remote_enabled' in values and values['remote_enabled']!=old['remote_enabled'])):
+            raise ValueError('当前有待保存的已激活绑定，请先点击“重试本地保存”。')
+        if changing_target:
             values.update(remote_account='',remote_display_name='')
             if 'remote_token' not in values:
                 values['remote_token'] = ''
         core.save_settings({**old, **values})
+        if changing_target:
+            runtime.pending_binding = None
     return snapshot(runtime)
 
 

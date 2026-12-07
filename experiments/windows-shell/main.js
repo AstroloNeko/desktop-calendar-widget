@@ -212,12 +212,15 @@ async function startupSetting(action) {
   }
   if(ready&&!closing)makeTray()
 }
+function appIconPath() {
+  return product && !entrySmoke ? path.join(process.resourcesPath,'app','calendar.ico') :
+    path.join(__dirname,'../../assets/calendar.ico')
+}
 function makeTray() {
   if (tray) tray.destroy()
   tray = null
   try {
-    const icon = product && !entrySmoke ? path.join(process.resourcesPath,'app','calendar.ico') :
-      path.join(__dirname,'../../assets/calendar.ico')
+    const icon = appIconPath()
     tray = new Tray(fs.existsSync(icon) ? icon : nativeImage.createFromPath(process.execPath))
     tray.setToolTip(name)
     tray.setContextMenu(Menu.buildFromTemplate([
@@ -264,7 +267,10 @@ async function start() {
     const savedPosition = calendar && Number.isInteger(bounds.x) && Number.isInteger(bounds.y) &&
       screen.getAllDisplays().some(({workArea:a})=>bounds.x>=a.x && bounds.x<a.x+a.width-60 &&
         bounds.y>=a.y && bounds.y<a.y+a.height-28)
-    const win = new BrowserWindow({ title: name + ' ' + target, show: false, frame: false,
+    const iconFile = appIconPath()
+    const win = new BrowserWindow({ title: product && !entrySmoke ? (compact ? '桌面月历' : '桌面月历 · 全局工作台') : name + ' ' + target,
+      icon: fs.existsSync(iconFile) ? iconFile : undefined,
+      show: false, frame: false,
       ...(savedPosition?{x:bounds.x,y:bounds.y}:{}),
       width: calendar ? (compact ? COMPACT_WIDTH : storedSize(bounds.width, 1100, 320, 6000)) : compact ? 400 : 720,
       height: calendar ? (compact ? (appearance?.agenda_open === false ? COMPACT_COLLAPSED_HEIGHT : COMPACT_EXPANDED_HEIGHT) : storedSize(bounds.height, 720, 315, 4000)) : compact ? 370 : 520,

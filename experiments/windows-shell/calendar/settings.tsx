@@ -220,8 +220,8 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   },[tab])
 
   useEffect(()=>{
-    if(state)setBindOpen(!Boolean(state.remote.bound))
-  },[state?.version,state?.remote.bound])
+    if(state)setBindOpen(Boolean(state.remote.pendingSave)||!Boolean(state.remote.bound))
+  },[state?.version,state?.remote.bound,state?.remote.pendingSave])
 
   async function run(task:()=>Promise<unknown>,success='已保存',bumpForm=false){
     if(locked.current)return
@@ -274,6 +274,8 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const meta=TAB_META[tab]
   const liveRemoteStatus=v?(remoteStatus||String(v.remote.status||'')):''
   const remoteBound=Boolean(v?.remote.bound)
+  const remotePendingSave=String(v?.remote.pendingSave||'')
+  const remotePendingUrl=String(v?.remote.pendingUrl||'')
   const remoteEnabled=Boolean(v?.remote.remote_enabled)
   const remoteError=/失败|错误|断开|超时|异常|失效/.test(liveRemoteStatus)
   const remoteOnline=remoteBound&&remoteEnabled&&/在线|已连接|正常|运行中/.test(liveRemoteStatus)&&!remoteError
@@ -347,8 +349,8 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                   const patch=collect(form,v.remote)
                   const token=form.elements.namedItem('workerToken') as HTMLInputElement
                   const url=(form.elements.namedItem('url') as HTMLInputElement).value.trim()
-                  if(url!==v.remote.remote_url)patch.remote_url=url
-                  if(token.value)patch.remote_token=token.value
+                  if(!remotePendingSave&&url!==v.remote.remote_url)patch.remote_url=url
+                  if(!remotePendingSave&&token.value)patch.remote_token=token.value
                   token.value=''
                   void run(()=>client.save('saveRemote',v.version,patch))
                 }
@@ -364,7 +366,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                       </div>
                       {tab==='远程'&&(
                         <label className="remote-enable-toggle">
-                          <input name="remote_enabled" type="checkbox" defaultChecked={remoteEnabled}/>
+                          <input name="remote_enabled" type="checkbox" defaultChecked={remoteEnabled} disabled={Boolean(remotePendingSave)}/>
                           <span>启用</span>
                         </label>
                       )}
@@ -1199,7 +1201,8 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                           className="setting-input"
                           name="url"
                           type="text"
-                          defaultValue={String(v.remote.remote_url??'')}
+                          defaultValue={String(remotePendingUrl||v.remote.remote_url||'')}
+                          disabled={Boolean(remotePendingSave)}
                           placeholder="https://..."
                         />
                       </label>
@@ -1210,7 +1213,8 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                           name="code"
                           type="text"
                           autoComplete="off"
-                          placeholder="向机器人获取一次性激活码后粘贴于此"
+                          disabled={Boolean(remotePendingSave)}
+                          placeholder={remotePendingSave?'服务器已激活，请直接点击下方“重试本地保存”':'向机器人获取一次性激活码后粘贴于此'}
                         />
                       </label>
                       <div className="action-row">
@@ -1324,6 +1328,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                           type="password"
                           name="workerToken"
                           autoComplete="new-password"
+                          disabled={Boolean(remotePendingSave)}
                           placeholder="正常使用激活码绑定无需填写，留空保留当前凭证"
                         />
                       </label>
@@ -1446,7 +1451,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
               role="status"
               aria-live="polite"
               className="settings-status"
-              data-tone={/失败|错误|无效|变化|未启动|未执行/.test(message)?'danger':/已保存|已即时应用|已将|已清除|已移除|已完成|通过|已复制|已读取|已重新读取|已取消|已重置|绑定完成|已解绑/.test(message)?'ok':undefined}
+              data-tone={/失败|错误|无效|变化|未启动|未执行|未完成|无法|重试|待核对|停用|过多/.test(message)?'danger':/已保存|已即时应用|已将|已清除|已移除|已完成|通过|已复制|已读取|已重新读取|已取消|已重置|绑定完成|已解绑/.test(message)?'ok':undefined}
             >{message||(instantTab?'本页操作实时生效，无需关闭设置窗口':'')}</output>
             <div className="settings-footer-actions">
               <button

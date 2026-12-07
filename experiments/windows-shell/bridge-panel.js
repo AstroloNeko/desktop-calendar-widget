@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain } = require('electron')
+const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { Bridge } = require('./bridge')
@@ -16,6 +17,8 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   const url = pathToFileURL(file).href
   const calendarFile = path.join(__dirname,'calendar','dist','index.html')
   const calendarUrl = pathToFileURL(calendarFile).href
+  const iconFile = product && process.resourcesPath ? path.join(process.resourcesPath,'app','calendar.ico') : path.join(__dirname,'../../assets/calendar.ico')
+  const windowIcon = fs.existsSync(iconFile) ? iconFile : undefined
   let calendar
   let compact
   let globalWindow
@@ -208,7 +211,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       if(settingsWindow.isMinimized())settingsWindow.restore()
       settingsWindow.show();settingsWindow.focus();return
     }
-    settingsWindow=new BrowserWindow({title:'设置中心 · 桌面月历',width:820,height:640,minWidth:680,minHeight:500,frame:false,backgroundColor:'#f5f4ef',
+    settingsWindow=new BrowserWindow({title:'设置中心 · 桌面月历',icon:windowIcon,width:820,height:640,minWidth:680,minHeight:500,frame:false,backgroundColor:'#f5f4ef',
       webPreferences:{preload:path.join(__dirname,'bridge-preload.js'),sandbox:true,
         contextIsolation:true,nodeIntegration:false,additionalArguments:[preloadMode,'--settings-client',...(date?['--settings-date='+date]:[]),...(batch?['--reminder-batch='+batch]:[])]}})
     settingsWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}))
@@ -218,7 +221,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   }
   function openChat(sid) {
       if(chatWindow){if(sid)chatWindow.webContents.send('agent-session',sid);if(chatWindow.isMinimized())chatWindow.restore();chatWindow.show();chatWindow.focus();return}
-      chatWindow=new BrowserWindow({title:'日历 AI 助理 · 实验档案',width:600,height:720,
+      chatWindow=new BrowserWindow({title:product?'日历 AI 助理 · 桌面月历':'日历 AI 助理 · 实验档案',icon:windowIcon,width:600,height:720,
         webPreferences:{preload:path.join(__dirname,'bridge-preload.js'),sandbox:true,
           contextIsolation:true,nodeIntegration:false,additionalArguments:[preloadMode,'--agent-client',...(sid?['--agent-session='+sid]:[])]}})
       chatWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}))

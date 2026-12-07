@@ -207,6 +207,7 @@ export default function Workspace(){
   useCalendarKeys(prefs,date,navigate,move,()=>management.open('event'),management.runHistory)
   const theme=normalizeTheme(prefs?.theme||settings?.theme)
   useEffect(()=>{
+    if(!('disconnect' in window.bridge))document.title='桌面月历 · 全局工作台'
     document.documentElement.dataset.theme=theme
     document.documentElement.dataset.colorMode='light'
     document.documentElement.dataset.material='solid'

@@ -4,14 +4,14 @@
 
 一个轻量的 Windows 桌面月历挂件。平时像经典 Win7 Gadget 一样贴在桌面底层，不挡正常干活的窗口；需要集中整理排期时，可以一键展开成无边框全局视图，管日程、盯 DDL、打习惯卡、收桌面提醒。
 
-纯本地即可直接使用，AI 助理和远程服务默认都是关闭的，不需要折腾服务器或账号。最近一版加入了四选项卡提醒中心、晨晚简报和可选的 QQ 主动推送，详见 [v0.14.0 发布说明](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.14.0)。
+纯本地即可直接使用，AI 助理和远程服务默认都是关闭的，不需要折腾服务器或账号。v0.15.0 起桌面客户端升级为 Electron + 本地独立 `CalendarRuntime` 架构，延续四选项卡提醒中心、晨晚简报、AI 助理与可选 QQ 主动推送，详见随附 `CHANGELOG.md` 或 [GitHub Releases](https://github.com/AstroloNeko/desktop-calendar-widget/releases/latest)。
 
 ---
 
 ## 下载与上手
 
 1. 前往 [GitHub Releases](https://github.com/AstroloNeko/desktop-calendar-widget/releases/latest) 下载 `DesktopCalendar-win64.zip`。
-2. 解压到任意可写目录（如 `D:\Apps\DesktopCalendar`）。**请保留整个解压目录**，不要只把 `DesktopCalendar.exe` 单独拷出来，同级的 `_internal`、`DesktopCalendarUpdater.exe` 和 `DesktopCalendarRepair.exe` 都是运行时组件。
+2. 解压到任意可写目录（如 `D:\Apps\DesktopCalendar`）。**请保留整个解压目录**，不要只把 `DesktopCalendar.exe` 单独拷出来，同级的 `resources`、`_internal`、`locales`、各运行时 DLL、`DesktopCalendarUpdater.exe` 和 `DesktopCalendarRepair.exe` 都是必需组件。
 3. 双击 `DesktopCalendar.exe` 启动。
 
 **基本窗口逻辑：**
@@ -68,7 +68,7 @@
 | 单击日程 | 编辑日程 |
 | 单击日程或习惯左侧方框 | 完成或恢复 |
 | 点击日程栏右侧“习惯” | 管理习惯、待办与提醒时间 |
-| 月历上滚轮 / `PageUp` / `PageDown` | 切换月份 |
+| 顶部 `‹ / 今 / ›` / `PageUp` / `PageDown` | 切换月份（Compact 已取消滚轮切月防误触） |
 | 拖动顶部 | 移动挂件 |
 | 方向键 | 移动所选日期 |
 | `Ctrl+N` / `N` / `Enter` | 打开当天完整事项详情 |
@@ -83,7 +83,7 @@
 | Global 顶部横线 | 最小化到 Windows 任务栏 |
 | 双击 / 右键托盘图标 | 恢复原视图 / 打开全局视图、隐藏或彻底退出 |
 
-**自定义快捷键**：在“更多 → 快捷键设置…”中可以统一修改全局热键和月历内快捷键。留空保存即可停用；月历内同一命令支持用英文逗号填写多个组合。保存后立即生效并持久保留；如遇组合冲突或全局键被其他软件占用，会保留原设置，也可点“恢复默认”。编辑或数据操作弹窗打开时，唤起热键会优先聚焦当前弹窗以免打断操作；彻底退出月历后全局热键停止响应。
+**自定义快捷键**：在「设置中心 → 快捷键」中可以统一修改全局热键和月历内快捷键。留空保存即可停用；月历内同一命令支持用英文逗号填写多个组合。保存后立即生效并持久保留；如遇组合冲突或全局键被其他软件占用，会保留原设置。彻底退出月历后全局热键停止响应。
 
 ---
 
@@ -175,7 +175,7 @@
 
 ## 自动更新与程序修复
 
-- **在线更新**：点击右上角 `···` → “检查更新”。检测到更高版本时，软件会下载 `DesktopCalendar-win64.zip`，使用对应 `.sha256` 校验完整性，确认当前数据已成功保存后（保存失败会中止交接），交由新包内的独立更新器关闭当前实例、覆盖程序文件并自动重启。源码运行模式仅检查版本，不会覆盖源码。
+- **在线更新**：打开「设置中心 → 关于与更新 → 检查更新」，或右键系统托盘图标选择「退出并检查更新或修复」，软件将退出主实例并打开正式更新/修复工具 `DesktopCalendarRepair.exe`。确认目标版本说明后，工具会下载 `DesktopCalendar-win64.zip`、校验 `.sha256` 完整性，并交由新包内的独立更新器在保护备份当前数据后完成覆盖安装与自动重启。
 - **主程序无法启动时**：双击安装目录中的 `DesktopCalendarRepair.exe` 并点击“检查并修复”。也可以从 [GitHub Releases](https://github.com/AstroloNeko/desktop-calendar-widget/releases/latest) 单独下载 `DesktopCalendarRepair.exe` 及其 `.sha256`（放在别处运行时按提示选择原安装目录），或直接重新解压正式版 ZIP。工具支持下载并校验最新正式包，也支持重装相同版本；修复前请先从托盘彻底退出月历。
 
 ---
@@ -209,11 +209,11 @@ try {
 该脚本不会搬移或复制正式数据，所有测试数据、日志和备份都会落在 `build\dev-profile`。
 
 ### 构建发布包
-安装 PyInstaller 与远程依赖后执行：
+安装前端依赖、PyInstaller 与远程依赖后执行（`-ElectronRC` 构建 Electron 正式发行包，不带参数构建旧版 Tk 包）：
 
 ```powershell
-py -3 -m pip install pyinstaller -r requirements-remote.txt
-powershell -ExecutionPolicy Bypass -File .\build_release.ps1
+py -3 -m pip install pyinstaller pefile -r requirements-remote.txt
+powershell -ExecutionPolicy Bypass -File .\build_release.ps1 -ElectronRC
 ```
 
 构建产物输出到 `release/`。发布 GitHub Release 时，需同时上传 `DesktopCalendar-win64.zip` 及其 `.sha256`（缺少校验文件客户端会拒绝自动安装），并一并上传独立的 `DesktopCalendarRepair.exe` 及其 `.sha256`。

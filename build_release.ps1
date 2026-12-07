@@ -112,6 +112,7 @@ $repairBuildArguments = @(
     "--name", "DesktopCalendarRepair",
     "--icon", (Join-Path $projectDir "assets\calendar.ico"),
     "--manifest", $manifestPath,
+    "--add-data", "$projectDir\assets\calendar.ico;assets",
     "--distpath", (Join-Path $buildDir "repair-dist"),
     "--workpath", (Join-Path $buildDir "repair"),
     "--specpath", (Join-Path $buildDir "spec"),

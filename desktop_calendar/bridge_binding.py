@@ -66,11 +66,13 @@ def retry(runtime, ticket):
 
 def unbind(runtime, version):
     core = runtime._core
+    had_bound = False
     try:
         if bridge_settings.snapshot(runtime)['version'] != version:
             return reply(runtime, 'conflict', '设备配置已变化，请重新核对。')
-        runtime.pending_binding = None
+        had_bound = any(scope(runtime)[2:])
         core.clear_remote_binding()
+        runtime.pending_binding = None
     except (OSError, ValueError, RuntimeError):
         try:
             actual = scope(runtime)
@@ -79,6 +81,7 @@ def unbind(runtime, version):
             if core.remote:
                 core.remote.configure({'remote_enabled': False})
             return reply(runtime, 'unknown', '无法核对持久化状态；请检查配置目录。')
-        if any(actual[2:]):
+        if any(actual[2:]) or (runtime.pending_binding and not had_bound):
             return reply(runtime, 'local_save', '解绑未完成，已重新读取当前绑定。')
+        runtime.pending_binding = None
     return reply(runtime)

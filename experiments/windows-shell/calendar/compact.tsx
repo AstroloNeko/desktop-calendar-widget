@@ -123,9 +123,9 @@ export function WindowMenu({theme,layer,canEdit,mode='compact',summaryClassName=
         <span>切换窗口透明度</span>
       </button>
       <hr/>
-      <button type="button" role="menuitem" onClick={()=>act('backend')}>
+      {'disconnect' in window.bridge&&<button type="button" role="menuitem" onClick={()=>act('backend')}>
         <span>后端诊断</span>
-      </button>
+      </button>}
       <button type="button" role="menuitem" className="menu-danger" onClick={()=>act('quit')}>
         <span>退出桌面月历</span>
       </button>

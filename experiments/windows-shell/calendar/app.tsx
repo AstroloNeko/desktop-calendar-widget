@@ -369,6 +369,7 @@ function StandaloneChat(){
   const appearance=useAppearance()
   const theme=normalizeTheme(appearance?.theme)
   useEffect(()=>{
+    document.title='disconnect' in window.bridge?'日历 AI 助理 · 实验档案':'日历 AI 助理 · 桌面月历'
     document.documentElement.dataset.theme=theme
     document.documentElement.dataset.colorMode='light'
     document.documentElement.dataset.material='solid'
@@ -380,6 +381,7 @@ function StandaloneSettings(){
   const theme=normalizeTheme(appearance?.theme)
   const [date,setDate]=useState(()=>window.calendarSettings?.initialDate||today())
   useEffect(()=>{
+    document.title='设置中心 · 桌面月历'
     document.documentElement.dataset.theme=theme
     document.documentElement.dataset.colorMode='light'
     document.documentElement.dataset.material='solid'

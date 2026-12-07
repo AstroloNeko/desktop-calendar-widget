@@ -49,9 +49,17 @@ class BridgeTests(unittest.TestCase):
             receipt = binding.finish(r,original,target,activated)
             ticket = receipt['remote']['pendingSave']
             self.assertTrue(ticket)
+            self.assertEqual(receipt['remote']['pendingUrl'],url)
             for _ in range(2):
                 self.assertEqual(binding.retry(r,ticket)['bindingResult']['code'],'local_save')
             self.assertNotIn(activated.worker_token,str(receipt))
+            with self.assertRaises(ValueError):
+                r.request('saveRemote',dict(version=state()['version'],payload='{"remote_url":"https://other.invalid"}'))
+            self.assertEqual(state()['remote']['pendingSave'],ticket)
+            self.assertEqual(binding.unbind(r,state()['version'])['bindingResult']['code'],'local_save')
+            self.assertEqual(state()['remote']['pendingSave'],ticket)
+        r.request('saveRemote',dict(version=state()['version'],payload='{"remote_safety_check_minutes":10}'))
+        self.assertEqual(state()['remote']['pendingSave'],ticket)
         self.assertTrue(binding.retry(r,ticket)['remote']['bound'])
         self.assertFalse(state()['remote']['pendingSave'])
         with patch.object(core.configuration,'save',side_effect=PermissionError()):

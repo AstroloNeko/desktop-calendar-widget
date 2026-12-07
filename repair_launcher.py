@@ -194,6 +194,13 @@ class RepairWindow(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("桌面月历 · 修复与更新")
+        icon_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+        icon_path = icon_root / "assets" / "calendar.ico"
+        if icon_path.is_file():
+            try:
+                self.iconbitmap(default=str(icon_path))
+            except tk.TclError:
+                pass
         self.resizable(False, False)
         scale = max(1.0, self.winfo_fpixels("1i") / 96.0)
         dp = lambda value: round(value * scale)
