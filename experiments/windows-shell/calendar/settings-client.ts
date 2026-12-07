@@ -8,9 +8,14 @@ export type Fields=Record<string,string|boolean|number>
 export interface SettingsState {
   productVersion?:string;registered?:Record<string,string>;version:string;appearance:Appearance;provider:Fields;remote:Fields;reminders:Fields&{brief:Fields};storage:string
 }
+export interface UpdateCheckResult {
+  current:string;latest:string;tag:string;name:string;notes:string;releaseUrl:string;newer:boolean
+}
 type ReminderPage={rows:{id:string;plan:string;snoozed:boolean;title:string;when:string;status:string;detail:string;qq:string;windows:string}[];total:number;cursor:import('./model').Cursor}
 interface SettingsAPI {
+  checkUpdate?():Promise<UpdateCheckResult>;installUpdate?(tag:string):Promise<boolean>
   productUpdate?():Promise<void>;projectHome?():Promise<void>
+  onUpdateProgress?(fn:(data:{percent:number})=>void):()=>void
   testDelivery(p:{slot:string;payload:string;channel:string;version:string}):Promise<boolean>
   deliveryTests():Promise<{channel:string;status:string;detail:string}[]>
   releaseHistory(p:{version:string}):Promise<{current:string;versions:string[];notes:string}>
@@ -41,6 +46,8 @@ interface Write {version:string;payload:string}
 declare global {interface Window{calendarSettings:SettingsAPI}}
 export const settingsClient={
   delivery:(slot:string,channel:string,version:string,brief:Fields,privacy:boolean)=>window.calendarSettings.testDelivery({slot,channel,version,payload:JSON.stringify({brief,private:privacy})}),
+  checkUpdate:()=>window.calendarSettings.checkUpdate?.(),
+  installUpdate:(tag:string)=>window.calendarSettings.installUpdate?.(tag),
   update:()=>window.calendarSettings.productUpdate?.(),
   home:()=>window.calendarSettings.projectHome?.(),
   releases:(version:string)=>window.calendarSettings.releaseHistory({version}),

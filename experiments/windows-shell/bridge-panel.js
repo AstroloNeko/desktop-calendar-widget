@@ -37,6 +37,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   }
   bridge.on('remote',data=>{shellSettings?.remoteStatus(data.status);publish('remote-change',data)})
   bridge.on('agent',()=>publish('agent-change',{}))
+  bridge.on('update-progress',data=>publish('update-progress',data))
   bridge.on('open-notification',action=>{
     if (maintaining || !product) return
     if (action.kind==='event' && typeof action.id==='string' && /^\d{4}-\d{2}-\d{2}$/.test(action.date)) {
@@ -60,11 +61,11 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   shapes.redo=['operation','cursor']
   shapes.editorRead=['kind','id','date','page']
   shapes.previewSchedule=['id','payload','cursor']
-  Object.assign(shapes,{releaseHistory:['version'],dayStatus:['date'],setDayStatus:['date','end','status','cursor'],commandSearch:['text','group','page'],appearanceState:[],settingsState:[],holidayLabels:['date'],reminderStatus:['page'],cancelSnooze:['id','plan','cursor'],remoteHistory:[],briefPreview:['slot','payload'],deliveryTests:[],testDelivery:['slot','payload','channel','version'],remoteHealth:['url'],copyLocalToken:[],clearProvider:['version'],providerCheck:[],remoteCheck:[],
+  Object.assign(shapes,{checkUpdate:[],releaseHistory:['version'],dayStatus:['date'],setDayStatus:['date','end','status','cursor'],commandSearch:['text','group','page'],appearanceState:[],settingsState:[],holidayLabels:['date'],reminderStatus:['page'],cancelSnooze:['id','plan','cursor'],remoteHistory:[],briefPreview:['slot','payload'],deliveryTests:[],testDelivery:['slot','payload','channel','version'],remoteHealth:['url'],copyLocalToken:[],clearProvider:['version'],providerCheck:[],remoteCheck:[],
     saveAppearance:['payload','version'],saveReminders:['payload','version'],saveProvider:['payload','version'],
     saveRemote:['payload','version'],remoteBind:['url','code','version'],retryRemoteSave:['ticket'],remoteUnbind:['version'],manageFile:['action']})
-  if(product) Object.assign(shapes,{productUpdate:[],projectHome:[]})
-  const settingsActions = new Set(['productUpdate','projectHome','saveAppearance','saveReminders','saveProvider','saveRemote','remoteBind',
+  if(product) Object.assign(shapes,{productUpdate:[],installUpdate:['tag'],projectHome:[]})
+  const settingsActions = new Set(['checkUpdate','installUpdate','productUpdate','projectHome','saveAppearance','saveReminders','saveProvider','saveRemote','remoteBind',
     'remoteUnbind','retryRemoteSave','remoteHealth','remoteCheck','copyLocalToken','clearProvider','providerCheck','testDelivery','manageFile'])
   const settingsWindowMethods = new Set(['connect','appearanceState','settingsState','holidayLabels','releaseHistory',
     'dayStatus','setDayStatus','reminderStatus','cancelSnooze','remoteHistory','briefPreview','deliveryTests',...settingsActions])
@@ -98,7 +99,18 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
         } else if (typeof p[k] !== 'string' || (!p[k].trim()&&!(method==='commandSearch'&&k==='text')) || p[k].length > (k==='message'?4000:k==='payload'?65536:k==='filter'?8192:200)) throw new Error('invalid_params')
       }
       if(maintaining)throw new Error('档案操作进行中')
-      if(method==='productUpdate')return shellSettings.startUpdate()
+      if(method==='productUpdate'){
+        if(settingsBusy)throw new Error('已有设置操作进行中')
+        return shellSettings.startUpdate()
+      }
+      if(method==='installUpdate'){
+        if(settingsBusy)throw new Error('已有设置操作进行中')
+        settingsBusy=true
+        try{
+          const staged=await bridge.request('stageUpdate',{tag:p.tag})
+          return await shellSettings.installUpdate(staged)
+        }finally{settingsBusy=false}
+      }
       if(method==='projectHome')return require('electron').shell.openExternal('https://github.com/AstroloNeko/desktop-calendar-widget')
       if(method==='settingsState'){
         const state=await bridge.request(method)

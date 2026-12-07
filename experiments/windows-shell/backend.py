@@ -95,7 +95,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
             changes.put(change)
 
     with ChangeOutput(emit) as changes, BridgeRuntime(directory, notify, notification_backend=notification_backend or LabNotifications(), provider=provider) as runtime, closing(AgentPanel(runtime)) as chat, ThreadPoolExecutor(max_workers=1) as checks:
-        outstanding = None
+        check_lock = Lock()
         core = runtime._core
         runtime.on_notification = lambda action: emit(dict(method='notification.open',params=action))
         if getattr(provider, 'install_remote_fixture', None):
@@ -155,13 +155,21 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                         raise ctypes.WinError()
                     result = dict(pid=os.getpid(), workingSetKiB=memory.rss//1024,
                                   cpuSeconds=time.process_time())
-                elif method in ('remoteBind','providerCheck','remoteHealth'):
-                    if outstanding and not outstanding.done():
+                elif method in ('remoteBind','providerCheck','remoteHealth','checkUpdate','stageUpdate'):
+                    if not check_lock.acquire(blocking=False):
                         raise ValueError('连接操作进行中')
-                    expected = {'url','code','version'} if method=='remoteBind' else {'url'} if method=='remoteHealth' else set()
+                    expected = ({'url','code','version'} if method=='remoteBind'
+                                else {'url'} if method=='remoteHealth'
+                                else {'tag'} if method=='stageUpdate'
+                                else set())
                     if set(params)!=expected:
+                        check_lock.release()
                         raise ValueError('字段无效')
                     def check(action=method,p=params,request_id=rid):
+                        from desktop_calendar.updates.update_manager import UpdateError
+                        from desktop_calendar.updates.update_payload import PayloadError
+                        from desktop_calendar.storage.authority_state import LifecycleError
+                        response = None
                         try:
                             if action=='remoteHealth':
                                 from desktop_calendar.remote_transport import normalize_url
@@ -171,6 +179,37 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                             elif action=='providerCheck':
                                 core.service.provider.complete([{'role':'user','content':'连接测试'}], [])
                                 result = True
+                            elif action=='checkUpdate':
+                                from desktop_calendar.updates.update_manager import check_for_update, is_newer_version
+                                from version import __version__
+                                check_fn = getattr(provider,'check_update',check_for_update)
+                                info = check_fn()
+                                newer = is_newer_version(info.version, __version__)
+                                runtime.executor(lambda: setattr(runtime,'checked_update',info if newer else None))
+                                result = dict(current=__version__,latest=info.version,tag=info.tag,
+                                              name=info.name,notes=info.notes,releaseUrl=info.release_url,newer=newer)
+                            elif action=='stageUpdate':
+                                from desktop_calendar.updates.update_manager import download_update, is_newer_version, running_as_packaged_app
+                                from desktop_calendar.updates.update_payload import stage_verified_updater
+                                info = runtime.executor(lambda: getattr(runtime,'checked_update',None))
+                                if not info or info.tag != p['tag'] or not is_newer_version(info.version):
+                                    raise ValueError('请先检查更新并确认目标版本。')
+                                if not runtime.storage_session.manager.existing_only:
+                                    raise ValueError('此隔离存储测试会话不允许覆盖安装正式程序。')
+                                if not running_as_packaged_app():
+                                    raise ValueError('源码运行模式不能自动覆盖安装；请在 GitHub Release 中下载发布版。')
+                                last_pct = -1
+                                def on_progress(pct):
+                                    nonlocal last_pct
+                                    pct = int(pct)
+                                    if pct != last_pct:
+                                        last_pct = pct
+                                        emit(dict(method='update.progress',params=dict(percent=pct)))
+                                download_fn = getattr(provider,'download_update',download_update)
+                                archive = download_fn(info,on_progress)
+                                updater = stage_verified_updater(archive)
+                                runtime.executor(lambda: setattr(runtime,'checked_update',None))
+                                result = dict(updater=str(updater),archive=str(archive))
                             else:
                                 original,url = runtime.executor(lambda: bridge_binding.begin(runtime,p))
                                 bind = getattr(provider,'bind',core.request_remote_binding)
@@ -186,15 +225,26 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                                         message if message in known else '连接失败，请核对绑定状态。' if connection else '激活失败，请核对服务器和激活码。'))
                                 else:
                                     result = runtime.executor(lambda: bridge_binding.finish(runtime,original,url,binding))
-                            emit(dict(id=request_id,result=result))
+                            response = dict(id=request_id,result=result)
                         except Exception as exc:
                             if action=='remoteBind':
                                 print('remoteBind: '+type(exc).__name__,file=sys.stderr)
                                 result = runtime.executor(lambda: bridge_binding.reply(runtime,'conflict','无法开始绑定，请刷新设置并核对服务器地址。'))
-                                emit(dict(id=request_id,result=result))
+                                response = dict(id=request_id,result=result)
+                            elif action in ('checkUpdate','stageUpdate'):
+                                msg = str(exc) if isinstance(exc,(UpdateError,PayloadError,LifecycleError,ValueError)) else '检查或准备更新未完成，请稍后重试。'
+                                response = dict(id=request_id,error=dict(code=-32000,message=msg))
                             else:
-                                emit(dict(id=request_id,error=dict(code=-32000,message='连接测试未完成，请核对配置。')))
-                    outstanding = checks.submit(check)
+                                response = dict(id=request_id,error=dict(code=-32000,message='连接测试未完成，请核对配置。'))
+                        finally:
+                            check_lock.release()
+                        if response is not None:
+                            emit(response)
+                    try:
+                        checks.submit(check)
+                    except Exception:
+                        check_lock.release()
+                        raise
                     continue
                 elif method == 'checkAppearance' and set(params)=={'version','payload'}:
                     from desktop_calendar.bridge_settings import validated_appearance
@@ -266,35 +316,38 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                     result = dict(source=str(path.resolve()), profile=str(runtime.storage_session.manager.root),
                                   storage='SQLite' if runtime.storage_session.sqlite else 'JSON')
                 elif method == 'storageApply' and not params:
-                    if outstanding and not outstanding.done():
+                    if not check_lock.acquire(blocking=False):
                         raise ValueError('连接操作进行中')
-                    if not reviewed:
-                        raise ValueError('请先检查数据文件')
-                    action,path,fingerprint,cursor = reviewed
-                    reviewed = None
-                    chat.close()
-                    manager = runtime.storage_session.manager
                     try:
-                        if cursor != runtime.request('health',{})['cursor']:
-                            raise ValueError('档案已变化，请重新核对')
-                        if action == 'restore':
-                            runtime.stop_and_restore(path, fingerprint, cursor)
+                        if not reviewed:
+                            raise ValueError('请先检查数据文件')
+                        action,path,fingerprint,cursor = reviewed
+                        reviewed = None
+                        chat.close()
+                        manager = runtime.storage_session.manager
+                        try:
+                            if cursor != runtime.request('health',{})['cursor']:
+                                raise ValueError('档案已变化，请重新核对')
+                            if action == 'restore':
+                                runtime.stop_and_restore(path, fingerprint, cursor)
+                                emit(dict(id=rid,result=True))
+                                return
+                            runtime.stop()
+                            if runtime.final_cursor != cursor:
+                                raise ValueError('停止服务期间档案已变化，请重新核对')
+                            if action == 'import':
+                                manager.import_legacy_json(path, authorize_import=True, expected_source_hash=fingerprint)
+                            else:
+                                if directory is None:
+                                    from desktop_storage_startup import StartupOptions
+                                    manager = StartupOptions(upgrade_storage=True).manager()
+                                manager.migrate(expected_source_hash=fingerprint)
                             emit(dict(id=rid,result=True))
-                            return
-                        runtime.stop()
-                        if runtime.final_cursor != cursor:
-                            raise ValueError('停止服务期间档案已变化，请重新核对')
-                        if action == 'import':
-                            manager.import_legacy_json(path, authorize_import=True, expected_source_hash=fingerprint)
-                        else:
-                            if directory is None:
-                                from desktop_storage_startup import StartupOptions
-                                manager = StartupOptions(upgrade_storage=True).manager()
-                            manager.migrate(expected_source_hash=fingerprint)
-                        emit(dict(id=rid,result=True))
-                    except Exception as exc:
-                        emit(dict(id=rid,error=dict(code=-32000,message=str(exc)[:200])))
-                    return
+                        except Exception as exc:
+                            emit(dict(id=rid,error=dict(code=-32000,message=str(exc)[:200])))
+                        return
+                    finally:
+                        check_lock.release()
                 elif method == 'backupTo' and set(params) == {'path'}:
                     from desktop_backup import export_sqlite
                     from data_backup import create_backup

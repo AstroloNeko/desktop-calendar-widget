@@ -4,9 +4,10 @@ const {createInterface} = require('node:readline')
 function reserveApplication(executable, onLost) {
   const child = spawn(executable, ['--instance-guard'], {windowsHide:true, stdio:['pipe','pipe','ignore']})
   const lines = createInterface({input:child.stdout})
+  let ready = false
+  let releasing = false
+  const closed = new Promise(done => child.once('close', () => done()))
   return new Promise((resolve,reject)=>{
-    let ready = false
-    let releasing = false
     const timer = setTimeout(()=>{reject(new Error('月历实例保护启动超时。'));child.kill()},10000)
     child.once('error',error=>{clearTimeout(timer);reject(error)})
     child.once('close',()=>{
@@ -21,7 +22,12 @@ function reserveApplication(executable, onLost) {
         const message = JSON.parse(line)
         if (message.ready !== true) throw new Error(message.error || '无法取得月历实例保护。')
         ready = true
-        resolve(()=>{releasing=true;child.stdin.end()})
+        resolve(()=>{
+          if (child.exitCode !== null) return Promise.resolve()
+          releasing = true
+          child.stdin.end()
+          return closed
+        })
       } catch(error) {
         child.stdin.end()
         reject(error)

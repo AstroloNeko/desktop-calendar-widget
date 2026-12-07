@@ -63,6 +63,7 @@ class Bridge extends EventEmitter {
           if (msg.method === 'calendar.changed' && !('id' in msg)) this.emit('change', msg.params)
           else if (msg.method === 'remote.changed' && !('id' in msg)) this.emit('remote',msg.params)
           else if (msg.method === 'agent.changed' && !('id' in msg)) this.emit('agent')
+          else if (msg.method === 'update.progress' && !('id' in msg)) this.emit('update-progress',msg.params)
           else if (msg.method === 'notification.open' && !('id' in msg)) this.emit('open-notification',msg.params)
           else {
             if (!Number.isSafeInteger(msg.id) || ('error' in msg) === ('result' in msg))
@@ -108,7 +109,7 @@ class Bridge extends EventEmitter {
       const timer = setTimeout(() => {
         this.pending.delete(id)
         reject(new Error(writes.has(method) ? 'execution_uncertain' : 'request_timeout'))
-      }, ['agentSend','agentSelect','storageApply','backupTo','remoteBind','providerCheck'].includes(method)?Math.max(this.timeout,120000):this.timeout)
+      }, method==='stageUpdate'?Math.max(this.timeout,600000):['agentSend','agentSelect','storageApply','backupTo','remoteBind','providerCheck','checkUpdate'].includes(method)?Math.max(this.timeout,120000):this.timeout)
       this.pending.set(id, {method, timer, resolve, reject})
       this.wire.requests++
       this.wire.sent += Buffer.byteLength(data)

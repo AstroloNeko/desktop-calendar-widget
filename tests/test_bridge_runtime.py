@@ -290,3 +290,98 @@ class BridgeTests(unittest.TestCase):
                 release.set()
             first.result()
             self.assertEqual(second.result(),2)
+
+    def test_non_destructive_update_check_and_verified_staging(self):
+        import json
+        import os
+        import shutil
+        import zipfile
+        from desktop_calendar.updates.update_manager import UpdateError, UpdateInfo
+        from desktop_calendar.updates.update_storage_guard import capabilities
+        from version import __version__
+
+        script = Path(__file__).resolve().parents[1]/'experiments/windows-shell/backend.py'
+        spec = importlib.util.spec_from_file_location('bridge_update_protocol', script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        archive = self.directory.parent / 'release.zip'
+        with zipfile.ZipFile(archive, 'w') as zf:
+            zf.writestr('DesktopCalendar/DesktopCalendar.exe', b'MZapp')
+            zf.writestr('DesktopCalendar/DesktopCalendarUpdater.exe', b'MZupdater')
+            zf.writestr('DesktopCalendar/_internal/runtime.dll', b'MZdll')
+            zf.writestr('DesktopCalendar/app-version.txt', '99.0.0\n')
+            zf.writestr('DesktopCalendar/storage-capabilities.json', json.dumps(capabilities('99.0.0')))
+
+        responses = iter([
+            UpdateError('无法连接 GitHub：offline'),
+            UpdateInfo(f'v{__version__}', __version__, f'v{__version__}', 'current notes', 'https://example.invalid', 'https://example.invalid/a.zip', 'https://example.invalid/a.sha256'),
+            UpdateInfo('v99.0.0', '99.0.0', 'v99.0.0', 'newer notes', 'https://example.invalid', 'https://example.invalid/a.zip', 'https://example.invalid/a.sha256'),
+        ])
+        self.provider.check_update = lambda: (lambda v: (_ for _ in ()).throw(v) if isinstance(v, Exception) else v)(next(responses))
+        def fake_download(_info, progress):
+            progress(45)
+            progress(100)
+            return archive
+        self.provider.download_update = fake_download
+
+        r_in, w_in = os.pipe()
+        r_out, w_out = os.pipe()
+        staged_paths = []
+        with os.fdopen(r_in, 'rb') as src, os.fdopen(w_in, 'wb') as writer, \
+             os.fdopen(r_out, 'rb') as reader, os.fdopen(w_out, 'wb') as dst:
+            orig_open = module.BridgeRuntime.__init__
+            def allow_existing_only(inst, directory, notify, **opts):
+                opts.setdefault('protector', self.protector)
+                orig_open(inst, directory, notify, **opts)
+                inst.storage_session.manager.existing_only = True
+            def run_serve():
+                try:
+                    module.serve(self.directory, src, dst, provider=self.provider)
+                finally:
+                    dst.close()
+            with patch.object(module.BridgeRuntime, '__init__', allow_existing_only), \
+                 patch('desktop_calendar.updates.update_manager.running_as_packaged_app', return_value=True):
+                worker = threading.Thread(target=run_serve, daemon=True)
+                worker.start()
+                progress_events = []
+                def rpc(req_id, method, params=None):
+                    writer.write((json.dumps({'jsonrpc':'2.0','id':req_id,'method':method,'params':params or {}})+'\n').encode('utf-8'))
+                    writer.flush()
+                    while True:
+                        line = reader.readline()
+                        self.assertTrue(line)
+                        msg = json.loads(line.decode('utf-8'))
+                        if msg.get('method') == 'update.progress':
+                            progress_events.append(msg['params']['percent'])
+                            continue
+                        if msg.get('id') == req_id:
+                            return msg
+                try:
+                    hello = rpc(1, 'hello', {'version': 1})['result']
+                    err = rpc(2, 'checkUpdate')
+                    self.assertIn('offline', err['error']['message'])
+                    # Runtime remains alive and functional after failed update check
+                    self.assertEqual(rpc(3, 'health')['result']['cursor']['session'], hello['cursor']['session'])
+                    same = rpc(4, 'checkUpdate')['result']
+                    self.assertFalse(same['newer'])
+                    self.assertEqual(same['current'], __version__)
+                    # Cannot stage when no newer update was checked
+                    self.assertIn('error', rpc(5, 'stageUpdate', {'tag': f'v{__version__}'}))
+                    newer = rpc(6, 'checkUpdate')['result']
+                    self.assertTrue(newer['newer'])
+                    self.assertEqual(newer['tag'], 'v99.0.0')
+                    # Mismatched tag rejected without losing checked target
+                    self.assertIn('error', rpc(7, 'stageUpdate', {'tag': 'v99.0.1'}))
+                    staged = rpc(8, 'stageUpdate', {'tag': 'v99.0.0'})['result']
+                    staged_paths.append(Path(staged['updater']).parent)
+                    self.assertTrue(Path(staged['updater']).is_file())
+                    self.assertEqual(progress_events, [45, 100])
+                    # Runtime is still alive until Electron Main explicitly quits after spawning updater
+                    self.assertEqual(rpc(9, 'health')['result']['cursor']['session'], hello['cursor']['session'])
+                    self.assertTrue(rpc(10, 'shutdown')['result']['stopped'])
+                finally:
+                    writer.close()
+                    worker.join(timeout=5)
+                    for folder in staged_paths:
+                        shutil.rmtree(folder, ignore_errors=True)

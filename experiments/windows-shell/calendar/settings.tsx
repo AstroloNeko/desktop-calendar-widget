@@ -166,6 +166,8 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   },[batch])
   const [page,setPage]=useState(0),[history,setHistory]=useState<Awaited<ReturnType<typeof client.remoteHistory>>>([])
   const [release,setRelease]=useState<Awaited<ReturnType<typeof client.releases>>>()
+  const [updateCheck,setUpdateCheck]=useState<import('./settings-client').UpdateCheckResult>()
+  const [updatePct,setUpdatePct]=useState<number|null>(null)
   const [remoteStatus,status]=useState('')
   const [briefPreview,setBriefPreview]=useState<BriefPreviewData|null>(null)
   const [deliveryResults,setDeliveryResults]=useState<DeliveryResult[]|null>(null)
@@ -220,6 +222,15 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   },[tab])
 
   useEffect(()=>{
+    if(tab!=='帮助'||!window.calendarSettings.onUpdateProgress)return
+    let live=true
+    const off=window.calendarSettings.onUpdateProgress(data=>{
+      if(live){setUpdatePct(data.percent);notice(`正在下载并校验更新（${data.percent}%）…`)}
+    })
+    return ()=>{live=false;off()}
+  },[tab])
+
+  useEffect(()=>{
     if(state)setBindOpen(Boolean(state.remote.pendingSave)||!Boolean(state.remote.bound))
   },[state?.version,state?.remote.bound,state?.remote.pendingSave])
 
@@ -233,8 +244,11 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
           set(result as SettingsState);setHistory([]);showRows(undefined);status('');setBriefPreview(null);setDeliveryResults(null)
           if(bumpForm)setFormNonce(n=>n+1)
         }
+        const updateReceipt=result&&typeof result==='object'&&'newer' in result&&'tag' in result
+          ?(result as {newer:boolean;tag:string;current:string})
+          :null
         const receipt=(result as {bindingResult?:{message:string}}|null)?.bindingResult
-        notice(receipt?.message || (result===false?'操作未执行':success))
+        notice(receipt?.message || (updateReceipt?(updateReceipt.newer?`发现新版本 ${updateReceipt.tag}`:`当前已是最新版本 v${updateReceipt.current}`):(result===false?'操作未执行':success)))
       }
     }catch(e){
       if(active.current)notice(String(e))
@@ -1406,12 +1420,14 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                   <section className="bento-card">
                     <div className="bento-card-head">
                       <h3>Desktop Calendar · v{v.productVersion}</h3>
-                      {window.calendarSettings.productUpdate&&<>
-                        <button type="button" className="btn-primary btn-sm" onClick={()=>{
-                          if(confirm('退出桌面月历并打开正式更新工具？'))void run(async()=>client.update(),'已打开更新工具')
-                        }}>检查更新</button>
-                        <button type="button" className="btn-secondary btn-sm" onClick={()=>void run(async()=>client.home(),'已打开项目主页')}>GitHub 项目主页</button>
-                      </>}
+                      {window.calendarSettings.checkUpdate&&(
+                        <button type="button" className="btn-primary btn-sm" onClick={()=>void run(async()=>{
+                          setUpdatePct(null)
+                          const r=await client.checkUpdate()
+                          if(r&&active.current)setUpdateCheck(r)
+                          return r
+                        },'版本检查完成').then(()=>{})}>检查更新</button>
+                      )}
                       <button
                         type="button"
                         className="btn-secondary btn-sm"
@@ -1419,7 +1435,45 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                       >
                         版本与更新日志
                       </button>
+                      {window.calendarSettings.projectHome&&(
+                        <button type="button" className="btn-secondary btn-sm" onClick={()=>void run(async()=>client.home(),'已打开项目主页')}>GitHub 项目主页</button>
+                      )}
+                      {window.calendarSettings.productUpdate&&(
+                        <button type="button" className="btn-secondary btn-sm" onClick={()=>{
+                          if(confirm('退出桌面月历并打开独立修复工具（用于修复程序文件或重装当前版本）？'))void run(async()=>client.update(),'已打开修复工具')
+                        }}>修复或重装…</button>
+                      )}
                     </div>
+                    {updateCheck&&(
+                      <div className="release-viewer">
+                        {!updateCheck.newer?(
+                          <p className="bento-desc">
+                            当前已是最新版本 v{updateCheck.current}（GitHub 最新正式版 {updateCheck.tag}）。检查期间月历、提醒与远程服务保持正常运行。
+                          </p>
+                        ):(
+                          <>
+                            <div className="action-row">
+                              <span className="status-pill" data-tone="accent">发现新版本 {updateCheck.tag}</span>
+                              <span className="bento-desc tabular-nums">
+                                当前 v{updateCheck.current} → {updateCheck.tag}{updatePct!==null?` · 下载进度 ${updatePct}%`:''}
+                              </span>
+                              {window.calendarSettings.installUpdate&&(
+                                <button type="button" className="btn-primary btn-sm" onClick={()=>{
+                                  if(!confirm(`确认下载并安装 ${updateCheck.tag}？下载与 SHA-256 校验期间月历继续运行；校验通过后将自动退出并启动更新器。`))return
+                                  setUpdatePct(0)
+                                  void run(async()=>{
+                                    try{return await client.installUpdate(updateCheck.tag)}
+                                    finally{if(active.current)setUpdatePct(null)}
+                                  },'校验通过，正在启动更新器…')
+                                }}>下载并安装更新</button>
+                              )}
+                              <button type="button" className="btn-secondary btn-sm" onClick={()=>{setUpdateCheck(undefined);setUpdatePct(null);notice('')}}>稍后再说</button>
+                            </div>
+                            <pre className="release-notes">{updateCheck.notes||'此版本未附带详细说明。'}</pre>
+                          </>
+                        )}
+                      </div>
+                    )}
                     {release&&(
                       <div className="release-viewer">
                         <select
@@ -1451,7 +1505,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
               role="status"
               aria-live="polite"
               className="settings-status"
-              data-tone={/失败|错误|无效|变化|未启动|未执行|未完成|无法|重试|待核对|停用|过多/.test(message)?'danger':/已保存|已即时应用|已将|已清除|已移除|已完成|通过|已复制|已读取|已重新读取|已取消|已重置|绑定完成|已解绑/.test(message)?'ok':undefined}
+              data-tone={/失败|错误|无效|变化|未启动|未执行|未完成|无法|重试|待核对|停用|过多/.test(message)?'danger':/已保存|已即时应用|已将|已清除|已移除|已完成|通过|已复制|已读取|已重新读取|已取消|已重置|绑定完成|已解绑|当前已是最新版本|发现新版本|已打开|正在启动更新器/.test(message)?'ok':undefined}
             >{message||(instantTab?'本页操作实时生效，无需关闭设置窗口':'')}</output>
             <div className="settings-footer-actions">
               <button

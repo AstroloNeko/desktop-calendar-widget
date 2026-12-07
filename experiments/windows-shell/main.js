@@ -28,7 +28,7 @@ let ready = false
 let closing = false
 let pending = Promise.resolve()
 let activeHelper
-let backendPanel, draining = false
+let backendPanel, releaseGuard, draining = false
 let appearance
 const bindings=require('./shortcut-bindings').shortcutBindings(globalShortcut,action=>{
   if(!ready||closing)return
@@ -60,8 +60,21 @@ function startUpdate(){
         child.once('error',error=>require('electron').dialog.showErrorBox('无法打开修复工具',error.message))
         child.once('spawn',()=>{child.unref();app.quit()})
 }
+function installUpdate({updater,archive}){
+  return new Promise((resolve,reject)=>{
+    const child=require('node:child_process').spawn(updater,[
+      '--archive',archive,
+      '--install-dir',path.dirname(process.execPath),
+      '--pid',String(process.pid),
+      '--executable',path.basename(process.execPath)
+    ],{cwd:path.dirname(updater),detached:true,stdio:'ignore',windowsHide:true})
+    child.once('error',error=>reject(new Error('无法启动更新器：'+error.message)))
+    child.once('spawn',()=>{child.unref();resolve(true);setImmediate(()=>app.quit())})
+  })
+}
 const shellSettings={
   startUpdate,
+  installUpdate,
   revealGlobal:()=>show('global',true),
   prepare:bindings.prepare,
   registered:bindings.current,
@@ -254,8 +267,8 @@ function recover(reason) {
 async function start() {
   if (product) {
     const guard = path.join(process.resourcesPath,'helpers','CalendarWindowProbe','CalendarWindowProbe.exe')
-    const release = await require('./instance-guard').reserveApplication(guard,()=>app.quit())
-    app.once('will-quit',release)
+    releaseGuard = await require('./instance-guard').reserveApplication(guard,()=>app.quit())
+    app.once('will-quit',()=>{const r=releaseGuard;releaseGuard=null;r?.()})
     if(!entrySmoke)void startupSetting('status')
   }
   app.setAppUserModelId(product?'AstroloNeko.DesktopCalendar':'DesktopCalendar.WindowsShellLab')
@@ -405,11 +418,16 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
     }
   })
   app.on('before-quit', event => {
-    if (backendPanel?.running) {
+    if (backendPanel?.running || releaseGuard) {
       event.preventDefault()
       if (!draining) {
         draining = true
-        backendPanel.stop(compactClient&&wins.size===2?Object.fromEntries([...wins].map(([k,w])=>[k,w.getNormalBounds()])):null).catch(error => log('backend-stop-error', { error:error.message })).finally(() => app.quit())
+        const release = releaseGuard
+        releaseGuard = null
+        const stopBackend = backendPanel?.running
+          ? backendPanel.stop(compactClient&&wins.size===2?Object.fromEntries([...wins].map(([k,w])=>[k,w.getNormalBounds()])):null).catch(error => log('backend-stop-error', { error:error.message }))
+          : Promise.resolve()
+        stopBackend.then(() => release?.()).finally(() => app.quit())
       }
       return
     }

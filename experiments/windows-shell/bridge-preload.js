@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('calendarAgent',agent)
 const settings={}
 if(process.argv.includes('--calendar-product')){
   settings.productUpdate=()=>ipcRenderer.invoke('bridge-productUpdate')
+  settings.installUpdate=tag=>ipcRenderer.invoke('bridge-installUpdate',{tag})
   settings.projectHome=()=>ipcRenderer.invoke('bridge-projectHome')
 }
 if(process.argv.includes('--settings-client')||process.argv.includes('--global-client')){
@@ -41,10 +42,10 @@ if(process.argv.includes('--settings-client')||process.argv.includes('--global-c
     return ()=>{if(listener===callback)listener=undefined}
   }
 }
-for(const method of ['releaseHistory','dayStatus','setDayStatus','appearanceState','settingsState','holidayLabels','reminderStatus','cancelSnooze','remoteHistory','remoteHealth','briefPreview','testDelivery','deliveryTests','copyLocalToken','clearProvider','providerCheck','remoteCheck','saveAppearance',
+for(const method of ['checkUpdate','releaseHistory','dayStatus','setDayStatus','appearanceState','settingsState','holidayLabels','reminderStatus','cancelSnooze','remoteHistory','remoteHealth','briefPreview','testDelivery','deliveryTests','copyLocalToken','clearProvider','providerCheck','remoteCheck','saveAppearance',
     'saveReminders','saveProvider','saveRemote','remoteBind','retryRemoteSave','remoteUnbind','manageFile'])
   settings[method]=(params={})=>ipcRenderer.invoke('bridge-'+method,params)
-for(const [key,channel] of [['onAppearance','appearance-change'],['onRemote','remote-change']]){
+for(const [key,channel] of [['onAppearance','appearance-change'],['onRemote','remote-change'],['onUpdateProgress','update-progress']]){
   settings[key]=callback=>{
     const fn=(_event,data)=>callback(data)
     ipcRenderer.on(channel,fn)
