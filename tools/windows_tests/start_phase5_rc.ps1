@@ -1,9 +1,9 @@
 # Manual acceptance of the frozen local RC with a fresh synthetic profile.
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-$build = Join-Path $root 'build/phase5/rc-2b6a40ef1fd84bd8b91e26e5fd04310f'
+$build = Join-Path $root 'build/phase5/rc-37edea5979e142288cd8149e7ff2c309'
 $archive = Join-Path $build 'release/DesktopCalendar-win64.zip'
-if ((Get-FileHash $archive).Hash -ne '51315dc58ee107cff26ed51d0236459853c141f5d5e6cbf343b1698764c65617') { throw 'RC checksum mismatch' }
+if ((Get-FileHash $archive).Hash -ne '7319a72e4407c4ab49258ff373ccc652e18d43382e09d07ef8388fcae5285422') { throw 'RC checksum mismatch' }
 if (Get-Process DesktopCalendar,CalendarRuntime -ErrorAction SilentlyContinue) { throw 'Exit the running calendar before manual acceptance.' }
 $qa = (New-Item -ItemType Directory (Join-Path $root ('build/phase5/manual-' + [guid]::NewGuid()))).FullName
 Expand-Archive -LiteralPath $archive -DestinationPath $qa

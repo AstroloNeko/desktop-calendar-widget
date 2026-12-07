@@ -160,3 +160,19 @@ Repair 修复检查点为 `67ec510`。静态检查上述 SHA-256 的 ZIP，正�
 新增独立阻断：隔离 JSON 档案中以真实 serve 处理 hello、settingsState、remoteUnbind、health，仅将 AIConfiguration.save 替换为抛出 PermissionError 的写入替身。前两次请求有应答；第 3 次异常逃出 serve，第 4 次健康查询未处理。解绑凭据文件写入失败可终止共享 Runtime。此路径有别于远端已激活后的本地重试；建议仅在解绑边界返回脱敏失败并保留后端，复核保存结果和后续健康查询。待授权。
 
 绑定修复使用 Runtime 内存中的已激活结果与一次会话内的本地保存票据；异常退出丢失未持久化结果，应核对服务端状态，禁止自动再激活。隔离定向用例验证无关外观变更、重复保存、设备与会话冲突。解绑单独验证写入前失败并保留原绑定、后续健康和日期查询、原子替换后报错时重读结果及正常解绑。既有真实 Bridge 帧与替身设置集成回归通过。
+
+### v0.15.0 最终冻结候选包与完整回归交付（2026-12-07）
+
+- **最终产品冻结提交**：`dd1c0b4`（`dd1c0b4a7114635a5a212405879997a0418bd297`）。在 `3840bf7`、`3f8ca91`、`4a8a448` 基础上完成收口：
+  - **远程绑定与解绑边界补强**：待保存绑定（`pending_binding`）存续期间允许保存无关的在线兜底检查间隔（`remote_safety_check_minutes`），拒绝直接覆写 `remote_url` / `remote_token` / `remote_enabled` 并在前端锁定对应输入且强制展开绑定卡片，防止误点「应用修改」或切换其他设置导致已消费激活码丢失；解绑在写入前失败时同样保留内存中的待保存票据，且全部异常回执在设置底栏以警示态高亮。
+  - **正式入口、图标与产品纯净度收口**：设置中心「关于与更新」恢复「检查更新」「GitHub 项目主页」与「版本与更新日志」，与托盘「退出并检查更新或修复」共用 `startUpdate()` 拉起同目录 `DesktopCalendarRepair.exe` 并安全退出主进程；`DesktopCalendar.exe`、`DesktopCalendarUpdater.exe`、`DesktopCalendarRepair.exe` 全语言 PE 图标资源组均已逐帧替换为 `assets/calendar.ico`，所有 Electron `BrowserWindow`（Compact、Global、独立设置窗、独立 AI 窗）显式绑定 `calendar.ico`，独立单文件 `DesktopCalendarRepair.exe` 内嵌 `assets/calendar.ico` 并在 Tk 根窗加载 `iconbitmap`；清除正式包 `index.html` 与独立 AI 窗残留的「实验档案」标题及顶栏 `···` 菜单中的无效「后端诊断」项；将 `v0.15.0` 完整 `CHANGELOG.md` 与更新后的 `README.md` 随包封入。
+- **最终 Production 发行产物**（构建目录 `build/phase5/rc-37edea5979e142288cd8149e7ff2c309/release/`）：
+  - `DesktopCalendar-win64.zip`：`215,354,453` 字节（约 `205.38 MiB`；解压后共 160 个文件，合计 `459,177,053` 字节 / 约 `437.91 MiB`），SHA-256 为 `7319a72e4407c4ab49258ff373ccc652e18d43382e09d07ef8388fcae5285422`。
+  - 独立 `DesktopCalendarRepair.exe`：`17,201,409` 字节（约 `16.40 MiB`），SHA-256 为 `a63d7324dcdd43f78dfbf9061a4fe99788b85b3efb4d9d6d2f3aefb470a15cdf`。
+- **完整 L3 与包内定向验证**：
+  - **完整 L3**：在同一冻结提交 `dd1c0b4` 上一次性完整执行 `py -3 tools/run_tests.py --all`，运行 **1,583** 项测试（耗时 `151.217s`），**1,583 通过、0 失败、0 错误、0 跳过**。
+  - **前端与 Bridge 回归**：`tsc --noEmit && vite build` 通过；前端离线单测 `14/14` 通过；`test-settings.js` `4/4` 通过。
+  - **发行包纯净度、权限与包内 Runtime 验证**：ZIP CRC 校验通过，确认排除 `react-dom/profiling`、`perf002`、`agent_fixture`、`seed.py`、`bench.mjs`、`bridge.html` 及测试脚本；正式 `bridge-panel.js` 注册 62 个受控产品路由，完全隔离 `disconnect` / `resources` / `day` / `month` / `edit` / `delete` 六个实验控制口；三个 EXE 的全语言 `RT_GROUP_ICON` / `RT_ICON` 逐帧与 `assets/calendar.ico` 二进制一致，独立 `DesktopCalendarRepair.exe` CArchive 内含 `assets\calendar.ico`，`installation_target()` 识别解压目录通过；隔离环境下直接拉起包内 `_internal/CalendarRuntime/CalendarRuntime.exe --stdio`，核验 `productVersion="0.15.0"`、默认 `SQLite` 初始化、离线读取包内 `v0.15.0` 更新日志、断网 `remoteBind` 脱敏归类为 `connection`、`remoteUnbind` 后 `health` 与写入正常、以及重启后 `epoch` 保持与事项持久化读回。
+- **既有有效证据复用与剩余人工边界**：
+  - 复用已通过的 v0.14.0 JSON/SQLite 就地升级与异常档案保护、同版 Repair、恢复确认目标展示与跨版本 AI Pending 撤权、PERF-002 原生性能矩阵、本阶段记录的 8 次冷启动（中位数 `6,357.5 ms`）与 Modern/Slate 各 3 轮独立设置窗/聊天窗创建销毁资源回收数据，以及用户在原 RC 上确认通过的 12 项实机验收（含原生通知点击定位、托盘生命周期与登录自启）。
+  - 隔离人工复验入口已更新为 `./tools/windows_tests/start_phase5_rc.ps1`（自动校验 `7319a72e...` 并以断网代理与独立合成档案启动）。人工只需快速目视确认新图标（托盘、任务栏、Alt+Tab、独立窗口与 Repair 窗口）及「设置中心 → 关于与更新 → 版本与更新日志 / 检查更新」唤起 `DesktopCalendarRepair.exe` 的实际观感。真实云端激活码端到端绑定维持单独授权待办，不在离线验收中触碰生产设备状态。
