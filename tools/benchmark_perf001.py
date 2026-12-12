@@ -40,7 +40,8 @@ from desktop_calendar.global_view.global_sidebar import GlobalSidebar
 from desktop_calendar.reminders import notification_dispatch, reminder_engine
 from desktop_calendar.reminders.reminder_engine import STATE_KEY
 from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
-from desktop_storage_startup import StartupOptions, open_desktop_storage, stop_desktop_storage
+from desktop_storage_startup import StartupOptions, open_desktop_storage
+from tk_app_startup import stop_desktop_storage
 from tools.check_interactions import cleanup, position_hit, pump
 
 

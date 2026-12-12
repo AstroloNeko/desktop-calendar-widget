@@ -52,3 +52,17 @@
 ### 交接规则
 
 A 只冻结映射。B 仅调整调度、共享几何与 Tk 启停边界。每个单元独立提交，以 PROJECT_STATE.md 和 git log 为准。Carbon 接手前核对 HEAD、工作区和授权范围，保留用户修改，禁止并行写入。M1.2 及后续单元分别审批。
+
+## M1.1-B · 2026-12-12 实施与接管
+
+A 检查点 6af7d2e。B 的实现、测试和本记录同提交。
+
+- CalendarActionGateway 继续使用注入的 dispatcher。Tk 聊天和调度测试直接引用 tk_dispatcher.py。正式 product_backend 导入与 HeadlessRuntime 启停的独立进程断言覆盖旧 Tk 模块隔离。
+- desktop_storage_startup.py 只保留共享存储选择、租约和会话。Tk 命令行、构造、关闭和失败时的对象保留移至 tk_app_startup.py。app.py、app_lifecycle.py、三项启动测试及五个历史工具均已切换导入。保留先停生产者再释放租约的顺序。
+- dialog_geometry 原样移至 dpi_utils.py，Repair、旧更新窗、聊天、热键及提醒界面直接导入。独立 Repair 测试禁止重新导入旧主程序更新窗和 themed_controls。未新增 Repair 功能。
+- 对比 A 的 Python AST，存储、启停和几何函数体一致。11 个模块定向测试 304/304，首次沙箱内 23 项因 os.link 被拒，使用相同隔离配置在沙箱外重跑通过。完整 L3 使用 PYTHONUTF8=1 和 tools/run_tests.py --all，1,586/1,586 通过，145.012 秒。定向用例包含在 L3 内。另有 Node 快捷键冲突测试 1 项及临时目标自启读写检查通过。
+- 使用现有构建环境和 build_release.ps1 对应入口单独打包 CalendarRuntime、CalendarWindowProbe、DesktopCalendarRepair，核对 EXE 内 PYZ 模块和通知 DLL。三者均未收集 app、app_lifecycle、tk_app_startup、tk_dispatcher、旧更新窗或 themed_controls。Runtime 未收集 tkinter。Helper 因 win_integration → dpi_utils.LogicalCanvas 仍收集 tkinter，Repair 保留 Tk 界面。记录见本地 build/m11/。未执行桌面 L4、正式发布打包或历史升级演练。
+
+### Carbon 接手 M1.2 前
+
+建议允许单独审批主前端退役。获批后将 tk_app_startup.py 加入旧客户端候选，处理 app_lifecycle.py 与 tools/benchmark_perf001.py、check_calendar_chat.py、check_desktop_storage.py、check_interactions.py、check_system_tray.py 的旧入口。保留历史证据及共享 DPI、通知、自启、热键和 Repair 路径。不得全局排除 Tk，或误删 product_autostart 中用于识别旧 app.py 自启命令的字符串。核验默认构建、历史启动说明和混合测试后再删除对应代码。实际窗口、通知、登录自启及托盘行为留待授权的隔离 L4。

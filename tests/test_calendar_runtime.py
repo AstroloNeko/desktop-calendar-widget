@@ -247,7 +247,10 @@ from calendar_runtime import HeadlessRuntime
 with tempfile.TemporaryDirectory() as folder:
     with HeadlessRuntime(Path(folder)/'calendar.json') as runtime:
         assert runtime.snapshot()['events']==[]
-assert not any(m in sys.modules for m in ('tkinter','app','desktop_calendar.ui.ui_theme','win_integration'))
+sys.path.insert(0, str(Path.cwd() / 'experiments' / 'windows-shell'))
+import product_backend
+assert not any(m in sys.modules for m in ('tkinter','app','desktop_calendar.ui.ui_theme','win_integration',
+                                          'tk_dispatcher','tk_app_startup','app_lifecycle','storage_startup_ui'))
 print('headless process passed')
 """
         result=subprocess.run([sys.executable,'-c',code],capture_output=True,text=True,timeout=15)

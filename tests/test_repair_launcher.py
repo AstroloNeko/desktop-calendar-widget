@@ -22,7 +22,9 @@ from desktop_calendar.updates.update_storage_guard import managed_state
 profile = Path(sys.argv[1]) / 'missing'
 assert not managed_state(profile)
 assert not profile.exists()
-assert {'app', 'calendar_core', 'desktop_calendar.storage.calendar_storage_lifecycle'}.isdisjoint(sys.modules)
+assert {'app', 'calendar_core', 'desktop_calendar.storage.calendar_storage_lifecycle',
+        'desktop_calendar.updates.update_dialog', 'desktop_calendar.ui.themed_controls',
+        'tk_app_startup', 'tk_dispatcher'}.isdisjoint(sys.modules)
 """, folder], cwd=Path(__file__).resolve().parents[1], check=True)
 
     def setUp(self):

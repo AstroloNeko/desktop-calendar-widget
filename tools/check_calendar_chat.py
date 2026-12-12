@@ -173,7 +173,8 @@ def main():
     errors, cases = [], []
     with tempfile.TemporaryDirectory(prefix='calendar-ai-qa-') as folder:
         if args.sqlite:
-            from desktop_storage_startup import StartupOptions, create_desktop_app
+            from desktop_storage_startup import StartupOptions
+            from tk_app_startup import create_desktop_app
             fixture = json.loads((Path(__file__).resolve().parents[1]/'tests/fixtures/schema8_v0102.json').read_text(encoding='utf8'))['document']
             (Path(folder)/'calendar_data.json').write_text(json.dumps(fixture), encoding='utf8')
         else:

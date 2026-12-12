@@ -69,7 +69,8 @@ def source_checks(sqlite=False):
         store = Store(Path(temporary)/"calendar_data.json")
         with patch.object(CalendarApp, "check_reminders"):
             if sqlite:
-                from desktop_storage_startup import StartupOptions, create_desktop_app
+                from desktop_storage_startup import StartupOptions
+                from tk_app_startup import create_desktop_app
                 store.save()
                 app = create_desktop_app(StartupOptions(Path(temporary), True), CalendarApp, confirm=lambda: True)
                 store = app.store

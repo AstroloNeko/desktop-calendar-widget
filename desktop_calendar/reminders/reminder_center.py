@@ -12,7 +12,7 @@ from desktop_calendar.reminders.reminder_widgets import card, reminder_font
 from desktop_calendar.reminders.reminder_overview import batch_channel_statuses
 from desktop_calendar.ui.themed_controls import RoundedCardShell, SettingsScroll, form_button
 from desktop_calendar.ui.ui_draw import blend
-from desktop_calendar.updates.update_dialog import dialog_geometry
+from dpi_utils import dialog_geometry
 from desktop_calendar.reminders.notification_dispatch import STATUS_LABELS
 from desktop_calendar.reminders.notification_model import BRIEF_GROUP_LABELS
 

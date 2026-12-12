@@ -13,7 +13,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app import CalendarApp
 from desktop_preferences import ACTIVE_THEME_NAMES
-from desktop_storage_startup import StartupOptions, create_desktop_app
+from desktop_storage_startup import StartupOptions
+from tk_app_startup import create_desktop_app
 from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
 from tools.check_interactions import pump, cleanup
 

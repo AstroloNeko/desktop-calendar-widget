@@ -4,7 +4,7 @@ import tkinter as tk
 from global_hotkey import GLOBAL_DEFAULTS, GLOBAL_LABELS, saved_global_shortcuts
 from keyboard_shortcuts import LOCAL_COMMANDS, saved_local_shortcuts, save_shortcuts
 from desktop_calendar.ui.themed_controls import SettingsScroll, form_button, form_entry
-from desktop_calendar.updates.update_dialog import dialog_geometry
+from dpi_utils import dialog_geometry
 
 
 def open_hotkey_settings(app):

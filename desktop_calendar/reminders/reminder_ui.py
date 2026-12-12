@@ -15,7 +15,7 @@ from notification_backend import WindowsNotificationBackend
 from desktop_calendar.reminders.reminder_engine import ReminderEngine, ReminderError, LEADS, parse_activation
 from desktop_calendar.reminders.reminder_config import config_plan, field_lines
 from desktop_calendar.reminders.reminder_rules import MAX_DAYS
-from desktop_calendar.updates.update_dialog import dialog_geometry
+from dpi_utils import dialog_geometry
 from desktop_calendar.reminders.qq_reminders import QQReminderBackend
 from desktop_calendar.reminders.notification_model import (
     BRIEF_CLOCKS, BRIEF_GROUP_LABELS, BRIEF_SLOTS, BRIEF_SWITCHES, BRIEF_TITLES, Notice,

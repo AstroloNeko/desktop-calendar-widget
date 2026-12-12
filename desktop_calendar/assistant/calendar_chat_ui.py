@@ -13,7 +13,7 @@ from desktop_calendar.assistant.llm_provider import AIConfiguration
 from desktop_calendar.ui.themed_controls import (
     RoundedCardShell, SettingsScroll, build_segmented_tabs, form_button, form_combobox, form_entry, themed_check,
 )
-from desktop_calendar.updates.update_dialog import dialog_geometry
+from dpi_utils import dialog_geometry
 from desktop_calendar.remote_presentation import CONNECTION_LABELS, RemoteTrayConfig, model_status
 from desktop_calendar.remote_channels import channel_name
 from desktop_calendar.remote_service import RemoteStatus, test_connection

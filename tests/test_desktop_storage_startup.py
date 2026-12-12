@@ -303,7 +303,7 @@ class DesktopStartupTests(unittest.TestCase):
         self.assertEqual([event.id for event in self.open().store.events], expected)
 
     def test_factory_failure_closes_session(self):
-        from desktop_storage_startup import create_desktop_app
+        from tk_app_startup import create_desktop_app
         class BrokenApp:
             def __init__(self, **kwargs): raise ValueError('UI construction failed')
             def stop_native_reminders(self): pass
@@ -312,7 +312,7 @@ class DesktopStartupTests(unittest.TestCase):
         with DirectoryLease(self.root): pass
 
     def test_factory_never_constructs_ui_on_bad_authority(self):
-        from desktop_storage_startup import create_desktop_app
+        from tk_app_startup import create_desktop_app
         (self.root / '.storage-managed').write_bytes(b'witness')
         class ForbiddenApp:
             def __init__(self, **kwargs): raise AssertionError('UI must not start')
@@ -368,7 +368,7 @@ class DesktopStartupTests(unittest.TestCase):
 
     def test_shutdown_stops_producers_before_unlock(self):
         from types import SimpleNamespace
-        from desktop_storage_startup import stop_desktop_storage
+        from tk_app_startup import stop_desktop_storage
         session = self.activate()
         calls = []
         def stopping():

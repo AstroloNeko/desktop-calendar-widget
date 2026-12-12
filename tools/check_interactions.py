@@ -231,7 +231,8 @@ def main():
         # Avoid real tray registration and scheduled notifications in a test.
         with patch.object(CalendarApp, "_start_tray_icon"), patch.object(CalendarApp, "check_reminders"):
             if args.sqlite:
-                from desktop_storage_startup import StartupOptions, create_desktop_app
+                from desktop_storage_startup import StartupOptions
+                from tk_app_startup import create_desktop_app
                 app = create_desktop_app(StartupOptions(Path(temporary), True), CalendarApp, confirm=lambda: True)
             else:
                 app = CalendarApp(store)

@@ -7586,7 +7586,7 @@ def main(arguments=None) -> None:
         return
     enable_dpi_awareness()
     sys.excepthook = log_exception
-    from desktop_storage_startup import parse_startup_options, create_desktop_app, stop_desktop_storage
+    from tk_app_startup import parse_startup_options, create_desktop_app, stop_desktop_storage
     from desktop_calendar.storage.calendar_storage_lifecycle import LifecycleError
     from storage_startup_ui import StartupDialogs
     options = parse_startup_options(arguments or [])

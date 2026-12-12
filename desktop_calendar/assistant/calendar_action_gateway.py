@@ -3,7 +3,6 @@ from dataclasses import asdict, replace
 from contextvars import copy_context
 from datetime import date, datetime
 import re
-from tk_dispatcher import TkDispatcher  # Compatibility export; implementation is desktop-only.
 
 from calendar_core import Event, COLORS
 from event_input import build_event_candidate, EventInputError

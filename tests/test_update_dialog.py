@@ -3,8 +3,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from app import CalendarApp
-from dpi_utils import WorkArea
-from desktop_calendar.updates.update_dialog import UpdateAvailableDialog, dialog_geometry, release_note_blocks
+from dpi_utils import WorkArea, dialog_geometry
+from desktop_calendar.updates.update_dialog import UpdateAvailableDialog, release_note_blocks
 from desktop_calendar.updates.update_manager import UpdateInfo, parse_release, RELEASE_ASSET_NAME, CHECKSUM_ASSET_NAME
 
 
