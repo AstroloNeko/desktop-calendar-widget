@@ -181,7 +181,6 @@ class ScheduleDragTests(unittest.TestCase):
     def test_canvas_date_mapping_with_scroll_offsets_at_all_dpis(self):
         from calendar_flow_layout import build_calendar_flow_layout, flow_day_at
         from dpi_utils import scale_px
-        from desktop_calendar.global_view.global_timeline_ui import canvas_day_at
         from timeline_model import build_month_timeline
         model = build_month_timeline(self.store, 2026, 8)
         layout = build_calendar_flow_layout(model)
@@ -191,8 +190,6 @@ class ScheduleDragTests(unittest.TestCase):
                 day = flow_day_at(column * 3 + scale_px(50, dpi), week * 2 + scale_px(10, dpi),
                                   layout=layout, column_width=column, week_height=week)
                 self.assertEqual(day, layout.weeks[2].dates[3])
-                self.assertEqual(canvas_day_at(column * 8 + scale_px(10, dpi), period_start=model.period_start,
-                                               day_width=column, day_count=31), date(2026, 8, 9))
 
     def test_dpi_threshold_and_real_endpoint_hits(self):
         for dpi in (96, 120, 144, 168, 192):

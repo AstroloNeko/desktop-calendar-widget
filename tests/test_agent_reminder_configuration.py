@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
@@ -16,7 +15,6 @@ from desktop_calendar.assistant.calendar_chat_sessions import ChatJournal
 from desktop_calendar.reminders.qq_reminders import VerifiedBinding
 from desktop_calendar.reminders.reminder_config import ReminderError, config_plan
 from desktop_calendar.reminders.reminder_engine import ReminderEngine, STATE_KEY
-from desktop_calendar.reminders.reminder_ui import ReminderSettingsDialog
 from desktop_calendar.remote_service import make_receipt
 from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
 from event_commands import EventCommandHistory
@@ -171,28 +169,6 @@ class AgentReminderConfigurationTests(TestCase):
         self.engine.apply_configuration(self.form({"time":"11:00"}),self.now)
         self.engine.apply_configuration(self.form({"time":"08:00"}),self.now)
         self.assertEqual(self.send("确认")["status"],"failed")
-        self.assertEqual(self.engine.config()["time"],"08:00")
-
-    def test_open_reminder_center_form_saves_local_difference_only(self):
-        snapshot = self.engine.configuration_snapshot()
-        config = snapshot["config"]
-        form = Mock(config_snapshot=snapshot, rules=config["events"])
-        form.app = SimpleNamespace(reminder_engine=self.engine,invalidate_reminders=Mock())
-        for name in ("enabled","private","aggregate","merge_backlog","windows","qq"):
-            getattr(form,name).get.return_value = config[name]
-        form.clock.get.return_value = config["time"]
-        form.general.get.return_value = "0 天"
-        form.ddl.get.return_value = "1 天"
-        form._days.side_effect = ReminderSettingsDialog._days
-        form._brief_values.side_effect = lambda: dict(config["brief"])
-        self.save({"time":"08:00"})
-        form.clock.get.return_value = "09:30"
-        self.assertFalse(ReminderSettingsDialog.save(form))
-        form.close.assert_not_called()
-        form.clock.get.return_value = config["time"]
-        form.aggregate.get.return_value = False
-        self.assertTrue(ReminderSettingsDialog.save(form))
-        self.assertFalse(self.engine.config()["aggregate"])
         self.assertEqual(self.engine.config()["time"],"08:00")
 
     def test_invalid_fields_and_failed_transaction_leave_snapshot_unchanged(self):

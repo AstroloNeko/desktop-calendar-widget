@@ -2,11 +2,17 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
+## M1.2 · 2026-12-12
+
+M1.1-A/B 已验收。自 e3651ce 起，主客户端仅构建 Electron，独立 Tk Repair 与 WindowProbe 共享依赖保留。当前检查点与本记录同提交。离线 L3 1,260/1,260、Node 35/35、Production 构建和实际包静态检查通过。未运行 Windows L4、真实投递、升级演练或 Live。详见[归档与验收](docs/architecture/m1-foundation.md#m12)和[逐项索引](docs/architecture/m12-tests.md)。
+
+正式发布资产保持原样。JSON / SQLite 政策和十二项安全门槛不变。M1.3-A 尚未授权。
+
 ## M1.1 · 基础架构收敛
 
 - 2026-12-12 A 完成[依赖冻结、测试映射与十二项安全门槛](docs/architecture/m1-foundation.md)。核对 v0.15.0 标签、正式入口与直接引用 app 的 17 个测试模块。尚未退役任何模块。
-- 2026-12-12 B 完成 Agent 调度、Repair 几何与 Tk 专属启停解耦。A 检查点 `6af7d2e`，B 与本记录同提交。定向 304 项、完整 L3 1,586 项通过，三个组件隔离构建与依赖检查通过。未运行 L4。[交接与剩余边界](docs/architecture/m1-foundation.md#carbon-接手-m12-前)。
-- M1.2 待单独批准。当前继续保留 Tk 主程序、独立 Tk Repair、原构建入口与 JSON / SQLite 活跃存储策略。
+- 2026-12-12 B 完成 Agent 调度、Repair 几何与 Tk 专属启停解耦。A 检查点 `6af7d2e`，B 检查点 `e3651ce`。定向 304 项、完整 L3 1,586 项通过，三个组件隔离构建与依赖检查通过。未运行 L4。[交接与剩余边界](docs/architecture/m1-foundation.md#carbon-接手-m12-前)。
+- M1.1 结束时仍保留两种主客户端构建分支。
 
 ## Electron Phase 5 · v0.15.0 GO（2026-12-12）
 

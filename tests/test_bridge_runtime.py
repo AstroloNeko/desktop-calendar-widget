@@ -87,6 +87,62 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(receipt['bindingResult']['code'],'')
         self.assertFalse(binding.unbind(r,state()['version'])['remote']['bound'])
 
+    def test_failed_commit_never_notifies_and_lost_response_is_not_replayed(self):
+        runtime = self.open()
+        params = dict(date='2026-12-06', title='once', cursor=runtime.cursor(), operation='ui-write-once')
+        with patch.object(runtime._store.repository, '_commit', side_effect=OSError('disk')):
+            with self.assertRaises((OSError, ValueError, RuntimeError)):
+                runtime.request('create', params)
+        self.assertEqual(self.changes, [])
+        self.assertEqual(runtime.cursor(), params['cursor'])
+        with patch.object(runtime, 'notify', side_effect=RuntimeError('view unavailable')) as notify:
+            with self.assertRaisesRegex(RuntimeError, 'view unavailable'):
+                runtime.request('create', params)
+            notify.assert_called_once()
+        self.assertIsNotNone(runtime.request('receipt', dict(operation=params['operation']))['committedRevision'])
+        with self.assertRaises(ValueError):
+            runtime.request('create', dict(params, cursor=runtime.cursor()))
+        self.assertEqual(runtime._call(lambda: [e.title for e in runtime._store.events]), ['once'])
+
+    def test_activation_rejects_invalid_missing_and_stale_targets(self):
+        from datetime import datetime
+        runtime = self.open(notification_backend=Mock())
+        runtime.on_notification = Mock()
+        now = datetime(2026, 12, 6)
+        event = runtime.request('create', dict(date='2026-12-06', title='stale',
+            cursor=runtime.cursor(), operation='stale-notice'))['ids'][0]
+        engine = runtime._reminders
+        with patch.object(engine, 'activation_is_current', return_value=False) as current, patch.object(engine, 'snooze') as snooze:
+            for target in ('missing', event):
+                for action in ('open', '10', 'invalid'):
+                    args = f"v=1&event={target}&plan={'a'*64}&action={action}"
+                    runtime._call(lambda: runtime._native_activation((1, args), now))
+            self.assertEqual(current.call_count, 2)
+            snooze.assert_not_called()
+        runtime.on_notification.assert_not_called()
+        self.assertEqual(len(self.changes), 1)
+
+    def test_producers_close_under_lease_and_restart_requires_valid_authority(self):
+        from desktop_calendar.storage.calendar_storage_lifecycle import DirectoryLease, LifecycleError
+        runtime = self.open(notification_backend=Mock())
+        qq = Mock(thread=None)
+        runtime.attach_delivery(qq, queue.Queue())
+        def check_exclusion():
+            with self.assertRaisesRegex(LifecycleError, 'directory_busy'):
+                with DirectoryLease(self.directory):
+                    self.fail('lease released before stopping producers')
+        qq.close.side_effect = check_exclusion
+        runtime.stop()
+        runtime.stop()
+        qq.close.assert_called_once()
+        with DirectoryLease(self.directory):
+            pass
+        (self.directory / 'storage-state.json').unlink()
+        with self.assertRaisesRegex(LifecycleError, 'state_missing'):
+            self.open()
+        with DirectoryLease(self.directory):
+            pass
+
     def test_windows_notification_receipt_and_activation(self):
         from datetime import datetime
         from queue import Queue

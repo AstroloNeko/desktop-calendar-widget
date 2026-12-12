@@ -1,10 +1,7 @@
 import unittest
-from types import SimpleNamespace
-from unittest.mock import Mock, patch
 
-from app import CalendarApp
 from dpi_utils import WorkArea, dialog_geometry
-from desktop_calendar.updates.update_dialog import UpdateAvailableDialog, release_note_blocks
+from desktop_calendar.updates.release_notes import release_note_blocks
 from desktop_calendar.updates.update_manager import UpdateInfo, parse_release, RELEASE_ASSET_NAME, CHECKSUM_ASSET_NAME
 
 
@@ -70,59 +67,6 @@ class DialogGeometryTests(unittest.TestCase):
 
     def test_size_not_dependent_on_notes(self):
         self.assertEqual(dialog_geometry(WorkArea(0, 0, 1920, 1040), 96, (0, 0, 500, 500))[:2], (540, 520))
-
-
-class UpdatePromptRoutingTests(unittest.TestCase):
-    def owner(self):
-        return SimpleNamespace(_close_update_dialog=Mock(), update_busy=False,
-                               update_dialog=None, wait_window=Mock(),
-                               _start_update_download=Mock(), after=Mock(), apply_window_mode=Mock())
-
-    def test_accept_uses_existing_download_flow_with_original_info(self):
-        app = self.owner()
-        info = update_info("最后一段" * 1000)
-        dialog = SimpleNamespace(accepted=True)
-        with patch("app.UpdateAvailableDialog", return_value=dialog) as constructor:
-            CalendarApp._finish_update_check(app, info, None)
-        self.assertIs(constructor.call_args.args[1], info)
-        app.wait_window.assert_called_once_with(dialog)
-        app._start_update_download.assert_called_once_with(info)
-        self.assertFalse(app.update_busy)
-        self.assertIsNone(app.update_dialog)
-
-    def test_cancel_does_not_start_download(self):
-        app = self.owner()
-        with patch("app.UpdateAvailableDialog", return_value=SimpleNamespace(accepted=False)):
-            CalendarApp._finish_update_check(app, update_info(), None)
-        app._start_update_download.assert_not_called()
-        app.after.assert_called_once_with(100, app.apply_window_mode)
-
-    def test_prompt_failure_clears_busy_reference(self):
-        app = self.owner()
-        with patch("app.UpdateAvailableDialog", side_effect=RuntimeError("cannot create")):
-            with self.assertRaises(RuntimeError):
-                CalendarApp._finish_update_check(app, update_info(), None)
-        self.assertFalse(app.update_busy)
-        self.assertIsNone(app.update_dialog)
-
-    def test_close_releases_only_own_grab_and_leaves_shared_modal_stack(self):
-        for owns_grab in (True, False):
-            owner = SimpleNamespace(_leave_modal=Mock())
-            dialog = SimpleNamespace(_closing=False, master_app=owner, grab_release=Mock(), destroy=Mock())
-            dialog.grab_current = lambda: dialog if owns_grab else object()
-            UpdateAvailableDialog.close(dialog, True)
-            self.assertTrue(dialog.accepted)
-            self.assertEqual(dialog.grab_release.call_count, int(owns_grab))
-            owner._leave_modal.assert_called_once_with(dialog)
-            dialog.destroy.assert_called_once()
-            UpdateAvailableDialog.close(dialog, False)
-            dialog.destroy.assert_called_once()
-
-    def test_wheel_scrolls_readonly_document(self):
-        notes = SimpleNamespace(yview_scroll=Mock())
-        for delta, units in ((120, -1), (-120, 1), (240, -2), (30, -1), (-30, 1)):
-            self.assertEqual(UpdateAvailableDialog._wheel(SimpleNamespace(notes=notes), SimpleNamespace(delta=delta)), "break")
-            notes.yview_scroll.assert_called_with(units, "units")
 
 
 if __name__ == "__main__":

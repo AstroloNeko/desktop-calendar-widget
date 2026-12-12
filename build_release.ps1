@@ -1,18 +1,14 @@
-param([switch]$ElectronRC)
+[CmdletBinding()]
+param()
 $ErrorActionPreference = "Stop"
 # Python paths may contain Chinese characters. PowerShell 5.1 otherwise decodes
 # redirected Python UTF-8 output using a legacy console code page.
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 
 $projectDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$distDir = Join-Path $projectDir "dist"
-$buildDir = Join-Path $projectDir "build"
-$releaseDir = Join-Path $projectDir "release"
-if ($ElectronRC) {
-    $buildDir = (New-Item -ItemType Directory (Join-Path $buildDir ("phase5/rc-" + [guid]::NewGuid().ToString('N')))).FullName
-    $distDir = Join-Path $buildDir 'dist'
-    $releaseDir = Join-Path $buildDir 'release'
-}
+$buildDir = (New-Item -ItemType Directory (Join-Path $projectDir ("build/phase5/rc-" + [guid]::NewGuid().ToString('N')))).FullName
+$distDir = Join-Path $buildDir 'dist'
+$releaseDir = Join-Path $buildDir 'release'
 $appDir = Join-Path $distDir "DesktopCalendar"
 $manifestPath = Join-Path $projectDir "windows_per_monitor_v2.manifest"
 $pythonSelector = if ($env:CALENDAR_BUILD_PYTHON) { $env:CALENDAR_BUILD_PYTHON } else { "py" }
@@ -52,48 +48,31 @@ New-Item -ItemType Directory -Path (Join-Path $buildDir "spec") -Force | Out-Nul
 & (Join-Path $projectDir "build_native_notifications.ps1")
 
 Write-Host "Python interpreter: $pythonExe"
-$appBuildArguments = @(
-    "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed", "--onedir",
-    "--name", "DesktopCalendar",
-    "--icon", (Join-Path $projectDir "assets\calendar.ico"),
-    "--manifest", $manifestPath,
-    "--add-data", "$projectDir\assets;assets",
-    "--add-data", "$projectDir\CHANGELOG.md;.",
-    "--add-data", "$projectDir\build\native-notifications\DesktopCalendarNotifications.dll;.",
-    "--distpath", $distDir,
-    "--workpath", (Join-Path $buildDir "app"),
-    "--specpath", (Join-Path $buildDir "spec"),
-    "app.py"
-)
-if ($ElectronRC) {
-    $shellDir = Join-Path $projectDir 'experiments/windows-shell'
-    New-Item -ItemType Directory -Path $distDir | Out-Null
-    Copy-Item -LiteralPath (Join-Path $shellDir 'node_modules/electron/dist') -Destination $appDir -Recurse
-    Rename-Item -LiteralPath (Join-Path $appDir 'electron.exe') -NewName 'DesktopCalendar.exe'
-    $defaultApp = Join-Path $appDir 'resources/default_app.asar'
-    if (Test-Path -LiteralPath $defaultApp) { Remove-Item -LiteralPath $defaultApp }
-    $app = (New-Item -ItemType Directory (Join-Path $appDir 'resources/app')).FullName
-    Copy-Item -LiteralPath (Join-Path $projectDir 'assets/calendar.ico') -Destination $app
-    Invoke-PythonBuild -Arguments @((Join-Path $projectDir 'tools/set_electron_icon.py'),(Join-Path $appDir 'DesktopCalendar.exe'),(Join-Path $app 'calendar.ico')) -FailureMessage 'Cannot apply product executable icon'
-    foreach ($file in 'product-main.js','main.js','instance-guard.js','bridge.js','bridge-panel.js','bridge-preload.js','shortcut-bindings.js','tray-badge.js') {
-        Copy-Item -LiteralPath (Join-Path $shellDir $file) -Destination $app
-    }
-    $version = & $pythonExe -c "from version import __version__; print(__version__)"
-    if ($LASTEXITCODE) { throw 'Cannot read application version' }
-    @{name='desktop-calendar';version=$version;main='product-main.js'} | ConvertTo-Json | Set-Content -Encoding ascii (Join-Path $app 'package.json')
-    Push-Location (Join-Path $shellDir 'calendar')
-    try {
-        & npm.cmd exec --offline -- tsc --noEmit
-        if ($LASTEXITCODE) { throw 'TypeScript check failed' }
-        & npm.cmd exec --offline -- vite build --mode product --outDir (Join-Path $app 'calendar/dist')
-        if ($LASTEXITCODE) { throw 'Production renderer build failed' }
-    } finally { Pop-Location }
-    $common = @('-m','PyInstaller','--noconfirm','--onedir','--console','--paths',$projectDir,'--workpath',(Join-Path $buildDir 'helpers'),'--specpath',(Join-Path $buildDir 'spec'))
-    Invoke-PythonBuild -Arguments ($common + @('--name','CalendarWindowProbe','--distpath',(Join-Path $appDir 'resources/helpers'),(Join-Path $shellDir 'window_probe.py'))) -FailureMessage 'Window helper build failed'
-    Invoke-PythonBuild -Arguments ($common + @('--name','CalendarRuntime','--exclude-module','agent_fixture','--distpath',(Join-Path $appDir '_internal'),'--add-data',"$projectDir/assets;assets",'--add-data',"$projectDir/CHANGELOG.md;.",'--add-data',"$projectDir/build/native-notifications/DesktopCalendarNotifications.dll;.",(Join-Path $shellDir 'product_backend.py'))) -FailureMessage 'Runtime build failed'
-} else {
-    Invoke-PythonBuild -Arguments $appBuildArguments -FailureMessage "DesktopCalendar build failed"
+$shellDir = Join-Path $projectDir 'experiments/windows-shell'
+New-Item -ItemType Directory -Path $distDir | Out-Null
+Copy-Item -LiteralPath (Join-Path $shellDir 'node_modules/electron/dist') -Destination $appDir -Recurse
+Rename-Item -LiteralPath (Join-Path $appDir 'electron.exe') -NewName 'DesktopCalendar.exe'
+$defaultApp = Join-Path $appDir 'resources/default_app.asar'
+if (Test-Path -LiteralPath $defaultApp) { Remove-Item -LiteralPath $defaultApp }
+$app = (New-Item -ItemType Directory (Join-Path $appDir 'resources/app')).FullName
+Copy-Item -LiteralPath (Join-Path $projectDir 'assets/calendar.ico') -Destination $app
+Invoke-PythonBuild -Arguments @((Join-Path $projectDir 'tools/set_electron_icon.py'),(Join-Path $appDir 'DesktopCalendar.exe'),(Join-Path $app 'calendar.ico')) -FailureMessage 'Cannot apply product executable icon'
+foreach ($file in 'product-main.js','main.js','instance-guard.js','bridge.js','bridge-panel.js','bridge-preload.js','shortcut-bindings.js','tray-badge.js') {
+    Copy-Item -LiteralPath (Join-Path $shellDir $file) -Destination $app
 }
+$version = & $pythonExe -c "from version import __version__; print(__version__)"
+if ($LASTEXITCODE) { throw 'Cannot read application version' }
+@{name='desktop-calendar';version=$version;main='product-main.js'} | ConvertTo-Json | Set-Content -Encoding ascii (Join-Path $app 'package.json')
+Push-Location (Join-Path $shellDir 'calendar')
+try {
+    & npm.cmd exec --offline -- tsc --noEmit
+    if ($LASTEXITCODE) { throw 'TypeScript check failed' }
+    & npm.cmd exec --offline -- vite build --mode product --outDir (Join-Path $app 'calendar/dist')
+    if ($LASTEXITCODE) { throw 'Production renderer build failed' }
+} finally { Pop-Location }
+$common = @('-m','PyInstaller','--noconfirm','--onedir','--console','--paths',$projectDir,'--workpath',(Join-Path $buildDir 'helpers'),'--specpath',(Join-Path $buildDir 'spec'))
+Invoke-PythonBuild -Arguments ($common + @('--name','CalendarWindowProbe','--distpath',(Join-Path $appDir 'resources/helpers'),(Join-Path $shellDir 'window_probe.py'))) -FailureMessage 'Window helper build failed'
+Invoke-PythonBuild -Arguments ($common + @('--name','CalendarRuntime','--exclude-module','agent_fixture','--distpath',(Join-Path $appDir '_internal'),'--add-data',"$projectDir/assets;assets",'--add-data',"$projectDir/CHANGELOG.md;.",'--add-data',"$projectDir/build/native-notifications/DesktopCalendarNotifications.dll;.",(Join-Path $shellDir 'product_backend.py'))) -FailureMessage 'Runtime build failed'
 
 $updaterBuildArguments = @(
     "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed", "--onefile",

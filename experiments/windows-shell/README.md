@@ -1,5 +1,7 @@
 # Desktop Calendar · Windows Shell Lab
 
+M1.2 起本目录同时承载唯一正式主客户端。仓库根目录执行 `./build_release.ps1` 构建 Production，正式入口为 product-main.js 和 product_backend.py。下列实验命令、历史开关和验收包仅用于对应阶段。
+
 **Phase 0–3 均已通过验收。** 以下为 Phase 1 桌面壳的实验记录。基线为 main 的 cbd1fd3、v0.14.0。此目录是单独的 Electron 应用。仅人工启动会创建两个 BrowserWindow（每次显示一个）、托盘图标和临时用户目录。全局热键默认关闭。实验不打开日历档案、不启动 Tk、不连接服务。
 
 ## 启动与退出

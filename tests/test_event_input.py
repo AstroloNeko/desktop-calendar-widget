@@ -7,7 +7,9 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from app import EventEditor, parse_event_due
+from event_input import parse_event_due
+from desktop_calendar.bridge_editor import command
+import json
 from calendar_core import Event, EventCategory, Store, COLORS
 from desktop_calendar.assistant.calendar_action_gateway import CalendarActionGateway
 from desktop_calendar.assistant.calendar_chat_tools import ChatError
@@ -28,37 +30,16 @@ class EventInputTests(TestCase):
     def build(self, values, current=None):
         return build_event_candidate(values, current=current, identifier='one', context=self.store)
 
-    def gui(self, values, current=None):
-        """Execute the actual editor save callback with explicit widget values."""
-        defaults = dict(title='WB 实验', date='2026-11-23', time=None, duration_days=1,
-            skip_non_working_days=False, end_as_ddl=False, color=COLORS['海盐蓝'],
-            category_id=None, color_mode='override', event_type='general', reminder=None, notes='')
-        defaults.update(values)
-        app = SimpleNamespace(store=self.store, upsert_event=Mock(return_value=True))
-        editor = SimpleNamespace(event=current, master_app=app, close=Mock(), title_entry=Mock())
-        mapping = {'title':'title_var', 'date':'date_var', 'time':'time_var', 'duration_days':'duration_var',
-            'skip_non_working_days':'skip_non_working_var', 'end_as_ddl':'end_as_ddl_var',
-            'color':'color_var', 'color_mode':'color_mode_var', 'event_type':'event_type_var'}
-        for key, attribute in mapping.items():
-            value = defaults[key]
-            if key in ('time', 'duration_days'):
-                value = str(value) if value is not None else ''
-            setattr(editor, attribute, SimpleNamespace(get=lambda value=value: value))
-        from calendar_core import REMINDERS
-        editor.default_reminder_choice = '默认即时提醒'
-        editor.explicit_reminder_choice = '明确提醒'
-        editor.off_reminder_choice = '不进行即时提醒'
-        editor.reminder_choices = {label: minutes for label, minutes in REMINDERS.items() if minutes is not None}
-        editor.reminder_changed = 'reminder' in values
-        label = next((label for label, minutes in editor.reminder_choices.items()
-                      if minutes == defaults['reminder']), editor.default_reminder_choice)
-        editor.reminder_var = SimpleNamespace(get=lambda: label)
-        editor.notes = SimpleNamespace(get=lambda *a: defaults['notes'])
-        editor._selected_category = lambda: self.store.category_by_id(defaults['category_id'])
-        with patch('app.owned_messagebox') as message:
-            EventEditor.save(editor)
-        self.assertFalse(message.called)
-        return app.upsert_event.call_args.args[0], app.upsert_event.call_args.kwargs["reminder_rule"]
+    def gui(self, values):
+        """Capture the real Web adapter's candidate at the service boundary."""
+        service = Mock()
+        service.commit.return_value = SimpleNamespace(changed=False, event_ids=[])
+        runtime = SimpleNamespace(_store=self.store, _core=SimpleNamespace(events=service, mutations=None))
+        rule = (dict(mode='relative', minutes=values['reminder'], explicit=True)
+                if 'reminder' in values else dict(mode='default'))
+        command(runtime, 'saveEvent', dict(id='new', payload=json.dumps(dict(values=values, rule=rule))))
+        service.preview_upsert.assert_called_once()
+        return service.preview_upsert.call_args.args[0], service.preview_upsert.call_args.kwargs['reminder_rule']
 
     def test_gui_ai_create_parity(self):
         for extra in ({}, dict(category_id='lab', color=COLORS['鸢尾紫'], color_mode='override'),

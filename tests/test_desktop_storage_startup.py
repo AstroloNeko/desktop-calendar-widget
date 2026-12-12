@@ -302,23 +302,6 @@ class DesktopStartupTests(unittest.TestCase):
         self.source.write_bytes(b'{old program wrote this}')
         self.assertEqual([event.id for event in self.open().store.events], expected)
 
-    def test_factory_failure_closes_session(self):
-        from tk_app_startup import create_desktop_app
-        class BrokenApp:
-            def __init__(self, **kwargs): raise ValueError('UI construction failed')
-            def stop_native_reminders(self): pass
-        with self.assertRaisesRegex(ValueError, 'UI construction'):
-            create_desktop_app(self.options, BrokenApp)
-        with DirectoryLease(self.root): pass
-
-    def test_factory_never_constructs_ui_on_bad_authority(self):
-        from tk_app_startup import create_desktop_app
-        (self.root / '.storage-managed').write_bytes(b'witness')
-        class ForbiddenApp:
-            def __init__(self, **kwargs): raise AssertionError('UI must not start')
-        with self.assertRaisesRegex(LifecycleError, 'state_missing'):
-            create_desktop_app(self.options, ForbiddenApp)
-
     def test_shared_mutations_undo_restart(self):
         from calendar_mutation_service import CalendarMutationService
         from event_commands import EventCommandHistory
@@ -366,41 +349,34 @@ class DesktopStartupTests(unittest.TestCase):
             manager.migrate(expected_source_hash='0' * 64)
         self.assertFalse(manager.witness.exists())
 
-    def test_shutdown_stops_producers_before_unlock(self):
-        from types import SimpleNamespace
-        from tk_app_startup import stop_desktop_storage
-        session = self.activate()
-        calls = []
-        def stopping():
-            self.assertFalse(session.closed)
-            with self.assertRaisesRegex(LifecycleError, 'directory_busy'):
-                with DirectoryLease(self.root): pass
-            calls.append('stopped')
-        app = SimpleNamespace(storage_session=session,
-            lifecycle=SimpleNamespace(exiting=False, stopped=False),
-            chat_runtime=SimpleNamespace(stop=stopping),
-            stop_native_reminders=stopping, tray_icon=SimpleNamespace(stop=stopping))
-        stop_desktop_storage(app)
-        self.assertEqual(len(calls), 3)
-        self.assertTrue(app.lifecycle.stopped and session.closed)
-        stop_desktop_storage(app)
-        self.assertEqual(len(calls), 3)
+    def test_json_restore_preserves_decline_and_manual_migration(self):
+        from data_backup import create_backup, read_backup
+        from desktop_preferences import decline_sqlite_upgrade, sqlite_upgrade_declined
+        from desktop_calendar.storage.calendar_storage_lifecycle import digest
+        decline_sqlite_upgrade(self.root)
+        backup = self.root / 'old.dcalbackup'
+        create_backup(self.original, backup)
+        session = self.open()
+        session.store.save_preferences({'theme': 'slate'})
+        before = self.source.read_bytes()
+        protected = session.restore_json(backup, digest(backup))
+        session.close()
+        self.assertTrue(sqlite_upgrade_declined(self.root))
+        self.assertEqual(self.source.read_bytes(), self.original)
+        manifest, saved = read_backup(protected)
+        self.assertEqual(manifest['reason'], 'before-restore')
+        self.assertEqual(saved, before)
+        self.assertTrue(self.activate().sqlite)
 
-    def test_backup_ui_never_passes_sqlite_to_json_tools(self):
-        from backup_ui import BackupActionsMixin
-        from types import SimpleNamespace
+    def test_active_sqlite_export_and_restore_never_use_json_writer(self):
+        from desktop_backup import export_sqlite
         session = self.activate()
-        class App(BackupActionsMixin):
-            store = session.store
-            update_busy = False
-            def _active_modal_window(self): return None
-            def _data_message(self, *args): pass
-            def _owned_data_dialog(self, function): return function()
-        with patch('backup_ui.create_backup') as export, patch('backup_ui.restore_store') as restore, \
-                patch('backup_ui.filedialog.asksaveasfilename', return_value=''), \
-                patch('backup_ui.filedialog.askopenfilename', return_value=''):
-            App().export_backup()
-            App().restore_data_backup()
+        dest = self.root / 'active.dcalbackup'
+        with patch('data_backup.create_backup') as export, patch('data_backup.restore_store') as restore:
+            export_sqlite(session.store, dest)
+            session.close()
+            session.manager.restore(dest, authorize_replacement=True, reminder_replay_reviewed=True)
+            self.assertTrue(self.open().sqlite)
             export.assert_not_called()
             restore.assert_not_called()
 

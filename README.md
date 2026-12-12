@@ -182,47 +182,27 @@
 
 ## 源码运行、构建与测试
 
-### 从源码运行
-需要 **Python 3.9+**。桌面功能与手动远程模式只依赖标准库，启用实时通知需安装 `requirements-remote.txt`（缺少 `requests` 时自动退回轮询）：
+### Windows x64 主客户端
 
-```powershell
-pyw -3 app.py
-```
+日常使用请完整解压正式发行包，并在独立安装目录启动 DesktopCalendar.exe。旧 Tk 主客户端及其源码启动器已退役。独立 Repair 仍使用 Tkinter。
 
-也可以直接双击仓库中的 `启动桌面月历.pyw`、`.vbs` 或 `.bat`。日常使用请从源码仓库和构建目录之外的独立安装目录运行正式版 `DesktopCalendar.exe`。
-
-### 开发测试与正式版数据隔离
-源码版与正式版默认共用 `%APPDATA%\DesktopCalendar`。较新源码可能先升级数据 Schema，之后旧版 EXE 将无法再打开该目录——**请勿手动调低 `version`，也不要通过清空或恢复旧数据来消除版本报错**，遇到版本不匹配应升级主程序或使用新版修复工具。
-
-由于程序存在全局单实例保护，开发测试前请先退出正式版（不要绕开单实例保护让新旧版本争抢真实数据），再在独立 PowerShell 进程中使用隔离目录（`build` 已被 Git 忽略）：
-
-```powershell
-$calendarOriginalAppData = $env:APPDATA
-try {
-    $env:APPDATA = Join-Path $PWD 'build\dev-profile'
-    py -3 .\app.py
-} finally {
-    $env:APPDATA = $calendarOriginalAppData
-}
-```
-
-该脚本不会搬移或复制正式数据，所有测试数据、日志和备份都会落在 `build\dev-profile`。
+开发测试请使用隔离安装目录与合成档案，分别设置 APPDATA、LOCALAPPDATA、TEMP 和 TMP。不要绕过单实例保护或接管真实档案。遇到不兼容的数据版本时保留原件并使用兼容程序，切勿调低版本字段或清空数据。
 
 ### 构建发布包
-安装前端依赖、PyInstaller 与远程依赖后执行（`-ElectronRC` 构建 Electron 正式发行包，不带参数构建旧版 Tk 包）：
+
+需要 Node.js/npm、包含 Tcl/Tk 的 Python、PyInstaller、pefile、requirements-remote.txt 中的依赖及 Windows SDK/MSVC。使用现有构建环境。首次准备前端时按 experiments/windows-shell 及其 calendar 子目录的锁文件分别安装依赖。
 
 ```powershell
-py -3 -m pip install pyinstaller pefile -r requirements-remote.txt
-powershell -ExecutionPolicy Bypass -File .\build_release.ps1 -ElectronRC
+powershell -ExecutionPolicy Bypass -File .\build_release.ps1
 ```
 
-构建产物输出到 `release/`。发布 GitHub Release 时，需同时上传 `DesktopCalendar-win64.zip` 及其 `.sha256`（缺少校验文件客户端会拒绝自动安装），并一并上传独立的 `DesktopCalendarRepair.exe` 及其 `.sha256`。
+构建脚本只生成 Electron 主客户端。产物位于每次独立的 `build/phase5/rc-<标识>/release/`，以脚本输出路径为准。发布 GitHub Release 时，需同时上传 `DesktopCalendar-win64.zip` 及其 `.sha256`（缺少校验文件客户端会拒绝自动安装），并一并上传独立的 `DesktopCalendarRepair.exe` 及其 `.sha256`。
 
 ### 运行测试
 日常开发按改动范围跑定向离线用例即可，加 `--list` 可先预览匹配到的测试：
 
 ```powershell
-py -3 tools/run_tests.py -p test_ui_theme.py -k main_menu
+py -3 tools/run_tests.py -p test_ui_theme.py -k legacy_theme
 ```
 
 完整离线回归以及需要授权的 Windows 原生 / Live 验收命令见 [测试指南](docs/testing.md)。

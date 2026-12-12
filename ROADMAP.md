@@ -1,5 +1,10 @@
 # Desktop Calendar 路线图
 
+## M1 基础架构
+
+- [x] M1.1 依赖冻结和边界解耦，M1.2 退役 Tk 主前端，保留独立 Repair。见[实施记录](docs/architecture/m1-foundation.md#m12)。
+- [ ] 后续维护评估 WindowProbe 经 win_integration、dpi_utils 间接引入 Tk 的成本。存储收口尚未启动，需另行授权。
+
 ## v0.15.0 · GO（2026-12-12）
 
 - [x] Electron 正式集成完成，保留历史 JSON 与 SQLite 兼容路径。

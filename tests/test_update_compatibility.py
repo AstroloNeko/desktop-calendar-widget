@@ -4,7 +4,6 @@ from contextlib import contextmanager
 import ctypes
 import json
 import os
-import queue
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,12 +12,12 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from install_fixture import portable_install
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 import zipfile
 
 from calendar_core import DATA_SCHEMA_VERSION, Event, EventCategory, RoutineItem, Store
 from data_backup import BackupError, create_backup, read_backup, restore_store, validate_data
-from data_compat import DataCompatibilityError, DataVersionTooNew, decode_calendar_data
+from data_compat import DataCompatibilityError, DataVersionTooNew
 from event_commands import EventCommandHistory
 from desktop_calendar.updates.update_manager import UpdateError, launch_updater
 from desktop_calendar.updates.update_payload import stage_verified_updater
@@ -161,55 +160,6 @@ class HandoffTests(unittest.TestCase):
         guard = patch('desktop_calendar.updates.update_storage_guard.profile_root', return_value=Path(profile.name))
         guard.start()
         self.addCleanup(guard.stop)
-
-    def fake(self):
-        calls = []
-        app = SimpleNamespace(update_dialog=Mock(), update_busy=True,
-            _save_window_settings=lambda: calls.append("save"),
-            _close_update_dialog=Mock(), on_close=Mock(),
-            after_idle=lambda callback: calls.append("exit-scheduled"))
-        return app, calls
-
-    def test_all_saves_precede_launch_and_success_schedules_exit(self):
-        from app import CalendarApp
-        app, calls = self.fake()
-        with patch("app.launch_updater", side_effect=lambda path: calls.append("launch")):
-            CalendarApp._finish_update_download(app, Path("verified.zip"), None)
-        self.assertEqual(calls, ["save", "launch", "exit-scheduled"])
-        self.assertTrue(app._update_handoff)
-
-    def test_save_failure_closes_progress_does_not_launch_or_schedule_exit(self):
-        from app import CalendarApp
-        app, calls = self.fake()
-        app._save_window_settings = Mock(side_effect=DataCompatibilityError("Schema 8 vs 7"))
-        with patch("app.launch_updater") as launch, patch("app.owned_messagebox") as message:
-            CalendarApp._finish_update_download(app, Path("verified.zip"), None)
-        launch.assert_not_called()
-        app._close_update_dialog.assert_called_once()
-        message.assert_called_once()
-        self.assertFalse(app.update_busy)
-        self.assertEqual(calls, [])
-
-    def test_launch_failure_closes_progress_and_keeps_app_alive(self):
-        from app import CalendarApp
-        app, calls = self.fake()
-        with patch("app.launch_updater", side_effect=OSError("cannot start")), patch("app.owned_messagebox"):
-            CalendarApp._finish_update_download(app, Path("verified.zip"), None)
-        self.assertEqual(calls, ["save"])
-        self.assertFalse(app.update_busy)
-        self.assertFalse(getattr(app, "_update_handoff", False))
-
-    def test_exit_after_handoff_never_saves_again(self):
-        from app import CalendarApp
-        from app_lifecycle import LifecycleState
-        app = SimpleNamespace(_global_window_move=None, _clear_feedback=Mock(), _cancel_schedule_drag=Mock(),
-            search_window=None, search_service=None, _save_window_settings=Mock(), _update_handoff=True,
-            instance_guard=Mock(), tray_icon=None, _startup_foreground_restore_job=None, destroy=Mock(),
-            lifecycle=LifecycleState(), _cancel_lifecycle_callbacks=Mock(), _ui_actions=queue.Queue())
-        CalendarApp.on_close(app)
-        app._save_window_settings.assert_not_called()
-        app.instance_guard.close.assert_called_once()
-        app.destroy.assert_called_once()
 
     def test_launch_uses_new_archive_updater_never_old_install_binary(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -390,17 +340,6 @@ class InstallationExclusionTests(unittest.TestCase):
             with update_state.reserve_installation():
                 self.fail("must not enter")
         self.assertEqual([c.args[0] for c in close.call_args_list], [0x100000002, 0x100000001])
-
-    def test_startup_during_install_never_constructs_store_or_app(self):
-        import app
-        with patch("app.enable_dpi_awareness"), patch("app.update_in_progress", return_value=True), \
-             patch("app.tk.Tk"), patch("app.messagebox.showinfo") as message, \
-             patch("app.SingleInstance") as instance, patch("app.CalendarApp") as window, \
-             patch.object(sys, "excepthook"):
-            app.main()
-        instance.assert_not_called()
-        window.assert_not_called()
-        self.assertIn("更新尚未完成", message.call_args.args[1])
 
 
 if __name__ == "__main__":

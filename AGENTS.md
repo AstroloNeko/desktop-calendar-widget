@@ -2,11 +2,11 @@
 
 ## Repository architecture
 
-- `app.py` and the Windows launchers compose the Tkinter desktop client. `desktop_calendar/global_view/`, `desktop_calendar/ui/` and `desktop_calendar/reminders/` hold reusable presentation, interaction and reminder components. Keep changes to the shared `app.py` local and inspect its diff carefully.
+- Electron is the only main client. `experiments/windows-shell/product-main.js` and `product_backend.py` are the product entry points. Keep the independent Tk Repair, shared Windows helpers and `desktop_calendar/reminders/`.
 - `calendar_core.py` owns the calendar model and rules. `calendar_event_service.py` and `calendar_mutation_service.py` are application service boundaries. `event_commands.py` coordinates event history and Undo. `calendar_runtime.py` composes the same services for headless use.
 - `desktop_calendar/storage/` owns the Repository contract, SQLite and legacy JSON implementations, and storage authority, migration and recovery. `desktop_storage_startup.py` selects the desktop startup path. `desktop_backup.py` connects backups and restore to that boundary.
 - `desktop_calendar/assistant/` owns Calendar Agent orchestration, the LLM provider, Operation Plan, Pending and the separate ChatJournal. `calendar_chat_http.py` within that package exposes the local HTTP API. The `desktop_calendar/remote_*.py` modules connect the desktop Worker to the cloud and handle QQ and WeChat channels through the runtime.
-- `tests/` contains offline unittest coverage. `tools/windows_tests/` and selected `tools/check_*.py` scripts cover native acceptance. `build_release.ps1`, `build_native_notifications.ps1`, `updater.py` and `repair_launcher.py` are Windows build and update entry points.
+- `tests/` contains offline unittest coverage. Windows acceptance scripts in `tools/windows_tests/` and selected `tools/check_*.py` scripts cover native acceptance. `build_release.ps1`, `build_native_notifications.ps1`, `updater.py` and `repair_launcher.py` are Windows build and update entry points.
 
 ## Development rules
 
@@ -41,7 +41,7 @@
 
 - Active themes are **Modern** and **Slate**. FA (Frutiger Aero, `frutiger`), Glass (Windows 7 Glass, `aero`, alias `win7_aero`) and Paper (`paper`) are archived. Preserve their source and resources. Exclude them from the user menu and routine visual, layout and GUI testing.
 - Historical IDs remain readable. These light palettes resolve to Modern at the desktop boundary without rewriting the saved ID on load. The historical `gemini_reviewing` alias resolves to Slate. Maintain this compatibility with small offline tests.
-- Use semantic tokens from `desktop_calendar/ui/ui_theme.py` and shared controls and Canvas helpers. Test the changed component in Modern when presentation verification is needed. Include Slate when shared tokens or visuals are affected and for relevant release acceptance. Reactivation requires restoring the registry entry to active use, updating compatibility policy, adapting the UI and running targeted acceptance.
+- Use shared CSS tokens and controls for Electron. Preserve `desktop_calendar/ui/ui_theme.py` for compatibility and Repair. Test the changed component in Modern when presentation verification is needed. Include Slate when shared tokens or visuals are affected and for relevant release acceptance. Reactivation requires restoring the registry entry to active use, updating compatibility policy, adapting the UI and running targeted acceptance.
 
 ## Web UI presentation and interaction
 
@@ -70,10 +70,10 @@ Run from the repository root. See [testing commands and acceptance requirements]
 
 | Level | Scope | Entry point |
 | --- | --- | --- |
-| L1 Targeted Tests (default) | Changed behavior | `py -3 tools/run_tests.py -p test_ui_theme.py -k main_menu` |
-| L2 Module Regression | Affected module and direct dependencies | `py -3 tools/run_tests.py -p test_ui_theme.py -p test_ui_draw.py` |
+| L1 Targeted Tests (default) | Changed behavior | `py -3 tools/run_tests.py -p test_ui_theme.py -k legacy_theme` |
+| L2 Module Regression | Affected module and direct dependencies | `py -3 tools/run_tests.py -p test_ui_theme.py -p test_dpi_utils.py` |
 | L3 Full Offline Regression | Release, major shared changes or explicit full regression | `py -3 tools/run_tests.py --all` |
-| L4 Windows / Live Acceptance | Selected native behavior, packaged EXE, real API or remote service | `py -3 tools/run_tests.py --windows --allow-desktop` or the specific acceptance command in the testing guide |
+| L4 Windows / Live Acceptance | Selected native behavior, packaged EXE, real API or remote service | Use the specific acceptance command in the testing guide |
 
 Use `--list` to inspect unittest selection without running cases. Expand L1 only when interfaces, direct dependencies, user data or compatibility warrant it. Report Passed, Failed, Skipped, Not run, Manual review required and Archived separately. Never count unexecuted checks as passed or relax assertions to hide a failure.
 

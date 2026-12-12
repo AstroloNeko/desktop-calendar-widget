@@ -4,64 +4,12 @@ import json
 from pathlib import Path
 import tempfile
 from time import perf_counter
-from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from calendar_core import Event, EventCategory, RoutineItem, Store
 from data_backup import create_backup, restore_store
 from event_commands import BatchPreview, CommandConflictError, EventCommandHistory
-from event_selection import EventSelection
-from bulk_ui import BulkActionsMixin
-from timeline_model import TimelineSelection, build_month_timeline
-
-
-class EventSelectionTests(unittest.TestCase):
-    def setUp(self):
-        self.selection = EventSelection()
-        self.order = ("a", "b", "c", "d")
-        self.selection.reconcile(self.order, "context")
-
-    def test_ctrl_toggle_and_plain_collapse(self):
-        self.selection.single("a", self.order)
-        self.selection.toggle("b", self.order)
-        self.selection.toggle("c", self.order)
-        self.assertEqual(self.selection.ids, {"a", "b", "c"})
-        self.selection.toggle("b", self.order)
-        self.assertEqual(self.selection.ids, {"a", "c"})
-        self.selection.single("d", self.order)
-        self.assertEqual(self.selection.ids, {"d"})
-
-    def test_segments_are_deduplicated_and_unknown_is_ignored(self):
-        self.selection.single("a", ("a", "a", "b"))
-        self.selection.toggle("unknown", self.order)
-        self.assertEqual(self.selection.ids, {"a"})
-
-    def test_timeline_range_uses_display_order_in_both_directions(self):
-        self.selection.single("c", self.order)
-        self.selection.range_to("a", self.order)
-        self.assertEqual(self.selection.ids, {"a", "b", "c"})
-        self.selection.range_to("d", self.order, additive=True)
-        self.assertEqual(self.selection.ids, set(self.order))
-
-    def test_range_missing_anchor_starts_at_target(self):
-        self.selection.range_to("b", self.order)
-        self.assertEqual(self.selection.ids, {"b"})
-
-    def test_repaint_keeps_visible_ids_and_removes_deleted(self):
-        self.selection.single("a", self.order)
-        self.selection.toggle("b", self.order)
-        self.selection.reconcile(self.order, "context")
-        self.assertEqual(self.selection.ids, {"a", "b"})
-        self.selection.reconcile(("b", "c"), "context")
-        self.assertEqual(self.selection.ids, {"b"})
-
-    def test_month_filter_view_context_changes_clear_all(self):
-        for context in ("month", "filter", "view", "exit-global"):
-            self.selection.single("a", self.order)
-            self.selection.reconcile(self.order, context)
-            self.assertFalse(self.selection.ids)
-            self.assertIsNone(self.selection.anchor)
 
 
 class BulkCommandTests(unittest.TestCase):
@@ -317,43 +265,6 @@ class BulkCommandTests(unittest.TestCase):
         self.assertNotIn("selection", payload)
         self.assertNotIn("history", payload)
 
-    def workspace(self):
-        app = BulkActionsMixin()
-        app.store = self.store
-        app.view_mode, app.global_display_mode = "global", "timeline"
-        app.shown_year, app.shown_month = 2026, 8
-        app._global_category_filter_ids, app._global_include_uncategorized = None, True
-        app._search_reveal_event_id = None
-        app.timeline_selection = TimelineSelection()
-        app.bulk_selection = EventSelection()
-        app.timeline_model = build_month_timeline(self.store, 2026, 8)
-        app.bulk_selection.reconcile(app._bulk_visible_order(), app._bulk_context())
-        app.bulk_selection.ids = {"a", "c"}
-        app.clear_bulk_selection = Mock(side_effect=app.bulk_selection.clear)
-        return app
-
-    def test_bulk_action_revalidates_deleted_and_changed_filter(self):
-        app = self.workspace()
-        self.assertEqual(set(app._bulk_ids_for_action()), {"a", "c"})
-        self.store.events = [e for e in self.store.events if e.id != "c"]
-        with self.assertRaises(ValueError):
-            app._bulk_ids_for_action()
-        self.assertFalse(app.bulk_selection.ids)
-        app = self.workspace()
-        app._global_category_filter_ids = {"art"}
-        with self.assertRaises(ValueError):
-            app._bulk_ids_for_action()
-        self.assertFalse(app.bulk_selection.ids)
-
-    def test_bulk_action_refuses_silent_partial_selection(self):
-        app = self.workspace()
-        app.bulk_selection.ids.add("not-visible")
-        with self.assertRaises(ValueError):
-            app._bulk_ids_for_action()
-        app = self.workspace()
-        with self.assertRaises(ValueError):
-            app._bulk_ids_for_action(expected=("a", "b"))
-
     def test_category_undo_refuses_deleted_category_instead_of_partial_restore(self):
         self.history.bulk(("a", "c"), "category", category_id="work")
         before = self.fields()
@@ -394,120 +305,6 @@ class BulkCommandTests(unittest.TestCase):
             print(f"500 events / {count} selected: shift+undo+redo {perf_counter()-start:.3f}s")
             self.assertEqual(len(self.store.events), 500)
             self.history.undo()
-
-
-class BulkUiTests(unittest.TestCase):
-    def fake(self):
-        app = BulkActionsMixin()
-        app.bulk_selection = EventSelection()
-        app._bulk_ids_for_action = Mock(return_value=("a", "b"))
-        app._bulk_message = Mock(return_value=True)
-        app._execute_bulk = Mock(return_value=True)
-        return app
-
-    def test_delete_requires_two_confirmations_and_revalidation(self):
-        app = self.fake()
-        self.assertTrue(app.bulk_delete())
-        self.assertEqual(app._bulk_message.call_count, 2)
-        self.assertEqual(app._bulk_ids_for_action.call_count, 2)
-        app._execute_bulk.assert_called_once_with("delete", expected=("a", "b"))
-
-    def test_cancel_either_confirmation_never_executes(self):
-        for answers in ((False,), (True, False)):
-            app = self.fake()
-            app._bulk_message.side_effect = answers
-            self.assertFalse(app.bulk_delete())
-            app._execute_bulk.assert_not_called()
-            self.assertEqual(app._bulk_message.call_count, len(answers))
-
-    def test_deleted_or_hidden_selection_during_confirmation_aborts(self):
-        app = self.fake()
-        app._bulk_ids_for_action.side_effect = [("a", "b"), ValueError("已不可见")]
-        self.assertFalse(app.bulk_delete())
-        app._execute_bulk.assert_not_called()
-
-    def test_modifiers_consume_selection_never_start_drag_or_mutate(self):
-        app = BulkActionsMixin()
-        app.global_display_mode = "timeline"
-        app.timeline_model = SimpleNamespace(items=tuple(SimpleNamespace(id=i) for i in ("a", "b", "c")),
-            item_by_id=lambda identifier: SimpleNamespace(id=identifier))
-        app.timeline_selection = TimelineSelection()
-        app.bulk_selection = EventSelection()
-        app._sync_bulk_selection = Mock()
-        app._cancel_flow_drag = Mock()
-        app._update_global_detail = Mock()
-        app._refresh_bulk_visuals = Mock()
-        event = SimpleNamespace(state=4, widget=Mock())
-        self.assertTrue(app._bulk_press(event, "a"))
-        self.assertTrue(app._bulk_press(event, "b"))
-        self.assertEqual(app.bulk_selection.ids, {"a", "b"})
-        self.assertTrue(app._bulk_press(SimpleNamespace(state=1, widget=Mock()), "c"))
-        self.assertEqual(app.bulk_selection.ids, {"b", "c"})
-        self.assertFalse(app._bulk_press(SimpleNamespace(state=0), "a"))
-        self.assertEqual(app.bulk_selection.ids, {"a"})
-
-    def test_modifier_double_click_does_not_open_editor(self):
-        app = self.fake()
-        app.select_timeline_item = Mock()
-        app.open_timeline_item = Mock()
-        app._bulk_press = Mock()
-        app.global_display_mode = "timeline"
-        for state in (1, 4, 5):
-            self.assertEqual(app._bulk_open_item(SimpleNamespace(state=state), "a"), "break")
-        app.open_timeline_item.assert_not_called()
-        self.assertEqual(app._bulk_press.call_count, 3)
-        app.global_display_mode = "flow"
-        app._bulk_open_item(SimpleNamespace(state=4), "a")
-        self.assertEqual(app._bulk_press.call_count, 3)
-
-    def test_flow_hidden_overflow_is_not_bulk_visible(self):
-        app = self.fake()
-        app.timeline_model = SimpleNamespace(items=tuple(SimpleNamespace(id=i) for i in ("a", "b", "c")))
-        app.global_display_mode = "flow"
-        app._schedule_hits = [SimpleNamespace(event_id="a"), SimpleNamespace(event_id="a"), SimpleNamespace(event_id="b")]
-        self.assertEqual(app._bulk_visible_order(), ("a", "b"))
-
-    def test_esc_prioritizes_modal_and_drag_before_multi_selection(self):
-        from app import CalendarApp
-        app = SimpleNamespace(_active_modal_window=Mock(return_value=object()),
-            _schedule_drag=object(), _cancel_schedule_drag=Mock(),
-            bulk_selection=SimpleNamespace(ids={"a", "b"}), clear_bulk_selection=Mock())
-        CalendarApp._handle_escape(app)
-        app._cancel_schedule_drag.assert_not_called()
-        app.clear_bulk_selection.assert_not_called()
-        app._active_modal_window.return_value = None
-        CalendarApp._handle_escape(app)
-        app._cancel_schedule_drag.assert_called_once()
-        app.clear_bulk_selection.assert_not_called()
-        app._schedule_drag = None
-        CalendarApp._handle_escape(app)
-        app.clear_bulk_selection.assert_called_once()
-
-    def test_execute_one_command_one_refresh_and_selection_clear(self):
-        app = self.fake()
-        app.event_commands = Mock()
-        app.clear_bulk_selection = Mock()
-        app._run_event_command = lambda callback: bool(callback())
-        with patch('bulk_ui.event_service', return_value=app.event_commands):
-            self.assertTrue(BulkActionsMixin._execute_bulk(app, "complete", done=True))
-        app.event_commands.bulk.assert_called_once_with(("a", "b"), "complete", done=True)
-        app.clear_bulk_selection.assert_called_once()
-
-    def test_failed_command_keeps_selection_for_retry(self):
-        app = self.fake()
-        app._run_event_command = Mock(return_value=False)
-        app.clear_bulk_selection = Mock()
-        self.assertFalse(BulkActionsMixin._execute_bulk(app, "delete"))
-        app.clear_bulk_selection.assert_not_called()
-
-    def test_message_owner_is_active_date_dialog_not_hidden_root(self):
-        app = self.fake()
-        owner = object()
-        app._active_modal_window = Mock(return_value=owner)
-        app._run_owned_bulk_modal = lambda _owner, callback: callback()
-        with patch("bulk_ui.messagebox.showerror") as message:
-            BulkActionsMixin._bulk_message(app, "错误")
-            self.assertIs(message.call_args.kwargs["parent"], owner)
 
 
 if __name__ == "__main__":

@@ -49,11 +49,18 @@ class DpiBuildConfigurationTests(unittest.TestCase):
         self.assertIn("PerMonitorV2, PerMonitor", contents)
         self.assertIn("true/pm", contents)
 
-    def test_release_build_embeds_manifest_in_all_executables(self) -> None:
+    def test_release_build_keeps_electron_manifest_and_embeds_native_dialog_manifests(self) -> None:
         project = Path(__file__).resolve().parents[1]
         build_script = (project / "build_release.ps1").read_text(encoding="utf-8")
         self.assertIn('windows_per_monitor_v2.manifest', build_script)
-        self.assertEqual(build_script.count('"--manifest", $manifestPath'), 3)
+        for target in ('updater', 'repair'):
+            with self.subTest(target=target):
+                block = build_script.split(f"${target}BuildArguments = @(", 1)[1].split("\n)", 1)[0]
+                self.assertIn('"--manifest", $manifestPath', block)
+                self.assertIn('"--windowed"', block)
+        self.assertIn("node_modules/electron/dist", build_script)
+        self.assertIn("'electron.exe') -NewName 'DesktopCalendar.exe'", build_script)
+        self.assertNotIn('"app.py"', build_script)
 
     def test_release_build_splats_complete_python_argument_arrays(self) -> None:
         project = Path(__file__).resolve().parents[1]

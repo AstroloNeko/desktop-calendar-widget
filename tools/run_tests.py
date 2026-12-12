@@ -11,18 +11,7 @@ from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DESKTOP_SCRIPTS = frozenset('''
-    benchmark_ui_polish check_backup_gui check_backup_recovery check_batch_delete check_bulk_actions
-    check_calendar_chat check_desktop_storage check_direct_schema8_exe
-    check_final_visuals check_frameless_global check_global_hotkey check_global_sidebar
-    check_habit_schedules check_interactions check_mutation_transactions
-    check_native_notifications check_native_reminder_app check_rc_updater_gate
-    check_release_history check_reminder_center check_reminder_ef_native check_reminder_ui
-    check_reminder_ui_special check_reminder_v0140 check_reminder_visuals
-    check_secondary_surfaces check_sqlite_rc_exe check_storage_upgrade_button
-    check_system_tray check_update_compatibility check_update_dialog check_v092_visuals
-    check_window_drag
-'''.split())
+DESKTOP_SCRIPTS = frozenset({'check_direct_schema8_exe', 'check_rc_updater_gate', 'check_sqlite_rc_exe'})
 
 
 @contextmanager
@@ -75,8 +64,6 @@ def main(argv=None):
     args = parser.parse_args(command)
     if script_args and not args.desktop_script:
         parser.error('arguments after -- require --desktop-script')
-    if args.desktop_script == 'check_storage_upgrade_button' and '--manual-exe' in script_args:
-        parser.error('--manual-exe starts a persistent session; use the separate manual acceptance procedure')
     if args.desktop_script and (args.list or args.match or args.verbose):
         parser.error('pass script-specific options after --')
     interactive = bool(args.desktop_script or (args.windows and not args.list))

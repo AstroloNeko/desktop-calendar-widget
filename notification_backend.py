@@ -99,11 +99,10 @@ class NotificationRegistration:
 
 
 class WindowsNotificationBackend:
-    def __init__(self, root, data_file, *, identity=None, executable=None):
+    def __init__(self, root, data_file, *, executable, identity=None):
         self.root = Path(root)
-        self.executable = executable
-        self.identity = identity or notification_identity(executable or (sys.executable if getattr(sys, "frozen", False) else Path(__file__)),
-                                                          data_file, frozen=bool(getattr(sys, "frozen", False)))
+        self.executable = Path(executable)
+        self.identity = identity or notification_identity(self.executable, data_file, frozen=bool(getattr(sys, "frozen", False)))
         self.events = queue.Queue()
         self._jobs = queue.Queue()
         self._thread = None
@@ -158,13 +157,7 @@ class WindowsNotificationBackend:
         transport = registration = None
         initialization_error = None
         try:
-            executable = Path(self.executable or sys.executable)
-            arguments = ""
-            if not getattr(sys, "frozen", False):
-                candidate = executable.with_name("pythonw.exe")
-                executable = candidate if candidate.exists() else executable
-                arguments = f'"{Path(__file__).resolve().parent / "app.py"}"'
-            registration = NotificationRegistration(self.identity, self.root, executable, arguments)
+            registration = NotificationRegistration(self.identity, self.root, self.executable, "")
             dll = self.root / ("DesktopCalendarNotifications.dll" if getattr(sys, "frozen", False)
                                else "build/native-notifications/DesktopCalendarNotifications.dll")
             transport = WinRTTransport(dll, self.identity, event_sink=lambda event: self.events.put(("native", event)))

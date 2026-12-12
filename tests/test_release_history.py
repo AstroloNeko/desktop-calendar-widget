@@ -6,10 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from app import CalendarApp
 from desktop_calendar.updates import release_notes
 import repair_launcher as repair
-from desktop_calendar.updates.update_dialog import ReleaseHistoryDialog
 from desktop_calendar.updates.update_manager import UpdateInfo
 from version import __version__
 
@@ -68,23 +66,9 @@ class HistoryTests(unittest.TestCase):
         imports = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
         self.assertFalse(imports & {"app", "tkinter", "calendar_core", "desktop_calendar.updates.update_manager"})
 
-    def test_app_opens_offline_history(self):
-        owner = object()
-        with patch("app.ReleaseHistoryDialog") as dialog:
-            CalendarApp.open_release_history(owner)
-        self.assertIs(dialog.call_args.args[0], owner)
-        self.assertEqual(dialog.call_args.args[1], __version__)
-        self.assertEqual(dialog.call_args.args[2].name, "CHANGELOG.md")
-
-    def test_select_history_replaces_only_document(self):
-        entries = release_notes.parse_history("## v0.9.3\nNEW\n## v0.9.2\nOLD")
-        owner = SimpleNamespace(entries=entries, version_selector=SimpleNamespace(current=lambda: 1), document=Mock())
-        ReleaseHistoryDialog._select_version(owner)
-        owner.document.show.assert_called_once_with("OLD", "v0.9.2")
-
     def test_build_bundles_changelog_and_installed_version(self):
         script = (Path(__file__).resolve().parents[1]/"build_release.ps1").read_text(encoding="utf-8")
-        self.assertIn('"--add-data", "$projectDir\\CHANGELOG.md;."', script)
+        self.assertIn('\'--add-data\',"$projectDir/CHANGELOG.md;."', script)
         self.assertIn('"app-version.txt"', script)
 
 

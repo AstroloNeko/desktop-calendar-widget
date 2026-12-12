@@ -238,29 +238,6 @@ class MutationTests(TestCase):
         self.service.set_routine_completed('h', self.day, False)
         self.assertIsNone(self.store.routines[0].completed_on)
 
-    def test_ui_refresh_failure_does_not_replay(self):
-        from app import CalendarApp
-        from types import SimpleNamespace
-        from unittest.mock import Mock
-        operation = Mock(side_effect=lambda: self.service.set_routine_completed('h', self.day, True))
-        refresh = Mock(side_effect=RuntimeError('view unavailable'))
-        with patch('app.owned_messagebox') as notice:
-            self.assertTrue(CalendarApp._run_aux_mutation(SimpleNamespace(), operation, refresh, owner=object()))
-        self.assertEqual(operation.call_count, 1)
-        self.assertTrue(self.store.routines[0].is_done_on(self.day))
-        self.assertIn('数据已保存', notice.call_args.args[-1])
-
-    def test_ui_failed_commit_does_not_refresh(self):
-        from app import CalendarApp
-        from types import SimpleNamespace
-        from unittest.mock import Mock
-        refresh = Mock()
-        with patch('app.owned_messagebox'), patch.object(self.store, 'save', side_effect=OSError('disk')):
-            result = CalendarApp._run_aux_mutation(SimpleNamespace(),
-                lambda: self.service.delete_category('cat'), refresh, owner=object())
-        self.assertFalse(result)
-        refresh.assert_not_called()
-
     def test_date_preview_failure_zero_write(self):
         original = self.store.date_states
         self.store.events[0].skip_non_working_days = True

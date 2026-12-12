@@ -2,13 +2,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from calendar_core import Store
 from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
 from global_hotkey import GLOBAL_DEFAULTS, GlobalHotkeys, saved_global_shortcuts
 from keyboard_shortcuts import LOCAL_SETTING, parse_local, saved_local_shortcuts, save_shortcuts, validate_shortcuts
-from test_tray_lifecycle import FakeApp
 
 
 class KeyboardShortcutTests(TestCase):
@@ -62,21 +61,6 @@ class KeyboardShortcutTests(TestCase):
         self.assertEqual(store.settings, {"global_view_hotkey": "Ctrl+Alt+D"})
         self.assertEqual([call.args[0] for call in tray.configure_hotkey.call_args_list], ["prepare", "rollback"])
         app._apply_calendar_shortcuts.assert_not_called()
-
-    def test_assistant_wakes_current_view_and_respects_modal(self):
-        app = FakeApp()
-        app._open_assistant = Mock()
-        with patch("app_lifecycle.raise_for_interaction"):
-            self.assertTrue(app.hide_to_tray())
-            app._handle_tray_action("assistant")
-            self.assertFalse(app.lifecycle.hidden)
-            app.enter_global_view.assert_not_called()
-            app._open_assistant.assert_called_once()
-            editor = Mock()
-            app._active_modal_window.return_value = editor
-            app._handle_tray_action("assistant")
-            editor.focus_set.assert_called_once()
-            app._open_assistant.assert_called_once()
 
 
 class NativeRegistrationTests(TestCase):

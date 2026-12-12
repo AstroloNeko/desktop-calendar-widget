@@ -15,7 +15,6 @@ import urllib.request
 from calendar_core import Event, EventCategory, Store
 from event_commands import EventCommandHistory
 from desktop_calendar.assistant.calendar_action_gateway import CalendarActionGateway, fingerprint
-from tk_dispatcher import TkDispatcher
 from desktop_calendar.assistant.calendar_chat_sessions import ChatJournal
 from desktop_calendar.assistant.calendar_chat_service import CalendarChatService, OWNER
 from desktop_calendar.assistant.calendar_chat_tools import ChatError, SCHEMAS, request_context, validate_call
@@ -483,40 +482,3 @@ class HTTPTests(unittest.TestCase):
         _, done = self.request('/v1/operations/'+op['operation_id']+'/confirm', {'session_id': self.sid, 'revision': op['revision']})
         self.assertEqual(done['status'], 'succeeded')
         self.assertEqual(self.commands.undo_count, 1)
-
-
-class DispatchTests(unittest.TestCase):
-    def test_delayed_startup_does_not_replace_an_already_open_runtime(self):
-        from types import SimpleNamespace
-        from desktop_calendar.assistant.calendar_chat_ui import start_chat_if_enabled
-        runtime = object()
-        app = SimpleNamespace(chat_runtime=runtime)
-        with patch('desktop_calendar.assistant.calendar_chat_ui.AIConfiguration') as config:
-            start_chat_if_enabled(app)
-            config.assert_not_called()
-        self.assertIs(app.chat_runtime, runtime)
-
-    def test_background_calls_are_consumed_on_owner_thread(self):
-        import queue
-        from types import SimpleNamespace
-        jobs = queue.Queue()
-        app = SimpleNamespace(lifecycle=SimpleNamespace(exiting=False, stopped=False), _call_main=jobs.put)
-        dispatch = TkDispatcher(app)
-        owner = threading.get_ident()
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            result = pool.submit(dispatch, threading.get_ident)
-            jobs.get(timeout=2)()
-            self.assertEqual(result.result(timeout=2), owner)
-
-    def test_expired_queued_callback_never_performs_late_write(self):
-        from concurrent.futures import TimeoutError, Future
-        from types import SimpleNamespace
-        jobs, writes = [], []
-        app = SimpleNamespace(lifecycle=SimpleNamespace(exiting=False, stopped=False), _call_main=jobs.append)
-        dispatch = TkDispatcher(app)
-        dispatch.owner = -1
-        with patch.object(Future, 'result', side_effect=TimeoutError):
-            with self.assertRaises(ChatError):
-                dispatch(lambda: writes.append(True))
-        jobs[0]()
-        self.assertEqual(writes, [])

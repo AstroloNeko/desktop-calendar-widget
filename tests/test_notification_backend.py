@@ -1,6 +1,5 @@
 from datetime import datetime
 from pathlib import Path
-import queue
 import threading
 import unittest
 from unittest.mock import Mock, patch
@@ -21,7 +20,7 @@ class NotificationBackendTests(unittest.TestCase):
         self.register = self.registrar.start()
         self.addCleanup(self.loader.stop)
         self.addCleanup(self.registrar.stop)
-        self.backend = WindowsNotificationBackend(Path("."), Path("synthetic.json"))
+        self.backend = WindowsNotificationBackend(Path("."), Path("synthetic.json"), executable=Path("DesktopCalendar.exe"))
         self.addCleanup(self.backend.close)
         self.plan = ReminderPlan("synthetic", "b" * 64, datetime(2026, 10, 23, 9), "2026-10-23", False)
 
@@ -44,6 +43,7 @@ class NotificationBackendTests(unittest.TestCase):
         self.backend.send(self.plan, "synthetic", "no user data", [])
         self.assertTrue(self.result("delivery")[1])
         self.backend.close()
+        self.register.assert_called_once_with(self.backend.identity, Path("."), Path("DesktopCalendar.exe"), "")
         self.assertEqual(len(set(owners)), 1)
         self.assertNotEqual(owners[0], threading.get_ident())
         self.assertFalse(self.backend._thread.is_alive())

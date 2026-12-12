@@ -1,4 +1,6 @@
-# M1.1 依赖冻结、测试映射与交接
+# M1 依赖冻结、测试映射与交接
+
+M1.1 为历史基线，当前构建与测试入口见 [M1.2](#m12)。
 
 ## M1.1-A · 2026-12-12
 
@@ -66,3 +68,21 @@ A 检查点 6af7d2e。B 的实现、测试和本记录同提交。
 ### Carbon 接手 M1.2 前
 
 建议允许单独审批主前端退役。获批后将 tk_app_startup.py 加入旧客户端候选，处理 app_lifecycle.py 与 tools/benchmark_perf001.py、check_calendar_chat.py、check_desktop_storage.py、check_interactions.py、check_system_tray.py 的旧入口。保留历史证据及共享 DPI、通知、自启、热键和 Repair 路径。不得全局排除 Tk，或误删 product_autostart 中用于识别旧 app.py 自启命令的字符串。核验默认构建、历史启动说明和混合测试后再删除对应代码。实际窗口、通知、登录自启及托盘行为留待授权的隔离 L4。
+
+## M1.2
+
+2026-12-12，基于已验收的 e3651ce。 [逐项退役与测试索引](m12-tests.md) 列出 31 个主客户端文件（含三个启动器）、33 个历史工具和 14 个整文件退出发现的测试。历史源码与测试可从 Git 基线恢复，删除前已校验本地归档 build/m12/pre-retirement-e3651ce.zip。保留性能报告、主题资产和 v0.15.0 发布证据。
+
+- 根目录执行 `./build_release.ps1`，不再传 ElectronRC。沿用 build/v011-rc-env 的 Python 和已安装的 Node 依赖。仅构建 Production 主客户端及原有配套组件。通知显式使用目标 EXE。product_autostart 中的历史 app.py 路径仅用于识别本安装拥有的旧启动项。
+- 定向 Python 338 项、补测 18 项通过。首轮 L3 暴露旧 DPI 测试仍计算 Tk 主程序及子进程临时 Git 配置缺值。改验 Electron 清单和两个原生对话框构建参数，仅在测试环境设 GIT_CONFIG_COUNT=0 后四项复验通过。最终 `tools/run_tests.py --all` 1,260 项全部通过，217.157 秒，无跳过。定向与完整测试有重合。
+- Node 串行运行 calendar/*.test.mjs、test-bridge-modes.js、test-bridge.js、test-product-main.js、test-settings.js，共 35 项通过。RC_BRIDGE_TEST_DIR 指向解压后 resources/app。包内 Main 由替身 Windows / Electron 环境驱动，覆盖安装排他、托盘显隐和角标、Compact 边界、快捷键冲突、退出顺序、恢复确认和升级交接。日志见本地 build/m12/。
+- 本地验证包位于 `build/phase5/rc-7803c4d408c842fba6c07f72c33ead03/release/`。版本沿用 0.15.0，仅供隔离测试。DesktopCalendar-win64.zip 为 224,449,439 字节，比正式包小 29,208 字节，SHA-256 为 `faf8be964dca5fb82a21ced17c4f0251a4a2e5af9e891d35368ada14e863d1b2`。独立 DesktopCalendarRepair.exe 为 18,232,566 字节，SHA-256 为 `2a377a1ea7376de5a217d19c2b1f4d79b5a1e527cfebe91b30b56fcb078580d6`。
+- ZIP 解压 241 文件、466,046,548 字节。核对 CRC、入口、图标、通知 DLL、证书、存储能力、原生 DPI 清单和包内外 Repair。未带 Profiling 或测试页面。四个 PYZ 均未含退役模块。CalendarRuntime、Updater 不含 tkinter。独立 Repair 保留 Tk。CalendarWindowProbe 仍经 win_integration 和 dpi_utils.LogicalCanvas 引入 Tk，登记后续维护。正式包原已采用 Electron，源码减少不等同于发行体积同比减少。
+
+### 待单独授权的 L4
+
+1. 使用一次性 Windows 会话、安装目录与合成档案。验证双实例唤回、双主题、多 DPI、窗口层级、失焦、置顶、托盘隐藏唤回、快捷键冲突和退出释放租约。
+2. 检查自启启停及登录，核验通知注册、投递、点击定位、清理和外部启动项保护。
+3. 分别演练旧 JSON 和 SQLite 档案升级、保护备份、异常权威拒绝、损坏主程序修复及同版重装。使用匹配版本的隔离升级材料，不覆盖正式安装。
+
+以上均未执行。保持十二项数据安全门槛及双引擎策略，未新增快照或降级能力。交接时保留本地 .gitignore 修改，核对 HEAD 后等待 M1.3-A 单独审批。

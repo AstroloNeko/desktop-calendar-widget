@@ -34,3 +34,62 @@ for (const product of [true,false]) test(product ? 'production bridge' : 'labora
     assert.equal(typeof worlds.bridge[method],'function',method)
   }
 })
+
+test('file operations require native consent, reviewed identity and a single apply',async()=>{
+  const calls=[]
+  const handlers=new Map()
+  const profile=path.resolve('synthetic-profile'), source=path.resolve('backup.dcalbackup')
+  let cancel=true, answer=0, verified=true, fail=false
+  const owner={isDestroyed:()=>false,webContents:{
+    mainFrame:{url:require('node:url').pathToFileURL(path.join(dir,'calendar','dist','index.html')).href},
+    reload:()=>calls.push('reload')
+  }}
+  class Bridge extends EventEmitter {
+    async request(method,p){
+      calls.push(method)
+      if(method==='storageReview')return {profile,source:verified?source:'',storage:'SQLite'}
+      if(method==='storageApply'&&fail)throw Error('unknown result')
+      if(method==='backupTo')assert.equal(p.path,source)
+      return true
+    }
+    async stop(){calls.push('stop')}
+  }
+  const dialog={
+    showSaveDialog:async()=>({canceled:cancel,filePath:source}),
+    showOpenDialog:async()=>({canceled:cancel,filePaths:[source]}),
+    async showMessageBox(parent,options){
+      assert.equal(parent,owner)
+      calls.push(options.type)
+      if(options.type==='warning'){
+        assert.equal(options.cancelId,0)
+        assert.equal(options.defaultId,0)
+        for(const text of [profile,source,'SQLite','保护副本','待确认'])assert.ok(options.detail.includes(text))
+      }
+      return {response:answer}
+    }
+  }
+  const electron={app:{isPackaged:true},dialog,BrowserWindow:{fromWebContents:()=>owner},
+    ipcMain:{handle:(name,handler)=>handlers.set(name,handler)}}
+  const mod={exports:{}}
+  vm.runInNewContext(read('bridge-panel.js'),{module:mod,__dirname:dir,process:{resourcesPath:dir},
+    require:id=>id==='electron'?electron:id==='./bridge'?{Bridge}:id==='./package.json'?{main:'product-main.js'}:require(id)})
+  mod.exports.bridgePanel(dir).attachCompact(owner)
+  const invoke=action=>handlers.get('bridge-manageFile')({sender:owner.webContents,senderFrame:owner.webContents.mainFrame},{action})
+  for(const action of ['restore','backup','import'])assert.equal(await invoke(action),false)
+  assert.deepEqual(calls,[])
+  cancel=false
+  assert.equal(await invoke('backup'),true)
+  assert.deepEqual(calls.splice(0),['backupTo'])
+  assert.equal(await invoke('restore'),false)
+  assert.deepEqual(calls.splice(0),['storageReview','warning'])
+  verified=false
+  await assert.rejects(invoke('restore'),/无法核实/)
+  assert.deepEqual(calls.splice(0),['storageReview'])
+  verified=true
+  answer=1
+  assert.equal(await invoke('restore'),true)
+  assert.deepEqual(calls.splice(0),['storageReview','warning','storageApply','stop','reload'])
+  fail=true
+  await assert.rejects(invoke('restore'),/unknown result/)
+  assert.deepEqual(calls,['storageReview','warning','storageApply','error','stop','reload'])
+})
