@@ -120,3 +120,9 @@ A 检查点 6af7d2e。B 的实现、测试和本记录同提交。
 | DesktopCalendarRepair | 18,246,692 | 537 | 8b0a2f0673fc053aafc638bd8a19fc34becab937269c14a4fb438010588e8517 |
 
 从本地 v0.15.0 标签 4447fbc 提取历史 Python 源码，在两种合成档案上使用包含本次 Updater 的合成包，旧 stage_verified_updater 均提取出摘要相同的目标程序。未执行 EXE、真实版本发现、安装覆盖、重启、原生 DPAPI 跨进程恢复或联网验收。真实 v0.15.0 历史链和 M1.2 L4 仍须在存储政策切换前专项验收。M1.3-C 未启动。
+
+## M1.3-C · 来源身份保护
+
+基线 419aeee。M1.3-B 离线工程验收通过。v1 清单新增可选 source.components 和 origin_dpapi。安装来源包含主程序、Runtime、Updater、resources/app 全部资源、存在时的 app.asar 和解包目录。Windows 以本地 DPAPI 绑定完整清单，不能防御同一用户权限下的恶意代码。恢复必须另验独立固定的正式 ZIP 摘要及实际解压文件全集。旧 v1、源码运行或缺少凭据的快照保持可读，只做救援。
+
+已在 build/m13c 隔离目录复核已发布 0.15.0 与 M1.2 验证包。二者主程序摘要均以 c52354a6 开头，22 项业务指纹区分了 Runtime 和 Updater。正式 ZIP 匹配发布说明 b17fa661…，全树核对通过，开发包被拒绝。身份及相关更新定向 33/33。storage-capabilities.json 未变化。

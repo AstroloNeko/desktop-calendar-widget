@@ -72,7 +72,9 @@ def release_identity(install=None, archive=None, payload=None):
         version = None  # Damaged/legacy install: never infer a rollback version.
     for filename in ('DesktopCalendar.exe', 'DesktopCalendarUpdater.exe'):
         if _exists(install / filename):
-            return dict(version=version, kind=filename, sha256=digest(install / filename))
+            from desktop_calendar.storage.release_evidence import components
+            files = components(install)
+            return dict(version=version, kind=filename, sha256=files[filename], components=files)
     raise LifecycleError('无法确认升级来源程序。')
 
 
@@ -267,6 +269,10 @@ def create_snapshot(manager, lease, purpose, *, source=None, target=None, expect
             manifest = dict(format=1, created=now.isoformat(), purpose=purpose, profile=profile,
                             source=source, target=target or source, storage=storage, files=records,
                             verified=True)
+            if source.get('components') and os.name == 'nt':
+                from desktop_calendar.assistant.llm_provider import UserProtection
+                from desktop_calendar.storage.release_evidence import attest
+                manifest['origin_dpapi'] = UserProtection().encrypt(attest(manifest)).hex()
             raw = json.dumps(manifest, sort_keys=True, allow_nan=False).encode()
             seal = hashlib.sha256(raw).hexdigest()
             durable_new(scratch / 'manifest.json', raw)
