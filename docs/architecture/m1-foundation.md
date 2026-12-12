@@ -1,6 +1,6 @@
 # M1 依赖冻结、测试映射与交接
 
-M1.1 为历史基线，当前构建与测试入口见 [M1.2](#m12)。
+M1.1 为历史基线，主客户端退役见 [M1.2](#m12)，当前 Repository 边界见 [M1.3-A](#m13-a)。
 
 ## M1.1-A · 2026-12-12
 
@@ -49,7 +49,7 @@ M1.1 为历史基线，当前构建与测试入口见 [M1.2](#m12)。
 11. 降级须配对历史程序版本与对应完整快照。
 12. 不建立 SQLite 到历史 JSON 的反向同步。
 
-以上为后续验收门槛。完整升级快照与降级能力尚未实施。保留现行 JSON / SQLite 政策、历史导入及 Format 1/2 恢复。SQLite 仍继承 JsonCalendarRepository，不得提前删除父类或改写旧更新器校验的能力声明。
+以上为后续验收门槛。完整升级快照与降级能力尚未实施。保留现行 JSON / SQLite 政策、历史导入及 Format 1/2 恢复。M1.1 时 SQLite 仍继承 JsonCalendarRepository，不得提前删除父类或改写旧更新器校验的能力声明。
 
 ### 交接规则
 
@@ -86,3 +86,21 @@ A 检查点 6af7d2e。B 的实现、测试和本记录同提交。
 3. 分别演练旧 JSON 和 SQLite 档案升级、保护备份、异常权威拒绝、损坏主程序修复及同版重装。使用匹配版本的隔离升级材料，不覆盖正式安装。
 
 以上均未执行。保持十二项数据安全门槛及双引擎策略，未新增快照或降级能力。交接时保留本地 .gitignore 修改，核对 HEAD 后等待 M1.3-A 单独审批。
+
+## M1.3-A
+
+2026-12-12，基于 19d2927。M1.2 离线工程验收通过。原 L4 清单仍待完成，须在存储政策切换前进行隔离专项验收。
+
+### Repository 边界
+
+- desktop_calendar/storage/store_repository_model.py 中的 StoreRepositoryModel 只持有既有 Store 引用。记录查找、列表、日期状态、偏好、日历快照与候选校验共 11 个方法从 JSON 适配器原样提取。对外返回分离副本。内部候选按对象身份复用未变记录，对调用方传入的新对象做深拷贝。准备期间不写盘、不发布候选、不推进 revision。
+- JsonCalendarRepository 与 SqliteCalendarRepository 各自直接继承该类。JSON 保留会话代次、兼容性检查、迁移前备份、临时文件替换、摘要检查和结果不确定保护。SQLite 保留加载版本、关闭检查、BEGIN IMMEDIATE、事务回滚及持久操作回执。标准库 json 用于数据编码，与 JSON 文件适配器无关。
+- CalendarRepository 协议、Store 工厂、Schema、存储权威判定和策略不变。显式 SQLite 工厂可在禁止导入 JSON 适配器的进程中写入、重开和核对 revision。默认 Store 工厂、历史兼容和现行双引擎仍需要 JSON 适配器。不得据此从分发包排除 JSON。十二条安全门槛继续适用。
+
+### 离线证据
+
+- 与基线做 AST 对照，除初始化外，原 JSON 的 19 个方法和 SQLite 的 21 个方法体全部一致。共享契约新增候选对象隔离与身份复用测试，在两个适配器分别执行。SQLite 另有封锁 JSON 适配器导入的独立进程测试。
+- 12 个模块定向 224 项通过，覆盖 Repository、批量、事务故障、Undo / Redo、Agent、回执重放和增量投影。单项编辑的 SQL 跟踪为一次事件 INSERT、无 DELETE。投影补丁仅展开一个事项，月份投影重建为零。Agent 写入同样验证单次变更与零月份重建。
+- 附加合成对照使用两种 Store 各 300 项。修改一项、批量完成 50 项、撤销和重做后逐步对比全部事项和历史栈深度，重开后再核对持久化结果。操作期间拦截 read_calendar_snapshot、month_grid_events、read_document，均未触发。此检查约束调用次数，不代表端到端延迟实测。原候选列表校验仍随集合长度增长。
+- 按 build_release.ps1 的 CalendarRuntime 参数单独构建 product_backend.py，保留原生通知 DLL。对比 M1.2 包内 PYZ，539 → 540 个模块，唯一新增项为 desktop_calendar.storage.store_repository_model。检查字节码的导入，SQLite 和共享模块均未引用 JSON 适配器。CalendarRuntime.exe 由 5,527,263 变为 5,528,556 字节。构建和测试日志在本地 build/m13a/。未启动真实 Runtime、未重打完整发行包。
+- 完整离线 L3 通过 1,263/1,263，265.925 秒，无跳过。相对 M1.2 新增三项，定向用例包含在 L3 中。未实施 M1.3-B。

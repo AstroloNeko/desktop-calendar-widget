@@ -15,7 +15,7 @@ import uuid
 
 from desktop_calendar.storage.calendar_repository import RepositoryCommit, RepositoryConflictError, SnapshotToken
 from data_compat import DataCompatibilityError
-from desktop_calendar.storage.json_calendar_repository import JsonCalendarRepository
+from desktop_calendar.storage.store_repository_model import StoreRepositoryModel
 from desktop_calendar.storage.sqlite_calendar_schema import SCHEMA_VERSION, APPLICATION_ID, COLUMNS, statements, preference_scope
 
 
@@ -23,14 +23,14 @@ def encoded(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
 
 
-class SqliteCalendarRepository(JsonCalendarRepository):
+class SqliteCalendarRepository(StoreRepositoryModel):
     """Reuse detached read/structural validation only, never JSON I/O/transactions."""
     supports_json_backup = False
 
     def __init__(self, store, *, busy_timeout_ms=250):
         if getattr(store, 'repository', None) is not None:
             raise ValueError('A Store already owns a repository; construct a separate Store instead.')
-        self.legacy_store = store
+        super().__init__(store)
         self.path = Path(store.data_file)
         if self.path.suffix.lower() not in ('.db', '.sqlite', '.sqlite3'):
             raise ValueError('SQLite requires an explicit .db/.sqlite/.sqlite3 path; JSON import is not supported.')

@@ -2,11 +2,17 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
+## M1.3-A · 2026-12-12
+
+M1.2 离线工程验收通过。基于 19d2927 将 JSON 与 SQLite 共同的 Store 读操作及变更准备提取到 StoreRepositoryModel，两个适配器独立持久化。[边界与验收证据](docs/architecture/m1-foundation.md#m13-a)与本检查点同提交。定向 224 项、完整 L3 1,263 项通过。已单独构建并核对正式 CalendarRuntime。
+
+双引擎政策、Schema、十二项数据安全门槛不变。M1.2 Windows L4 仍待隔离验收，存储政策切换前必须安排。M1.3-B 等待单独审批。
+
 ## M1.2 · 2026-12-12
 
-M1.1-A/B 已验收。自 e3651ce 起，主客户端仅构建 Electron，独立 Tk Repair 与 WindowProbe 共享依赖保留。当前检查点与本记录同提交。离线 L3 1,260/1,260、Node 35/35、Production 构建和实际包静态检查通过。未运行 Windows L4、真实投递、升级演练或 Live。详见[归档与验收](docs/architecture/m1-foundation.md#m12)和[逐项索引](docs/architecture/m12-tests.md)。
+M1.1-A/B 已验收。自 e3651ce 起，主客户端仅构建 Electron，独立 Tk Repair 与 WindowProbe 共享依赖保留。检查点为 19d2927。离线 L3 1,260/1,260、Node 35/35、Production 构建和实际包静态检查通过。未运行 Windows L4、真实投递、升级演练或 Live。详见[归档与验收](docs/architecture/m1-foundation.md#m12)和[逐项索引](docs/architecture/m12-tests.md)。
 
-正式发布资产保持原样。JSON / SQLite 政策和十二项安全门槛不变。M1.3-A 尚未授权。
+正式发布资产保持原样。JSON / SQLite 政策和十二项安全门槛不变。M1.2 未实施存储解耦。
 
 ## M1.1 · 基础架构收敛
 

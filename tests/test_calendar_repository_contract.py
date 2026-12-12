@@ -40,6 +40,19 @@ class RepositoryContractTests(TestCase):
                                  duration_days=3,end_as_ddl=True))
         return 'legacy-id'
 
+    def test_preparation_reuses_canonical_records_without_publishing_candidates(self):
+        self.seed()
+        token = self.repo.revision()
+        original = self.store.events[0]
+        added = replace(original, id='another')
+        prepared = self.repo._prepare_changes({'events': [original, added]})
+        self.assertIs(prepared['events'][0], original)
+        self.assertIsNot(prepared['events'][1], added)
+        added.title = 'caller edit'
+        self.assertEqual(prepared['events'][1].title, 'First')
+        self.assertIsNone(self.repo.get_event('another'))
+        self.assertEqual(self.repo.revision(), token)
+
     def test_empty_reads(self):
         self.assertEqual(self.repo.list_events(),[])
         self.assertIsNone(self.repo.get_event('missing'))

@@ -78,6 +78,33 @@ class SqliteSpecificTests(TestCase):
         return Event(identifier,'Synthetic','2026-11-20T23:59',has_time=False,
                      duration_days=3,skip_non_working_days=True,end_as_ddl=True)
 
+    def test_sqlite_round_trip_without_json_adapter(self):
+        # A clean interpreter prevents sys.modules from masking a transitive import.
+        import subprocess
+        import sys
+        code = """
+import sys
+sys.modules['desktop_calendar.storage.json_calendar_repository'] = None
+from pathlib import Path
+from calendar_core import Store, Event
+from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
+
+def open_store():
+    return Store(Path(sys.argv[1]), repository_factory=SqliteCalendarRepository)
+
+repo = open_store().repository
+commit = repo.apply_changes({'events': [Event('id', 'saved', '2026-11-20T12:00')]})
+repo.close()
+repo = open_store().repository
+try:
+    if repo.read_calendar_snapshot()['revision'] != commit.revision or repo.get_event('id').title != 'saved':
+        raise AssertionError('SQLite round trip failed')
+finally:
+    repo.close()
+"""
+        subprocess.run([sys.executable, '-B', '-c', code, str(self.path.with_name('standalone.sqlite3'))],
+                       check=True, timeout=30, cwd=Path(__file__).resolve().parents[1])
+
     def test_archived_theme_fallback_preserves_preferences_and_event(self):
         from desktop_preferences import normalize_theme_name
 
