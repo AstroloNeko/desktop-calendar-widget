@@ -4,9 +4,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-$build = Join-Path $root 'build/phase5/rc-1f12a12349924658bee79e56a9ebd083'
+$build = Join-Path $root 'build/phase5/rc-a4abc935f98f4d778b2e00ab57efa7c8'
 $archive = Join-Path $build 'release/DesktopCalendar-win64.zip'
-if ((Get-FileHash $archive).Hash -ne 'bc0163cd87db45eb325ec7105c7790419f037c5fe0497c38b8758f310316a7c9') { throw 'RC checksum mismatch' }
+if ((Get-FileHash $archive).Hash -ne 'b17fa661da8b5a4c244cc232f383521d16a042f7fbd1701ec4ee548bed7eacdf') { throw 'RC checksum mismatch' }
 if (Get-Process DesktopCalendar,CalendarRuntime -ErrorAction SilentlyContinue) { throw 'Exit the running calendar before manual acceptance.' }
 $qa = (New-Item -ItemType Directory (Join-Path $root ('build/phase5/manual-' + [guid]::NewGuid()))).FullName
 Expand-Archive -LiteralPath $archive -DestinationPath $qa
