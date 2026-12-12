@@ -172,7 +172,7 @@ def _verify(folder, profile, seal):
     manifest = json.loads(raw)
     _require(type(manifest['format']) is int and manifest['format'] == 1
              and manifest['profile'] == _profile_id(profile) and manifest['verified'] is True
-             and manifest['purpose'] in ('update', 'migration', 'import'))
+             and manifest['purpose'] in ('update', 'migration', 'import', 'before-downgrade'))
     for role in ('source', 'target'):
         release = manifest[role]
         _require(release['kind'] in ('source', 'zip', 'DesktopCalendar.exe', 'DesktopCalendarUpdater.exe')

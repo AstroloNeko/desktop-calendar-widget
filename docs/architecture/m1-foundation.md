@@ -132,3 +132,19 @@ A 检查点 6af7d2e。B 的实现、测试和本记录同提交。
 来源身份检查点 9657a2b。旧 JSON 无持久化回执；旧 SQLite 只以 bridge:<epoch>:<token> 读取回执。committed_revision 非空且旧 Renderer 将非 null 视作成功，不可用虚假版本表达拒绝。仅绑定两个库中完全相同、在目标快照最终 revision、完整事件请求摘要可重建的成功记录。缺失、被覆盖或有歧义就拒绝自动降级。当前后续内部写入的原始证据留在独立保护点。
 
 定向 5/5。正式包内嵌 Python 代码在隔离合成档案与临时 DPAPI 密文上连续两次识别新世代回执，拒绝重复提交，旧会话不能确认，历史 ready 操作读为 cancelled，聊天保留。RemoteWorker._intake 返回已有 submitted 任务，提醒引擎替身在早、中、晚均无发送。未操作生产绑定或真实通知。成组恢复另验。
+
+## M1.3-C · 成组交接与中断续作
+
+2026-12-13，历史执行保护检查点 f63d986。[操作说明与限制](m13-downgrade.md)。新增 before-downgrade 保护点与源码维护命令。沿用既有安装互斥、租约、见证与 RECOVERY_REQUIRED。全组验证前不撤销启动保护。无数据库 Schema、双引擎启动策略或发行版本变更。
+
+定向 8/8，含真实 Windows 文件占用、空间不足、错误凭据、保护点与恢复数据分离、续作及重复请求。另在合成档案执行 8 次子进程硬退出，正式包内历史代码 8 次拒绝，完成后连续两次读取通过。完整离线 L3 1,288 项通过，275.447 秒。记录位于 build/m13c/ 下的 crash.log、group3.log、l3.log。
+
+按 build_release.ps1 对应参数独立构建，逐一检查 EXE 入口和 PYZ。均包含 SQLite、生命周期、快照与来源验证，均未收集离线交接命令。Runtime 保留通知 DLL，Updater 保留快照生成与校验，Repair 仍委托已验证更新器。以下仅为本地验证 EXE，未生成新版正式发行资产。
+
+| 组件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| CalendarRuntime | 5546137 | 0d0d678d01c0619b112eac309faa2cd89367c25e28716eb47bed4ae62538b256 |
+| DesktopCalendarUpdater | 14727552 | c3c381522a8aca2245828fdac32bfa9dc1d98fcade7ab8f27e0e8953970409b6 |
+| DesktopCalendarRepair | 18253051 | 835382ae5381945002ebaf7769960e0d0de1cc2da54e1d3923a0c286fb11187b |
+
+M1.2 的 L4 清单及真实 v0.15.0 安装升级链未执行。两项均为 M1.3-D 政策切换的硬性前置条件。
