@@ -126,3 +126,9 @@ A 检查点 6af7d2e。B 的实现、测试和本记录同提交。
 基线 419aeee。M1.3-B 离线工程验收通过。v1 清单新增可选 source.components 和 origin_dpapi。安装来源包含主程序、Runtime、Updater、resources/app 全部资源、存在时的 app.asar 和解包目录。Windows 以本地 DPAPI 绑定完整清单，不能防御同一用户权限下的恶意代码。恢复必须另验独立固定的正式 ZIP 摘要及实际解压文件全集。旧 v1、源码运行或缺少凭据的快照保持可读，只做救援。
 
 已在 build/m13c 隔离目录复核已发布 0.15.0 与 M1.2 验证包。二者主程序摘要均以 c52354a6 开头，22 项业务指纹区分了 Runtime 和 Updater。正式 ZIP 匹配发布说明 b17fa661…，全树核对通过，开发包被拒绝。身份及相关更新定向 33/33。storage-capabilities.json 未变化。
+
+## M1.3-C · 历史执行保护
+
+来源身份检查点 9657a2b。旧 JSON 无持久化回执；旧 SQLite 只以 bridge:<epoch>:<token> 读取回执。committed_revision 非空且旧 Renderer 将非 null 视作成功，不可用虚假版本表达拒绝。仅绑定两个库中完全相同、在目标快照最终 revision、完整事件请求摘要可重建的成功记录。缺失、被覆盖或有歧义就拒绝自动降级。当前后续内部写入的原始证据留在独立保护点。
+
+定向 5/5。正式包内嵌 Python 代码在隔离合成档案与临时 DPAPI 密文上连续两次识别新世代回执，拒绝重复提交，旧会话不能确认，历史 ready 操作读为 cancelled，聊天保留。RemoteWorker._intake 返回已有 submitted 任务，提醒引擎替身在早、中、晚均无发送。未操作生产绑定或真实通知。成组恢复另验。
