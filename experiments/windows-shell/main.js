@@ -72,13 +72,22 @@ function installUpdate({updater,archive}){
     child.once('spawn',()=>{child.unref();resolve(true);setImmediate(()=>app.quit())})
   })
 }
+function appIconPath() {
+  return product && !entrySmoke ? path.join(process.resourcesPath,'app','calendar.ico') :
+    path.join(__dirname,'../../assets/calendar.ico')
+}
+const trayBadge = require('./tray-badge').createTrayBadgeController({
+  nativeImage,
+  iconPath: appIconPath(),
+  fallbackImage: () => nativeImage.createFromPath(process.execPath),
+})
 const shellSettings={
   startUpdate,
   installUpdate,
   revealGlobal:()=>show('global',true),
   prepare:bindings.prepare,
   registered:bindings.current,
-  remoteStatus(status){tray?.setToolTip(status?name+'\n'+status:name)},
+  remoteStatus(status,badge){trayBadge.update(tray,name,status,badge)},
   restore(bounds){
     for(const [target,win] of wins){
       const b=bounds[target]
@@ -225,17 +234,12 @@ async function startupSetting(action) {
   }
   if(ready&&!closing)makeTray()
 }
-function appIconPath() {
-  return product && !entrySmoke ? path.join(process.resourcesPath,'app','calendar.ico') :
-    path.join(__dirname,'../../assets/calendar.ico')
-}
 function makeTray() {
   if (tray) tray.destroy()
   tray = null
   try {
-    const icon = appIconPath()
-    tray = new Tray(fs.existsSync(icon) ? icon : nativeImage.createFromPath(process.execPath))
-    tray.setToolTip(name)
+    tray = new Tray(trayBadge.initialIcon())
+    trayBadge.attachTray(tray, name)
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: '显示 Compact', click: () => show('compact') },
       { label: '将 Compact 带到前台', click: () => show('compact', true) },

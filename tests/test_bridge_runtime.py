@@ -386,3 +386,337 @@ class BridgeTests(unittest.TestCase):
                     worker.join(timeout=5)
                     for folder in staged_paths:
                         shutil.rmtree(folder, ignore_errors=True)
+
+    @staticmethod
+    def _validate_proactive_schema(instance, schema=None, root=None):
+        import re
+        if root is None:
+            schema_path = Path(__file__).resolve().parents[1] / 'docs/proactive-notifications-v1.schema.json'
+            root = json.loads(schema_path.read_text(encoding='utf-8'))
+        if schema is None:
+            schema = root
+
+        def resolve_ref(ref):
+            assert ref.startswith('#/'), ref
+            node = root
+            for part in ref[2:].split('/'):
+                node = node[part]
+            return node
+
+        def check(val, node):
+            if '$ref' in node:
+                if not check(val, resolve_ref(node['$ref'])):
+                    return False
+            if 'type' in node:
+                t = node['type']
+                if t == 'object' and not isinstance(val, dict):
+                    return False
+                if t == 'array' and not isinstance(val, list):
+                    return False
+                if t == 'string' and not isinstance(val, str):
+                    return False
+                if t == 'boolean' and type(val) is not bool:
+                    return False
+                if t == 'integer' and (type(val) is bool or not isinstance(val, int)):
+                    return False
+            if 'const' in node and (type(val) is not type(node['const']) or val != node['const']):
+                return False
+            if 'enum' in node and not any(type(val) is type(opt) and val == opt for opt in node['enum']):
+                return False
+            if isinstance(val, str):
+                if 'minLength' in node and len(val) < node['minLength']:
+                    return False
+                if 'maxLength' in node and len(val) > node['maxLength']:
+                    return False
+                if 'pattern' in node and re.search(node['pattern'], val) is None:
+                    return False
+            if type(val) is int:
+                if 'minimum' in node and val < node['minimum']:
+                    return False
+                if 'maximum' in node and val > node['maximum']:
+                    return False
+            if isinstance(val, list):
+                if 'maxItems' in node and len(val) > node['maxItems']:
+                    return False
+                if 'items' in node and not all(check(item, node['items']) for item in val):
+                    return False
+            if isinstance(val, dict):
+                if 'required' in node and not all(k in val for k in node['required']):
+                    return False
+                props = node.get('properties', {})
+                if node.get('additionalProperties') is False and any(k not in props for k in val):
+                    return False
+                for k, sub in props.items():
+                    if k in val and not check(val[k], sub):
+                        return False
+            if 'not' in node and check(val, node['not']):
+                return False
+            if 'allOf' in node and not all(check(val, sub) for sub in node['allOf']):
+                return False
+            if 'anyOf' in node and not any(check(val, sub) for sub in node['anyOf']):
+                return False
+            if 'oneOf' in node and sum(1 for sub in node['oneOf'] if check(val, sub)) != 1:
+                return False
+            if 'if' in node:
+                if check(val, node['if']):
+                    if 'then' in node and not check(val, node['then']):
+                        return False
+                elif 'else' in node and not check(val, node['else']):
+                    return False
+            return True
+
+        return check(instance, schema)
+
+    def test_delivery_and_scheduled_notices_conform_to_proactive_schema(self):
+        from datetime import datetime, timedelta
+        from threading import RLock
+        from types import SimpleNamespace
+        from desktop_calendar.reminders.qq_reminders import QQReminderBackend
+
+        schema_path = Path(__file__).resolve().parents[1] / 'docs/proactive-notifications-v1.schema.json'
+        root = json.loads(schema_path.read_text(encoding='utf-8'))
+        req_schema = {'$ref': '#/$defs/proactiveNotificationRequest'}
+        valid_req = lambda payload: self._validate_proactive_schema(payload, req_schema, root)
+
+        # Regression guard: confirm pre-fix invalid combinations are rejected by the authoritative schema
+        bad_test_with_flag = {
+            'protocol_version': 1, 'notification_id': 'a' * 32, 'type': 'test', 'attempt': 1,
+            'account_id': 'acc-1', 'channel': 'qq',
+            'triggered_at': '2026-12-08T08:00:00+08:00', 'expires_at': '2026-12-08T08:02:00+08:00',
+            'private': True, 'count': 0, 'items': [], 'fallback_text': 'test', 'is_test': True, 'actions': [],
+        }
+        for kind in ('test', 'event', 'ddl', 'brief'):
+            base = dict(bad_test_with_flag, type=kind, notification_id='a' * (32 if kind == 'test' else 64))
+            del base['is_test']
+            with self.subTest(kind=kind):
+                self.assertTrue(valid_req(base))
+                self.assertTrue(valid_req(dict(base, is_test=False)))
+                self.assertEqual(valid_req(dict(base, is_test=True)), kind == 'brief')
+        self.assertFalse(valid_req(bad_test_with_flag))
+        bad_brief_hex32 = {
+            'protocol_version': 1, 'notification_id': 'b' * 32, 'type': 'brief', 'attempt': 1,
+            'account_id': 'acc-1', 'channel': 'qq',
+            'triggered_at': '2026-12-08T08:00:00+08:00', 'expires_at': '2026-12-08T08:02:00+08:00',
+            'private': False, 'count': 0, 'items': [],
+            'brief_counts': {'timed': 0, 'untimed': 0, 'unfinished': 0, 'upcoming': 0, 'overdue': 0},
+            'fallback_text': 'brief', 'is_test': True, 'actions': [],
+        }
+        self.assertFalse(valid_req(bad_brief_hex32))
+
+        win_calls = []
+        win_backend = Mock(events=queue.Queue())
+        win_backend.send.side_effect = lambda notice, title, text, actions: win_calls.append((notice, title, text, actions))
+
+        r = self.open(notification_backend=win_backend)
+        today = datetime.now().date().isoformat()
+        now_dt = datetime.now().replace(second=0, microsecond=0)
+        cursor = lambda: r.request('health', {})['cursor']
+        r.request('create', {'date': today, 'title': '敏感会议A', 'operation': 'schema-ev-1', 'cursor': cursor()})
+        r.request('create', {'date': today, 'title': '敏感DDL项', 'kind': 'ddl', 'color': '#E65D67', 'operation': 'schema-ev-2', 'cursor': cursor()})
+        done_ev = Event(id='done-ev-1', title='已完成事项', due=f'{today}T09:00', has_time=True, done=True)
+        r._call(lambda: r._core.events.commit(r._core.events.preview_upsert(done_ev), operation_id='schema-done-1'))
+
+        sent_payloads = []
+        http_client = Mock()
+        def capture_post(path, token, raw_bytes):
+            body = json.loads(raw_bytes.decode('utf-8'))
+            sent_payloads.append(body)
+            return {
+                'notification_id': body['notification_id'],
+                'account_id': body['account_id'],
+                'channel': 'qq',
+                'status': 'sent',
+                'outcome': 'sent',
+                'attempt': body.get('attempt', 1),
+            }
+        http_client.request.side_effect = capture_post
+
+        remote_state = SimpleNamespace(
+            condition=RLock(),
+            generation=1,
+            config=('https://example.test', 'worker-tok', '', 'acc-1'),
+            proactive_enabled=True,
+            proactive_actions=('acknowledge', 'view_items', 'snooze_10m', 'view_today', 'view_week', 'view_ddl'),
+            brief_context_version=1,
+            _current=lambda gen: gen == remote_state.generation,
+        )
+        qq = QQReminderBackend(lambda: remote_state, client_factory=lambda _url: http_client)
+        self.addCleanup(qq.close)
+        r.attach_delivery(qq, None)
+
+        def drain_qq(expected=1):
+            import time
+            deadline = time.monotonic() + 3
+            while qq.events.qsize() < expected and time.monotonic() < deadline:
+                time.sleep(0.005)
+            r.reminder_tick(datetime.now())
+
+        for ctx_ver in (0, 1):
+            remote_state.brief_context_version = ctx_ver
+            for priv in (False, True):
+                for slot in ('test', 'morning', 'evening'):
+                    s = r.request('settingsState', {})
+                    payload_arg = json.dumps({'brief': s['reminders']['brief'], 'private': priv})
+                    sent_payloads.clear()
+                    r.request('testDelivery', {'slot': slot, 'channel': 'qq', 'version': s['version'], 'payload': payload_arg})
+                    drain_qq()
+                    self.assertEqual(len(sent_payloads), 1)
+                    wire = sent_payloads[0]
+                    self.assertTrue(valid_req(wire), f'Invalid schema for slot={slot}, priv={priv}, ctx={ctx_ver}: {wire}')
+                    if slot == 'test':
+                        self.assertEqual(len(wire['notification_id']), 32)
+                        self.assertEqual(wire['type'], 'test')
+                        self.assertNotIn('is_test', wire)
+                        self.assertNotIn('测试测试', wire['fallback_text'])
+                    else:
+                        self.assertEqual(len(wire['notification_id']), 64)
+                        self.assertEqual(wire['type'], 'brief')
+                        self.assertIs(wire['is_test'], True)
+                        self.assertEqual(wire['actions'], [])
+                        if priv:
+                            self.assertEqual(wire['items'], [])
+                            self.assertNotIn('brief_counts', wire)
+                            self.assertNotIn('敏感', wire['fallback_text'])
+                            if 'brief_context' in wire:
+                                self.assertNotIn('completion', wire['brief_context'])
+
+        # Windows testDelivery title & lab-free formatting check
+        for slot, expected_title in (
+            ('test', '桌面月历 · 测试通知'),
+            ('morning', '桌面月历 · 晨间简报（测试）'),
+            ('evening', '桌面月历 · 晚间简报（测试）'),
+        ):
+            win_calls.clear()
+            r.delivery_tests.clear()
+            s = r.request('settingsState', {})
+            r.request('testDelivery', {
+                'slot': slot, 'channel': 'windows', 'version': s['version'],
+                'payload': json.dumps({'brief': s['reminders']['brief'], 'private': False}),
+            })
+            self.assertEqual(len(win_calls), 1)
+            self.assertEqual(win_calls[0][1], expected_title)
+
+        # Scheduled event, ddl, and morning/evening brief regression check (public & private)
+        for idx, priv in enumerate((False, True), 1):
+            day_str = (now_dt.date() + timedelta(days=idx)).isoformat()
+            sched_time = f'{day_str}T09:00'
+            ev_a = Event(id=f'sched-ev-{idx}', title=f'定时普通-{idx}', due=sched_time, has_time=True, reminder=0)
+            ev_b = Event(id=f'sched-ddl-{idx}', title=f'定时DDL-{idx}', due=sched_time, has_time=True, reminder=0, event_type='ddl')
+            r._call(lambda a=ev_a, b=ev_b, i=idx: (
+                r._core.events.commit(r._core.events.preview_upsert(a), operation_id=f'sched-op-a-{i}'),
+                r._core.events.commit(r._core.events.preview_upsert(b), operation_id=f'sched-op-b-{i}'),
+            ))
+            r._call(lambda p=priv: r._reminders.configure({
+                'enabled': True, 'windows': False, 'qq': True, 'private': p,
+                'brief': {'enabled': True, 'time': '08:00', 'evening_enabled': True, 'evening_time': '18:00',
+                          'windows': False, 'qq': True, 'send_empty': True},
+            }))
+            sent_payloads.clear()
+            tick_day = datetime.fromisoformat(f'{day_str}T08:05:00')
+            r._call(lambda t=tick_day: r._reminders.tick(t))
+            drain_qq(1)
+            tick_due = datetime.fromisoformat(f'{day_str}T09:00:00')
+            r._call(lambda t=tick_due: r._reminders.tick(t))
+            drain_qq(2)
+            tick_eve = datetime.fromisoformat(f'{day_str}T18:05:00')
+            r._call(lambda t=tick_eve: r._reminders.tick(t))
+            drain_qq(1)
+            self.assertGreaterEqual(len(sent_payloads), 4)
+            kinds_seen = {w['type'] for w in sent_payloads}
+            self.assertEqual(kinds_seen, {'brief', 'event', 'ddl'})
+            for wire in sent_payloads:
+                self.assertTrue(valid_req(wire), f'Scheduled payload failed schema (priv={priv}): {wire}')
+                self.assertEqual(len(wire['notification_id']), 64)
+                self.assertNotIn('is_test', wire)
+                if priv:
+                    self.assertEqual(wire['items'], [])
+                    self.assertNotIn('定时', wire['fallback_text'])
+
+    def test_qq_capability_persists_across_bridge_runtime_restart(self):
+        from datetime import datetime
+        from threading import RLock
+        from types import SimpleNamespace
+        from desktop_calendar.reminders.qq_reminders import QQReminderBackend
+        from desktop_calendar.remote_transport import StatusError
+
+        remote_state = SimpleNamespace(
+            condition=RLock(),
+            generation=1,
+            config=('https://example.test', 'worker-tok', '', 'acc-cap'),
+            proactive_enabled=True,
+            proactive_actions=(),
+            brief_context_version=1,
+            _current=lambda gen: gen == remote_state.generation,
+        )
+
+        # 1. Observe HTTP 404 -> capability persisted as False and read back after restart
+        r1 = BridgeRuntime(self.directory, self.changes.append, provider=self.provider, protector=self.protector, notification_backend=Mock(events=queue.Queue()))
+        try:
+            client_404 = Mock()
+            client_404.request.side_effect = StatusError(404, {'error': 'not_found'})
+            qq1 = QQReminderBackend(lambda: remote_state, client_factory=lambda _u: client_404)
+            r1.attach_delivery(qq1, None)
+            scope = qq1.binding().scope
+            s = r1.request('settingsState', {})
+            r1.request('testDelivery', {
+                'slot': 'test', 'channel': 'qq', 'version': s['version'],
+                'payload': json.dumps({'brief': s['reminders']['brief'], 'private': True}),
+            })
+            import time
+            deadline = time.monotonic() + 3
+            while qq1.events.empty() and time.monotonic() < deadline:
+                time.sleep(0.005)
+            r1.reminder_tick(datetime.now())
+            self.assertEqual(r1.request('deliveryTests', {})[-1]['status'], 'failed')
+            self.assertEqual(r1._reminders._state()['qq_capabilities'], {'scope': scope, 'available': False})
+        finally:
+            r1.stop()
+
+        r2 = BridgeRuntime(self.directory, self.changes.append, provider=self.provider, protector=self.protector, notification_backend=Mock(events=queue.Queue()))
+        try:
+            self.assertEqual(r2._reminders._state()['qq_capabilities'], {'scope': scope, 'available': False})
+            # Unverified backend reads persisted capability from storage
+            unverified_qq = Mock(thread=None)
+            unverified_qq.binding.return_value = QQReminderBackend(lambda: remote_state).binding()
+            unverified_qq.proactive_capability.return_value = None
+            r2.attach_delivery(unverified_qq, None)
+            self.assertEqual(r2._reminders.delivery.qq_status(), ('unsupported', scope))
+
+            # 2. Observe HTTP 200 sent -> capability persisted as True and read back after restart
+            client_200 = Mock()
+            def ok_post(_path, _tok, raw_bytes):
+                body = json.loads(raw_bytes.decode('utf-8'))
+                resp = {
+                    'notification_id': body['notification_id'],
+                    'account_id': body['account_id'],
+                    'channel': 'qq',
+                    'status': 'sent',
+                    'outcome': 'sent',
+                    'attempt': body.get('attempt', 1),
+                }
+                self.assertTrue(self._validate_proactive_schema(resp))
+                return resp
+            client_200.request.side_effect = ok_post
+            qq2 = QQReminderBackend(lambda: remote_state, client_factory=lambda _u: client_200)
+            r2.attach_delivery(qq2, None)
+            s2 = r2.request('settingsState', {})
+            r2.request('testDelivery', {
+                'slot': 'test', 'channel': 'qq', 'version': s2['version'],
+                'payload': json.dumps({'brief': s2['reminders']['brief'], 'private': True}),
+            })
+            deadline = time.monotonic() + 3
+            while qq2.events.empty() and time.monotonic() < deadline:
+                time.sleep(0.005)
+            r2.reminder_tick(datetime.now())
+            self.assertEqual(r2.request('deliveryTests', {})[-1]['status'], 'sent')
+            self.assertEqual(r2._reminders._state()['qq_capabilities'], {'scope': scope, 'available': True})
+        finally:
+            r2.stop()
+
+        r3 = self.open(notification_backend=Mock(events=queue.Queue()))
+        self.assertEqual(r3._reminders._state()['qq_capabilities'], {'scope': scope, 'available': True})
+        unverified_qq2 = Mock(thread=None)
+        unverified_qq2.binding.return_value = QQReminderBackend(lambda: remote_state).binding()
+        unverified_qq2.proactive_capability.return_value = None
+        r3.attach_delivery(unverified_qq2, None)
+        self.assertEqual(r3._reminders.delivery.qq_status(), ('available', scope))

@@ -77,6 +77,7 @@ class BridgeRuntime(HeadlessRuntime):
                         self._native_activation(value, now)
             for source in ('windows','qq'):
                 events = self.notice_submissions if source=='windows' else getattr(qq,'events',None)
+                qq_observed = False
                 for _ in range(32):
                     if events is None:
                         break
@@ -86,11 +87,17 @@ class BridgeRuntime(HeadlessRuntime):
                         break
                     key, attempt, status, reason = (*entry,'submitted','') if source=='windows' else entry
                     if source=='qq':
+                        qq_observed = True
                         key=key.removeprefix('brief-test:')
                     if key in self.delivery_tests:
                         self.delivery_tests[key] = {'channel':source,'status':status,'detail':str(reason)}
                     else:
                         engine.delivery.acknowledge(key,source,attempt,status,now,reason)
+                if qq_observed:
+                    try:
+                        engine.remember_qq_capability()
+                    except (OSError, ValueError, RuntimeError) as error:
+                        engine.error = str(error)
             delay=engine.tick(now)
             return min(delay,1000) if any(v['status']=='pending' for v in self.delivery_tests.values()) else delay
         return self._call(tick)
@@ -377,17 +384,22 @@ class BridgeRuntime(HeadlessRuntime):
                 if any(row['status']=='pending' and row['channel']==p['channel'] for row in self.delivery_tests.values()):
                     raise ValueError('上一条试发仍在处理中')
                 now=datetime.now()
-                notice=Notice(uuid4().hex,'test' if p['slot']=='test' else 'brief',now,now+timedelta(minutes=2),
-                    tuple({} for _ in items) if private else items,manual_test=True,brief_slot=p['slot'],
-                    progress=None if private else progress,brief_date=at.date())
+                is_channel_test = p['slot']=='test'
+                notice_key = uuid4().hex if is_channel_test else uuid4().hex+uuid4().hex
+                notice=Notice(notice_key,'test' if is_channel_test else 'brief',now,now+timedelta(minutes=2),
+                    () if is_channel_test else (tuple({} for _ in items) if private else items),
+                    manual_test=not is_channel_test,brief_slot='morning' if is_channel_test else p['slot'],
+                    progress=None if (private or is_channel_test) else progress,
+                    brief_date=None if is_channel_test else at.date())
                 if p['channel']=='qq':
                     qq=self._reminders.delivery.qq
                     binding=qq.binding() if qq else None
                     if not binding:
                         raise ValueError('请先启用并核验远程绑定')
-                    qq.send(notice,binding,private)
+                    qq.send(notice,binding,True if is_channel_test else private)
                 else:
-                    self._reminders.backend.send(notice,notice.title,notice.windows_summary(),[])
+                    win_title = '桌面月历 · 测试通知' if is_channel_test else f'桌面月历 · {notice.title}（测试）'
+                    self._reminders.backend.send(notice,win_title,notice.windows_summary(),[])
                 if len(self.delivery_tests)>=8:
                     oldest=next(k for k,v in self.delivery_tests.items() if v['status']!='pending')
                     del self.delivery_tests[oldest]

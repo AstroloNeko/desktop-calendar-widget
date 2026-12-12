@@ -100,7 +100,11 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
         runtime.on_notification = lambda action: emit(dict(method='notification.open',params=action))
         if getattr(provider, 'install_remote_fixture', None):
             provider.install_remote_fixture(core)
-        core.on_remote_status_change = lambda: emit(dict(method='remote.changed',params={'status':core.remote_tray_status()[1]}))
+        def emit_remote():
+            if subscribed:
+                badge, status = core.remote_tray_status()
+                emit(dict(method='remote.changed',params={'badge':badge,'status':status}))
+        core.on_remote_status_change = emit_remote
         from desktop_calendar.reminders.qq_reminders import QQReminderBackend
         from desktop_calendar.remote_transport import Client
         transport = core.remote.client_factory if core.remote else Client
@@ -374,6 +378,8 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                         subscribed = True
                     result = runtime.request(method, params)
                 emit(dict(id=rid,result=result))
+                if method == 'subscribe' and not params:
+                    emit_remote()
             except BrokenPipeError:
                 raise
             except OSError as exc:

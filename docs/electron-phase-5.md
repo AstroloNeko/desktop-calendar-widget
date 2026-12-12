@@ -179,3 +179,11 @@ Repair 修复检查点为 `67ec510`。静态检查上述 SHA-256 的 ZIP，正�
   - 复用已通过的 v0.14.0 JSON/SQLite 就地升级与异常档案保护、同版 Repair、恢复确认目标展示与跨版本 AI Pending 撤权、PERF-002 原生性能矩阵、本阶段记录的 8 次冷启动（中位数 `6,357.5 ms`）与 Modern/Slate 各 3 轮独立设置窗/聊天窗创建销毁资源回收数据，以及用户已通过的 12 项实机验收与 6 项产品收尾人工验收。
   - **默认离线隔离复验**：`./tools/windows_tests/start_phase5_rc.ps1`（自动校验 `bc0163cd...`，断网代理 + 独立目录 + 合成档案），可验证「设置中心 → 关于 → 检查更新」断网报错时主程序不退出，以及「修复或重装…」确认后唤起 `DesktopCalendarRepair.exe`。
   - **隔离联网人工验收**：`./tools/windows_tests/start_phase5_rc.ps1 -AllowNetwork`（独立安装目录 + 合成档案，仅解除测试脚本人为断网限制），由用户人工执行真实 AI 调用、设备激活绑定、远程查询、事项编辑与解绑，以及在线「检查更新」（当前线上最新 Release 为 `v0.14.0`，预期原地提示已是最新版本 `v0.15.0` 且不退出主程序）。测试全程不触碰生产用户档案、不自动消费激活码。
+
+### 2026-12-12 交接复验暂停 · 共享试发 Schema 条件
+
+基线 b16181e，Carbon 工作树已在 build/phase5/carbon-final/handover.zip 备份校验。隔离测试 test_delivery_and_scheduled_notices_conform_to_proactive_schema 捕获的 test 请求具备 32 位十六进制 ID、private=true、count=0、空 items/actions，省略 is_test。实际失败于 proactiveNotificationRequest.allOf[6]（docs/proactive-notifications-v1.schema.json 第 257 行）。该 if 只用 properties，字段缺席时也成立，then 要求 type=brief。以相同合法公共字段构造最小私密样本，test 使用 32 位 ID，event、ddl、brief 使用 64 位 ID，省略标志时前三者仅失败于此条件，显式 false 均通过，true 仅 brief 通过。未访问线上服务，无法据此判定生产端行为。
+
+建议经授权后协调共享契约维护者，仅在该 if 内增加 required 数组，要求 is_test 存在才判断 true。保持 v0.14.0 线上载荷，保留直接验证共享 Schema。当前未改共享文件或协议。测试夹具已补齐 Windows 事件队列、重启时通知后端及无工作线程替身。QQ 能力不可用及可用跨重启读取用例通过；设置与回执、托盘合成两组 Node 文件合计 6 项通过。完整报文矩阵、异常降级补验、冻结构建、最终 L3 与发行包验收待继续。
+
+已授权修正第 257 行条件，仅在 is_test 存在且为 true 时强制 brief 与空动作。四类报文 × 三种字段状态、实际试发和定时载荷定向测试通过。云端契约维护者须同步同一份 Schema，并用相同三态样本核对校验器，发布前记录云端对应提交。当前仅修改本地共享契约，未部署或调用云端。

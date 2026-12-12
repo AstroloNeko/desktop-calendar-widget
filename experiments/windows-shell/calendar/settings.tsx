@@ -133,6 +133,58 @@ function CheckField({name,label,checked}:{name:string;label:string;checked:boole
   )
 }
 
+export type StatusTone='ok'|'accent'|'warn'|'danger'|'neutral'
+
+export const DELIVERY_CHANNEL_LABELS:Record<string,string>={
+  windows:'Windows 通知',
+  qq:'QQ 通知',
+}
+
+export const DELIVERY_STATUS_LABELS:Record<string,string>={
+  pending:'待发送',
+  dispatching:'待发送 · 等待结果',
+  submitted:'Windows 已提交',
+  sent:'QQ 发送成功',
+  failed:'明确发送失败',
+  unknown:'发送结果不确定',
+  expired:'已过期',
+  cancelled:'已取消',
+  skipped:'无事项，已跳过',
+  rate_limited:'发送频率受限',
+  user_opt_out:'用户已关闭主动通知',
+}
+
+export function deliveryChannelLabel(channel:string):string{
+  return DELIVERY_CHANNEL_LABELS[channel]??channel
+}
+
+export function deliveryStatusLabel(code:string):string{
+  return DELIVERY_STATUS_LABELS[code]??code
+}
+
+export function deliveryStatusTone(code:string):StatusTone{
+  switch(code){
+    case 'sent':return 'ok'
+    case 'submitted':return 'accent'
+    case 'failed':
+    case 'rate_limited':
+    case 'user_opt_out':return 'danger'
+    case 'unknown':
+    case 'expired':return 'warn'
+    default:return 'neutral'
+  }
+}
+
+export function deliverySummaryTone(results:{status:string}[]):Exclude<StatusTone,'neutral'>|undefined{
+  if(!results.length)return undefined
+  const tones=results.map(r=>deliveryStatusTone(r.status))
+  if(tones.includes('danger'))return 'danger'
+  if(tones.includes('warn'))return 'warn'
+  if(tones.every(t=>t==='ok'))return 'ok'
+  if(tones.every(t=>t==='ok'||t==='accent'))return 'accent'
+  return undefined
+}
+
 function reminderTone(status:string,snoozed:boolean):'danger'|'warn'|'ok'|'neutral'{
   if(snoozed)return 'warn'
   if(/失败|已错过|停止|不确定|拒收|限流/.test(status))return 'danger'
@@ -149,7 +201,8 @@ type BriefPreviewData={slot:string;at:string;count:number;titles:string[];progre
 type DeliveryResult={channel:string;status:string;detail:string}
 
 export default function Settings({close,date,standalone=false}:{close:()=>void;date:string;standalone?:boolean}){
-  const [state,set]=useState<SettingsState>(),[tab,pick]=useState<TabId>('外观'),[message,notice]=useState(''),[busy,wait]=useState(false)
+  const [state,set]=useState<SettingsState>(),[tab,pick]=useState<TabId>('外观'),[message,setMessage]=useState(''),[messageTone,setMessageTone]=useState<Exclude<StatusTone,'neutral'>>(),[busy,wait]=useState(false)
+  function notice(text:string,tone?:Exclude<StatusTone,'neutral'>){setMessage(text);setMessageTone(tone)}
   const [startDate,setStartDate]=useState(date),[end,setEnd]=useState(date)
   const [day,setDay]=useState<Awaited<ReturnType<typeof client.day>>>()
   const [monthMarks,setMonthMarks]=useState<{date:string;kind:'leave'|'holiday';label:string}[]>([])
@@ -247,11 +300,19 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
         const updateReceipt=result&&typeof result==='object'&&'newer' in result&&'tag' in result
           ?(result as {newer:boolean;tag:string;current:string})
           :null
-        const receipt=(result as {bindingResult?:{message:string}}|null)?.bindingResult
-        notice(receipt?.message || (updateReceipt?(updateReceipt.newer?`发现新版本 ${updateReceipt.tag}`:`当前已是最新版本 v${updateReceipt.current}`):(result===false?'操作未执行':success)))
+        const receipt=(result as {bindingResult?:{code?:string;message:string}}|null)?.bindingResult
+        if(receipt?.message){
+          notice(receipt.message,receipt.code?'danger':'ok')
+        }else if(updateReceipt){
+          notice(updateReceipt.newer?`发现新版本 ${updateReceipt.tag}`:`当前已是最新版本 v${updateReceipt.current}`,updateReceipt.newer?'accent':'ok')
+        }else if(result===false){
+          notice('操作未执行','warn')
+        }else{
+          notice(success,'ok')
+        }
       }
     }catch(e){
-      if(active.current)notice(String(e))
+      if(active.current)notice(String(e),'danger')
     }finally{
       locked.current=false;if(active.current)wait(false)
     }
@@ -899,7 +960,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                             )
                           }}
                         >
-                          试发 {channel==='windows'?'Windows 替身通知':'QQ'}
+                          试发 {channel==='windows'?'Windows 通知':'QQ 通知'}
                         </button>
                       ))}
                       <button
@@ -910,10 +971,13 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                             const results=await client.deliveries()
                             if(active.current){
                               setDeliveryResults(results)
-                              notice(results.map(r=>[r.channel,r.status,r.detail].join(' ')).join(' · ')||'暂无试发')
+                              notice(
+                                results.map(r=>[deliveryChannelLabel(r.channel),deliveryStatusLabel(r.status),r.detail].filter(Boolean).join(' · ')).join(' ｜ ')||'暂无试发',
+                                deliverySummaryTone(results)
+                              )
                             }
                           }catch(e){
-                            if(active.current)notice(String(e))
+                            if(active.current)notice(String(e),'danger')
                           }
                         }}
                       >
@@ -924,9 +988,9 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                       <div className="delivery-results">
                         {deliveryResults.length>0?deliveryResults.map((r,i)=>(
                           <div key={i} className="delivery-row">
-                            <span className="status-pill" data-tone="accent">{r.channel}</span>
-                            <span className="status-pill" data-tone={/失败|错误/.test(r.status)?'danger':/成功|已提交/.test(r.status)?'ok':'neutral'}>
-                              {r.status}
+                            <span className="status-pill" data-tone="neutral">{deliveryChannelLabel(r.channel)}</span>
+                            <span className="status-pill" data-tone={deliveryStatusTone(r.status)}>
+                              {deliveryStatusLabel(r.status)}
                             </span>
                             <span className="delivery-detail">{r.detail}</span>
                           </div>
@@ -1505,7 +1569,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
               role="status"
               aria-live="polite"
               className="settings-status"
-              data-tone={/失败|错误|无效|变化|未启动|未执行|未完成|无法|重试|待核对|停用|过多/.test(message)?'danger':/已保存|已即时应用|已将|已清除|已移除|已完成|通过|已复制|已读取|已重新读取|已取消|已重置|绑定完成|已解绑|当前已是最新版本|发现新版本|已打开|正在启动更新器/.test(message)?'ok':undefined}
+              data-tone={messageTone??(/失败|错误|无效|变化|未启动|未执行|未完成|无法|重试|待核对|停用|过多/.test(message)?'danger':/已保存|已即时应用|已将|已清除|已移除|已完成|通过|已复制|已读取|已重新读取|已取消|已重置|绑定完成|已解绑|当前已是最新版本|发现新版本|已打开|正在启动更新器/.test(message)?'ok':undefined)}
             >{message||(instantTab?'本页操作实时生效，无需关闭设置窗口':'')}</output>
             <div className="settings-footer-actions">
               <button

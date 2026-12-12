@@ -254,7 +254,7 @@
           }
         },
         {
-          "if": { "properties": { "is_test": { "const": true } } },
+          "if": { "required": ["is_test"], "properties": { "is_test": { "const": true } } },
           "then": {
             "properties": {
               "type": { "const": "brief" },

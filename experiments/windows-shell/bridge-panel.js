@@ -35,7 +35,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
     if (panel && !panel.isDestroyed()) panel.webContents.send(channel, data)
     if (calendar && !calendar.isDestroyed()) calendar.webContents.send(channel, data)
   }
-  bridge.on('remote',data=>{shellSettings?.remoteStatus(data.status);publish('remote-change',data)})
+  bridge.on('remote',data=>{shellSettings?.remoteStatus(data.status,data.badge);publish('remote-change',data)})
   bridge.on('agent',()=>publish('agent-change',{}))
   bridge.on('update-progress',data=>publish('update-progress',data))
   bridge.on('open-notification',action=>{

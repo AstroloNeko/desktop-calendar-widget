@@ -168,3 +168,111 @@ test('shortcut reservation collision releases only new keys and keeps old callba
   osKeys.get('Ctrl+Alt+J')()
   assert.deepEqual(dispatched,['assistant','global'])
 })
+
+test('multi-DPI tray status badge preserves top artwork, renders white ring, and coalesces updates',()=>{
+  const fsSync=require('node:fs')
+  const {
+    BADGE_COLORS,TRAY_SCALES,extractIcoPngFrames,decodeRgbaPng,overlayDotRgba,createTrayBadgeController,
+  }=require('./tray-badge')
+  const icoPath=path.join(__dirname,'../../assets/calendar.ico')
+  const frames=extractIcoPngFrames(fsSync.readFileSync(icoPath))
+  for(const [size] of TRAY_SCALES){
+    assert.equal(frames.has(size),true,`missing ${size}px PNG frame in calendar.ico`)
+    for(const [name,rgb] of Object.entries(BADGE_COLORS)){
+      const pixels=Buffer.alloc(size*size*4)
+      for(let i=0;i<size*size;i++){
+        pixels[i*4]=0x0F;pixels[i*4+1]=0x17;pixels[i*4+2]=0x2A;pixels[i*4+3]=0xFF
+      }
+      overlayDotRgba(pixels,size,rgb)
+      // Top half of artwork is untouched
+      for(let i=0;i<size*Math.floor(size/2);i++){
+        assert.deepEqual([...pixels.subarray(i*4,i*4+4)],[0x0F,0x17,0x2A,0xFF],`${name}@${size}`)
+      }
+      let hasCenter=false,hasWhiteRing=false
+      const r=(rgb>>16)&0xFF,g=(rgb>>8)&0xFF,b=rgb&0xFF
+      for(let i=size*Math.floor(size/2);i<size*size;i++){
+        const [pr,pg,pb,pa]=pixels.subarray(i*4,i*4+4)
+        if(pr===r&&pg===g&&pb===b&&pa===0xFF)hasCenter=true
+        if(pr===0xFF&&pg===0xFF&&pb===0xFF&&pa===0xFF)hasWhiteRing=true
+      }
+      assert.equal(hasCenter,true,`missing badge fill for ${name}@${size}`)
+      assert.equal(hasWhiteRing,true,`missing white outline for ${name}@${size}`)
+    }
+  }
+
+  let createdImages=0
+  const fakeNativeImage={
+    createEmpty(){
+      createdImages++
+      const reps=[]
+      return {
+        reps,
+        addRepresentation(rep){
+          const png=Buffer.from(rep.dataURL.slice('data:image/png;base64,'.length),'base64')
+          const decoded=decodeRgbaPng(png)
+          assert.equal(decoded.width,rep.width)
+          assert.equal(decoded.height,rep.height)
+          reps.push(rep)
+        },
+      }
+    },
+  }
+  const controller=createTrayBadgeController({
+    nativeImage:fakeNativeImage,
+    iconPath:icoPath,
+    fallbackImage:()=>'fallback',
+  })
+  const imageCalls=[],tipCalls=[]
+  const tray={setImage:img=>imageCalls.push(img),setToolTip:tip=>tipCalls.push(tip)}
+  controller.attachTray(tray,'DesktopCalendar')
+  assert.deepEqual(tipCalls,['DesktopCalendar'])
+  assert.equal(imageCalls.length,0)
+
+  controller.update(tray,'DesktopCalendar','远程服务：实时在线','green')
+  controller.update(tray,'DesktopCalendar','远程服务：实时在线\n最近处理：10:00','green')
+  assert.equal(imageCalls.length,1)
+  assert.equal(imageCalls[0].reps.length,TRAY_SCALES.length)
+  assert.equal(tipCalls.length,3)
+
+  controller.update(tray,'DesktopCalendar','远程服务：正在重新连接','yellow')
+  controller.update(tray,'DesktopCalendar','远程服务：实时在线','green')
+  controller.update(tray,'DesktopCalendar','','')
+  assert.equal(imageCalls.length,4)
+  assert.equal(imageCalls[3],icoPath)
+  assert.equal(createdImages,2) // cached green & yellow multi-DPI images
+
+  // Recreated tray (e.g. Explorer restart) inherits active badge and tooltip immediately
+  controller.update(tray,'DesktopCalendar','远程服务：绑定已失效，请重新绑定','red')
+  const recreatedTips=[]
+  const recreatedTray={setImage(){},setToolTip:t=>recreatedTips.push(t)}
+  const initialImg=controller.initialIcon()
+  assert.equal(initialImg.reps.length,TRAY_SCALES.length)
+  controller.attachTray(recreatedTray,'DesktopCalendar')
+  assert.deepEqual(recreatedTips,['DesktopCalendar\n远程服务：绑定已失效，请重新绑定'])
+})
+
+test('tray falls back to product artwork on composition or Shell errors',()=>{
+  const {createTrayBadgeController}=require('./tray-badge')
+  const iconPath=path.join(__dirname,'../../assets/calendar.ico')
+  const create=options=>createTrayBadgeController({iconPath,fallbackImage:()=>null,...options})
+  for(const nativeImage of [
+    {createEmpty(){throw Error('decode failed')}},
+    {createEmpty:()=>({addRepresentation(){},isEmpty:()=>true})},
+  ]){
+    const controller=create({nativeImage})
+    controller.update(null,'Calendar','offline','gray')
+    assert.equal(controller.initialIcon(),iconPath)
+  }
+  const controller=create({nativeImage:{createEmpty:()=>({addRepresentation(){}})}})
+  const images=[]
+  const tray={setToolTip(){},setImage(image){
+    if (!images.length && image!==iconPath)throw Error('Shell rejected native image')
+    images.push(image)
+  }}
+  controller.update(tray,'Calendar','disabled','gray')
+  assert.equal(images[0],iconPath)
+  controller.update(tray,'Calendar','disabled','gray')
+  assert.equal(typeof images[1],'object')
+  controller.update(tray,'Calendar','','unknown-value')
+  assert.equal(images[2],iconPath)
+})

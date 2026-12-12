@@ -1528,6 +1528,14 @@ main.standalone-settings-host {
   color: var(--success-fg);
 }
 
+.settings-center .settings-status[data-tone="accent"] {
+  color: var(--accent);
+}
+
+.settings-center .settings-status[data-tone="warn"] {
+  color: var(--urgent-fg);
+}
+
 .settings-center .settings-status[data-tone="danger"] {
   color: var(--danger-fg);
 }
