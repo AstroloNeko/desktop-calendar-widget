@@ -1,16 +1,16 @@
 # Desktop Calendar 项目状态
 
-当前发布版本为 v0.14.0，上一正式版为 `v0.13.1`（`adfc4af`）。发布从 `codex/v0140-integration` 和本地工作树 `build/v0140-integration` 完成。客户端功能来自 `133b3ff`，GitHub 主线治理来自 `05ece56`。云端运行时代码基线为 `a2b1d59`，由云端负责人维护。
+当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
-## Electron Phase 5 · v0.15.0 RC（2026-12-12，待联网人工验收）
+## Electron Phase 5 · v0.15.0 GO（2026-12-12）
 
 产品冻结于 `150dec0801e81e217d7c7863e20b4004ca06a409`，完整 L3 通过 1,586 项。Production 包位于 `build/phase5/rc-a4abc935f98f4d778b2e00ab57efa7c8/release/`。
 
 - `DesktopCalendar-win64.zip` 为 224,478,647 字节，SHA-256 `b17fa661da8b5a4c244cc232f383521d16a042f7fbd1701ec4ee548bed7eacdf`。解压 241 个文件，共 466,074,084 字节。
 - `DesktopCalendarRepair.exe` 为 18,257,530 字节，SHA-256 `7e9160e2e5317eaca4309e40f2926986044d5e8aaddcb3871413df0d49455932`。
-- 使用 `./tools/windows_tests/start_phase5_rc.ps1` 启动隔离档案。仅由用户在联网隔离环境使用 `-AllowNetwork` 复验 QQ 通道、晨间和晚间试发、隐私模式、重启后的能力状态及托盘角标。发布前须确认云端共享契约提交并取得发布授权。
+- 用户确认最终 RC 联网人工验收全部通过，云端契约兼容性已确认，并授权发布。直接使用验收原件，未重新构建。
 
-[协议同步、验证边界与历史证据](docs/electron-phase-5.md)。本轮未访问生产服务，未推送、打标签或发布。
+[正式发布说明](docs/releases/v0.15.0.md) · [Phase 5 验收记录](docs/electron-phase-5.md)
 
 ### 历史候选包 a5ba1d7（已由 150dec0 取代）
 
