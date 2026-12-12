@@ -1,0 +1,54 @@
+# M1.1 依赖冻结、测试映射与交接
+
+## M1.1-A · 2026-12-12
+
+基准为 v0.15.0 的附注标签，解引用到 4447fbcf2c37c1aece06f90a25b9c240ac56bfbc。产品冻结于 150dec0，发行包摘要与 1,586 项离线结果见 [Phase 5](../electron-phase-5.md)。保留标签、已发布资产、原始验收记录、PERF-001/002 与封存主题。用 git show v0.15.0:路径 读取旧实现，无需切换工作树。
+
+### 正式入口和保留边界
+
+以下路径相对仓库根。Shell 指 experiments/windows-shell/，包内目录指 desktop_calendar/ 下的同名目录。
+
+| 消费者 | 入口、共享依赖与处置 | 必须保留的验证 |
+| --- | --- | --- |
+| Electron | build_release.ps1 -ElectronRC → Shell/product-main.js、main.js、桥接脚本和 calendar/。无该参数的 app.py 构建仍在，待 M1.2 审批 | test-bridge-modes.js、test-settings.js、前端模型测试、正式包入口检查 |
+| CalendarRuntime | Shell/product_backend.py → backend.py → bridge_runtime.py → calendar_runtime.py、desktop_storage_startup.py、Store、History、Services、Agent、提醒、远程与存储。保留 desktop_backup.py、data_backup.py、data_compat.py | test_bridge_runtime.py、test_calendar_runtime.py、test_bridge_chat.py、test_desktop_storage_startup.py、test_backup_recovery_integration.py |
+| 日历与设置 | calendar_flow_layout.py、timeline_model.py、schedule_drag.py、event_search.py、desktop_preferences.py、keyboard_shortcuts.py、global_hotkey.py 仍服务 Bridge | test_bridge_projection.py、test_bridge_workspace.py、test_bridge_editor.py、test_global_hotkey.py |
+| Windows | Shell/window_probe.py → update_state 和 win_integration.product_autostart → dpi_utils.py。后者有 Tk Canvas 类型定义，禁止全局排除 tkinter。product_backend.py → notification_backend.py → native_notifications.py 与通知 DLL | test_dpi_utils.py、test_window_behavior.py、test_native_notifications.py、test_notification_backend.py。登录自启、焦点、托盘、通知点击需独立 L4 |
+| Updater | updater.py、updates/install_target.py、update_storage_guard.py、update_payload.py、StorageLifecycle.update_source、两种保护备份和 storage-capabilities.json 均保留 | test_update_manager.py、test_update_compatibility.py、真实历史包升级验收 |
+| Repair | repair_launcher.py 保留 Tk、dpi_utils.py、ui/ui_theme.py、updates/release_notes_ui.py 与目标 Updater 交接。提取 dialog_geometry 后无需借道 update_dialog.py。保留 themed_controls.py 直至其余消费者退役 | test_repair_launcher.py、test_release_history.py、test_update_dialog.py。独立 EXE 与实窗另验 |
+
+### 待退役清单与测试分流
+
+以下仅为候选，不批准删除。表中测试文件相对 tests/，覆盖全部 17 个直接导入 app 的模块。先逐条转移混合用例中的业务断言，再考虑封存纯 Tk 断言。对应测试是复核入口，不代表已证明逐项等价。
+
+| 待退役模块 | 直接依赖 app 的测试 | 接替验证与边界 |
+| --- | --- | --- |
+| app.py、app_lifecycle.py、storage_startup_ui.py、tray_icon.py、tray_badge.py、view_mode.py、global_hotkey_ui.py | test_frameless_global.py、test_window_behavior.py、test_tray_lifecycle.py | 保留系统策略与几何断言，Shell/test-settings.js 角标、热键及 L4 实窗 |
+| global_view/、search_palette_ui.py、event_selection.py | test_global_search_ui.py、test_schedule_drag_ui.py、test_perf001_regressions.py | 工作台搜索、拖拽和 Flow 由 Bridge 与模型验证，保留历史性能基线 |
+| bulk_ui.py、habit_ui.py | test_bulk_events.py、test_calendar_mutation_service.py、test_event_command_ui.py、test_event_input.py、test_day_detail_habit_label.py | 服务事务、输入、Undo、Habit 标签分别保留在业务和投影测试 |
+| reminders/reminder_center.py、reminder_ui.py、reminder_widgets.py | test_reminder_routing.py | 保留投递路由和通知点击定位，不删除引擎、台账或远程通道 |
+| ui/interaction_visuals.py、ui/ui_draw.py | test_interaction_polish.py、test_ui_theme.py | 保留主题兼容与 Repair 依赖，旧绘制断言单独归档 |
+| backup_ui.py、updates/update_dialog.py 中旧主程序弹窗 | test_release_history.py、test_update_dialog.py、test_update_compatibility.py | 保留日志解析、几何、历史读者及安装安全测试，另核对 test_backup_ui.py |
+
+其他间接消费者包括 assistant/calendar_chat_ui.py 与 tk_dispatcher.py（test_calendar_chat.py 的调度测试），工具包括 tools/benchmark_perf001.py、check_calendar_chat.py、check_desktop_storage.py 等。M1.2 前还须核查动态导入、tools/check_*、Windows 工具及 README 启动命令，不以静态引用为唯一删除依据。
+
+### M1 数据安全硬性验收条件
+
+1. 同一档案任一时刻仅有一个权威活动数据源。
+2. 已激活 SQLite 永不静默回退 JSON。
+3. 未经确认不得自动迁移历史 JSON。
+4. 权威不明时禁止初始化空档案。
+5. 安装、迁移、恢复与回滚均遵守档案独占租约。
+6. 迁移确认绑定原文件身份和摘要，执行时复核。
+7. 保护快照验证完成前禁止覆盖原数据。
+8. 替换数据后旧会话、旧游标与旧 Pending 失效。
+9. 快照恢复不得复活已撤销的 Agent 执行权。
+10. 不重放结果未知的操作来修复状态。
+11. 降级须配对历史程序版本与对应完整快照。
+12. 不建立 SQLite 到历史 JSON 的反向同步。
+
+以上为后续验收门槛。完整升级快照与降级能力尚未实施。保留现行 JSON / SQLite 政策、历史导入及 Format 1/2 恢复。SQLite 仍继承 JsonCalendarRepository，不得提前删除父类或改写旧更新器校验的能力声明。
+
+### 交接规则
+
+A 只冻结映射。B 仅调整调度、共享几何与 Tk 启停边界。每个单元独立提交，以 PROJECT_STATE.md 和 git log 为准。Carbon 接手前核对 HEAD、工作区和授权范围，保留用户修改，禁止并行写入。M1.2 及后续单元分别审批。

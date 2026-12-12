@@ -2,6 +2,10 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
+## M1.1 · 基础架构收敛
+
+- 2026-12-12 A 完成[依赖冻结、测试映射与十二项安全门槛](docs/architecture/m1-foundation.md)。核对 v0.15.0 标签、正式入口与直接引用 app 的 17 个测试模块。尚未退役任何模块。
+
 ## Electron Phase 5 · v0.15.0 GO（2026-12-12）
 
 产品冻结于 `150dec0801e81e217d7c7863e20b4004ca06a409`，完整 L3 通过 1,586 项。Production 包位于 `build/phase5/rc-a4abc935f98f4d778b2e00ab57efa7c8/release/`。
