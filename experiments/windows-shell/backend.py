@@ -300,6 +300,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                     reviewed = None
                     action = params['action']
                     path = runtime._store.data_file if action == 'upgrade' else Path(params['path'])
+                    reviewed_identity = path.stat()
                     fingerprint = digest(path)
                     if action == 'restore':
                         if runtime.storage_session.sqlite:
@@ -316,7 +317,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                             raise ValueError('当前档案无法升级')
                     else:
                         raise ValueError('无效文件操作')
-                    reviewed = (action,path,fingerprint,runtime.request('health',{})['cursor'])
+                    reviewed = (action,path,fingerprint,reviewed_identity,runtime.request('health',{})['cursor'])
                     result = dict(source=str(path.resolve()), profile=str(runtime.storage_session.manager.root),
                                   storage='SQLite' if runtime.storage_session.sqlite else 'JSON')
                 elif method == 'storageApply' and not params:
@@ -325,7 +326,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                     try:
                         if not reviewed:
                             raise ValueError('请先检查数据文件')
-                        action,path,fingerprint,cursor = reviewed
+                        action,path,fingerprint,reviewed_identity,cursor = reviewed
                         reviewed = None
                         chat.close()
                         manager = runtime.storage_session.manager
@@ -340,12 +341,13 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                             if runtime.final_cursor != cursor:
                                 raise ValueError('停止服务期间档案已变化，请重新核对')
                             if action == 'import':
-                                manager.import_legacy_json(path, authorize_import=True, expected_source_hash=fingerprint)
+                                manager.import_legacy_json(path, authorize_import=True, expected_source_hash=fingerprint,
+                                                           expected_identity=reviewed_identity)
                             else:
                                 if directory is None:
                                     from desktop_storage_startup import StartupOptions
                                     manager = StartupOptions(upgrade_storage=True).manager()
-                                manager.migrate(expected_source_hash=fingerprint)
+                                manager.migrate(expected_source_hash=fingerprint, expected_identity=reviewed_identity)
                             emit(dict(id=rid,result=True))
                         except Exception as exc:
                             emit(dict(id=rid,error=dict(code=-32000,message=str(exc)[:200])))

@@ -2,11 +2,17 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
+## M1.3-B · 2026-12-12
+
+M1.3-A 已验收。基于 1349034 完成[完整升级快照 v1](docs/architecture/m13-upgrade-snapshots.md)，与本记录同提交。目标 Updater、显式 JSON 迁移及导入空 SQLite 已接入。普通备份和原件保护继续保留。双引擎政策、Schema、存储状态转换、版本及更新能力声明不变。
+
+完整 L3 1,273 项和设置中心 Node 6 项通过。Runtime、Updater、Repair 隔离构建及包内检查通过。[证据与限制](docs/architecture/m1-foundation.md#m13-b)。旧版标签源码已验证暂存兼容性，M1.2 Windows L4 与真实 v0.15.0 更新链仍待隔离验收。未提供降级恢复入口，M1.3-C 待单独批准。
+
 ## M1.3-A · 2026-12-12
 
 M1.2 离线工程验收通过。基于 19d2927 将 JSON 与 SQLite 共同的 Store 读操作及变更准备提取到 StoreRepositoryModel，两个适配器独立持久化。[边界与验收证据](docs/architecture/m1-foundation.md#m13-a)与本检查点同提交。定向 224 项、完整 L3 1,263 项通过。已单独构建并核对正式 CalendarRuntime。
 
-双引擎政策、Schema、十二项数据安全门槛不变。M1.2 Windows L4 仍待隔离验收，存储政策切换前必须安排。M1.3-B 等待单独审批。
+双引擎政策、Schema、十二项数据安全门槛不变。M1.2 Windows L4 仍待隔离验收，存储政策切换前必须安排。M1.3-A 检查点为 1349034。
 
 ## M1.2 · 2026-12-12
 

@@ -218,6 +218,14 @@ class StorageLifecycle:
 
     def _finish(self,state):
         self._verify_source(state)
+        if 'upgrade_snapshot' in state:
+            from desktop_calendar.storage.upgrade_snapshot import FOLDER, verify_snapshot
+            saved = verify_snapshot(self.root / FOLDER / state['upgrade_snapshot'], self.root)
+            if state['operation'] == 'import_json':
+                if saved['purpose'] != 'import' or saved['storage']['epoch'] != state['previous_epoch']:
+                    raise LifecycleError('import_snapshot_mismatch')
+            elif saved['purpose'] != 'migration' or saved['files']['profile/calendar_data.json']['sha256'] != state['source_hash']:
+                raise LifecycleError('migration_snapshot_mismatch')
         if state.get('operation') in ('restore','import_json','disaster_restore') and not state.get('journals_retired'):
             self.retire_journals()
             state = dict(state, journals_retired=True)
@@ -239,10 +247,12 @@ class StorageLifecycle:
         candidate.unlink(missing_ok=True)
         return state
 
-    def migrate(self, *, expected_source_hash=None):
+    def migrate(self, *, expected_source_hash=None, expected_identity=None):
         if self.existing_only:raise LifecycleError('production_migration_disabled')
-        with self.lease():
+        with self.lease() as lease:
             state=self._read()
+            if expected_identity and not os.path.samestat(expected_identity, self._path('calendar_data.json').stat()):
+                raise LifecycleError('source_changed')
             if state['state']=='ACTIVE':raise LifecycleError('already_active')
             if expected_source_hash is not None and state['state'] in ('STAGED','ACTIVATING') and state.get('source_hash') != expected_source_hash:
                 raise LifecycleError('source_changed')
@@ -252,10 +262,15 @@ class StorageLifecycle:
             if not validation.valid:raise LifecycleError('invalid_source')
             if expected_source_hash is not None and validation.source['sha256'] != expected_source_hash:
                 raise LifecycleError('source_changed')
+            from desktop_calendar.storage.upgrade_snapshot import create_snapshot
+            reviewed = expected_identity or source.stat()
+            snapshot = create_snapshot(self, lease, 'migration', expected_json=validation.source['sha256'])
+            if not os.path.samestat(reviewed, source.stat()):
+                raise LifecycleError('source_changed')
             token=uuid.uuid4().hex
             if not self.witness.exists():durable_new(self.witness,b'Explicit isolated storage lifecycle v1\n')
             previous_journal = state.get('journal_epoch')
-            state=dict(format=1,state='PREPARING',operation='migration',epoch=token,source=source.name,
+            state=dict(format=1,state='PREPARING',operation='migration',epoch=token,upgrade_snapshot=snapshot.name,source=source.name,
                 source_identity=[source.stat().st_dev,source.stat().st_ino],
                 source_hash=validation.source['sha256'],source_schema=validation.source['json_schema'],
                 protection='original-'+token+'.json',database='calendar-'+token+'.sqlite3',
@@ -357,12 +372,12 @@ class StorageLifecycle:
         return self._replace_sqlite(previous, path, token, candidate, identity,
             operation='restore', reminder_replay_reviewed=reminder_replay_reviewed)
 
-    def import_legacy_json(self, source, *, authorize_import=False, expected_source_hash=None):
+    def import_legacy_json(self, source, *, authorize_import=False, expected_source_hash=None, expected_identity=None):
         """Import a complete legacy snapshot into a genuinely empty SQLite calendar."""
         if not authorize_import or not expected_source_hash:
             raise LifecycleError('json_import_requires_explicit_review')
         from desktop_calendar.storage.calendar_disaster_recovery import candidate_from_legacy_json, read_reviewed_json
-        with self.lease():
+        with self.lease() as lease:
             previous,path,factory=self._select()
             if factory is None:
                 raise LifecycleError('sqlite_not_active')
@@ -372,13 +387,17 @@ class StorageLifecycle:
                     raise LifecycleError('json_import_requires_empty_sqlite')
             finally:
                 store.repository.close()
+            if expected_identity and not os.path.samestat(expected_identity, Path(source).stat()):
+                raise LifecycleError('source_changed')
             data = read_reviewed_json(source, expected_source_hash)
+            from desktop_calendar.storage.upgrade_snapshot import create_snapshot
+            snapshot = create_snapshot(self, lease, 'import')
             token = uuid.uuid4().hex
             candidate,identity = candidate_from_legacy_json(self, data, token)
             return self._replace_sqlite(previous, path, token, candidate, identity,
-                operation='import_json', reminder_replay_reviewed=True)
+                operation='import_json', reminder_replay_reviewed=True, snapshot=snapshot)
 
-    def _replace_sqlite(self, previous, path, token, candidate, identity, *, operation, reminder_replay_reviewed):
+    def _replace_sqlite(self, previous, path, token, candidate, identity, *, operation, reminder_replay_reviewed, snapshot=None):
         protection=self._path('before-restore-'+token+'.sqlite3')
         store=Store(path,repository_factory=SqliteCalendarRepository)
         try:store.repository.backup_to(protection)
@@ -390,6 +409,8 @@ class StorageLifecycle:
             protection=protection.name,protection_hash=digest(protection),candidate=candidate.name,
             database='calendar-'+token+'.sqlite3',database_hash=digest(candidate),identity=identity,
             reminder_replay_warning=True,reminder_replay_reviewed=reminder_replay_reviewed)
+        if snapshot is not None:
+            state['upgrade_snapshot'] = snapshot.name
         self._write(state)
         return self._finish(state)
 

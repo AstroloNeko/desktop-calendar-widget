@@ -208,15 +208,17 @@ class UpdaterSequenceTests(unittest.TestCase):
             archive = root/'payload.zip'
             with zipfile.ZipFile(archive,'w') as pkg:
                 pkg.writestr('DesktopCalendar/DesktopCalendar.exe', b'new')
+                pkg.writestr('DesktopCalendar/app-version.txt', '0.15.0')
             args = SimpleNamespace(pid=1, archive=archive, install_dir=install, executable='DesktopCalendar.exe')
             def changed(*args, **kwargs):
                 (install/'_internal/assets/calendar.ico').unlink()
                 return root/'protected'
             with patch.object(updater,'parse_args',return_value=args), patch.dict(os.environ, APPDATA=str(profile.parent)), \
                     patch.object(updater,'wait_for_process'), patch.object(updater,'ensure_no_calendar_instance'), \
-                    patch.object(updater,'reserve_installation'), patch.object(updater,'automatic_backup',side_effect=changed), \
+                    patch.object(updater,'reserve_installation'), patch.object(updater,'automatic_backup',side_effect=changed) as backup, \
                     patch.object(updater,'show_error'), patch.object(updater.subprocess,'Popen') as restart:
                 self.assertEqual(updater.main(),1)
+                backup.assert_called_once()
                 restart.assert_not_called()
             self.assertFalse((install/'DesktopCalendar.exe').exists())
             self.assertTrue(archive.is_file())
@@ -244,6 +246,8 @@ class UpdaterSequenceTests(unittest.TestCase):
                 calls.append("release")
         args = SimpleNamespace(pid=123, archive=root/"verified.zip", install_dir=install, executable="DesktopCalendar.exe")
         before = data.read_bytes()
+        args.archive.write_bytes(b'synthetic package')
+        (root/'app-version.txt').write_text('0.15.0')
         with patch("updater.parse_args", return_value=args), patch.dict(os.environ, APPDATA=str(root/"roaming")), \
              patch("updater.wait_for_process", side_effect=lambda pid: step("wait")), \
              patch("updater.ensure_no_calendar_instance", side_effect=lambda: step("instances")), \

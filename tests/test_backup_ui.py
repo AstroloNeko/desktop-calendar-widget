@@ -19,6 +19,8 @@ class BackupOrderTests(unittest.TestCase):
              patch("updater.copy_payload", side_effect=lambda *a: calls.append("copy")), \
              patch("updater.subprocess.Popen"), patch("updater.show_error"):
             portable_install(Path(folder)/'install')
+            (Path(folder)/'archive.zip').write_bytes(b'synthetic package')
+            (Path(folder)/'app-version.txt').write_text('0.15.0')
             profile = Path(folder)/'isolated-profile'
             profile.mkdir()
             (profile/'calendar_data.json').write_text('{"version":8,"events":[]}')
@@ -35,6 +37,8 @@ class BackupOrderTests(unittest.TestCase):
              patch("updater.automatic_backup", side_effect=OSError("backup failed")), \
              patch("updater.copy_payload") as copy, patch("updater.show_error"):
             portable_install(Path(folder)/'install')
+            (Path(folder)/'archive.zip').write_bytes(b'synthetic package')
+            (Path(folder)/'app-version.txt').write_text('0.15.0')
             profile = Path(folder)/'isolated-profile'
             profile.mkdir()
             (profile/'calendar_data.json').write_text('{"version":8,"events":[]}')

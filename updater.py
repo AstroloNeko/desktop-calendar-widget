@@ -136,6 +136,8 @@ def main() -> int:
             install = installation_target(args.install_dir)
             if args.executable != 'DesktopCalendar.exe':
                 raise ValueError('月历更新目标程序名无效。')
+            from desktop_calendar.storage.calendar_storage_lifecycle import digest
+            package_hash = digest(args.archive)
             safe_extract(args.archive, extracted)
             source = payload_root(extracted)
             from desktop_calendar.updates.update_storage_guard import profile_root
@@ -146,10 +148,17 @@ def main() -> int:
             manager = StorageLifecycle(data_file.parent, existing_only=True)
             if install == manager.root or install in manager.root.parents or manager.root in install.parents:
                 raise RuntimeError('程序安装目录与日历数据目录重叠，已拒绝覆盖。')
-            with manager.lease():
+            with manager.lease() as lease:
                 authority, sqlite = manager.update_source()
                 if sqlite:
                     check_directory(source)
+                if authority is not None:
+                    from desktop_calendar.storage.upgrade_snapshot import create_snapshot, release_identity, verify_snapshot
+                    target = release_identity(install, args.archive, source)
+                    if target['sha256'] != package_hash:
+                        raise RuntimeError('更新包在解压期间发生变化。')
+                    snapshot = create_snapshot(manager, lease, 'update', source=release_identity(install), target=target)
+                if sqlite:
                     import uuid
                     folder = data_file.parent / 'backups'
                     folder.mkdir(exist_ok=True)
@@ -157,6 +166,10 @@ def main() -> int:
                 elif authority is not None:
                     if automatic_backup(authority, reason="before-update", force=True) is None:
                         raise RuntimeError('更新前保护备份未生成，已取消安装。')
+                if authority is not None:
+                    saved = verify_snapshot(snapshot, manager.root)
+                    if saved['source'] != release_identity(install) or manager.update_source() != (authority, sqlite):
+                        raise RuntimeError('升级来源已变化，已取消安装。')
                 if installation_target(args.install_dir) != install:
                     raise ValueError('月历安装目录已变化。')
                 copy_payload(source, install, args.executable)

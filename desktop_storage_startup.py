@@ -90,6 +90,7 @@ def open_desktop_storage(options=StartupOptions(), *, confirm=lambda: False,
             if source is None:
                 manager._initialize_desktop()
             elif options.offer_migration or options.upgrade_storage:
+                reviewed_identity = source.stat()
                 original = digest(source)
                 if confirm():
                     if digest(source) != original:
@@ -98,7 +99,7 @@ def open_desktop_storage(options=StartupOptions(), *, confirm=lambda: False,
                     # the reviewed source after acquiring it.
                     lease.__exit__(None, None, None)
                     notify('migrating')
-                    manager.migrate(expected_source_hash=original)
+                    manager.migrate(expected_source_hash=original, expected_identity=reviewed_identity)
                     lease.__enter__()
                     notify('activated')
         state, path, factory = manager._select()

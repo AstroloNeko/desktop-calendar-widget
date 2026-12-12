@@ -335,6 +335,7 @@ s.restore_json(backup,digest(backup))
                 patch('desktop_calendar.updates.update_state.UPDATE_MUTEX', f'Local\\CalendarTestUpdate-{nonce}'):
             portable_install(install)
             args = SimpleNamespace(pid=123, archive=self.root/'download.zip', install_dir=Path(install), executable='DesktopCalendar.exe')
+            args.archive.write_bytes(b'synthetic package')
             for compatible, copy_fails in ((False,False),(True,True),(True,False)):
                 if compatible:
                     (source/'app-version.txt').write_text('0.11.0')
