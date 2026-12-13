@@ -273,7 +273,21 @@ async function start() {
     const guard = path.join(process.resourcesPath,'helpers','CalendarWindowProbe','CalendarWindowProbe.exe')
     releaseGuard = await require('./instance-guard').reserveApplication(guard,()=>app.quit())
     app.once('will-quit',()=>{const r=releaseGuard;releaseGuard=null;r?.()})
-    if(!entrySmoke)void startupSetting('status')
+    if(!entrySmoke){
+      backendPanel = require('./bridge-panel').bridgePanel(root,undefined,false,shellSettings)
+      try { await backendPanel.prepareProduct() }
+      catch(error) {
+        if(error.message==='migration_cancelled'){app.quit();return}
+        const reason={
+          directory_busy:'档案正在使用，请先退出其他实例。',
+          source_changed:'原 JSON 在确认后发生变化，请重新核对。',
+          invalid_source:'旧 JSON 未通过校验，请保留原件并核对数据。'
+        }[error.message]
+        throw new Error(reason || '无法安全打开日历档案。请保留原件、快照及存储状态文件，核对磁盘空间和档案完整性。')
+      }
+      if(draining||closing)return
+      void startupSetting('status')
+    }
   }
   app.setAppUserModelId(product?'AstroloNeko.DesktopCalendar':'DesktopCalendar.WindowsShellLab')
   log('start', { electron: process.versions.electron, windows: require('node:os').release() })

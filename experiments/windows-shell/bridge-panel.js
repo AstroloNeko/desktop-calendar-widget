@@ -12,7 +12,13 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   const bundledBackend = app?.isPackaged
     ? path.join(product?path.join(process.resourcesPath,'..','_internal'):path.join(process.resourcesPath,'helpers'),helper,helper+'.exe')
     : undefined
-  const bridge = new Bridge(product ? null : path.join(root,'bridge-profile'),{agentFixture,bundledBackend,product})
+  const bridge = new Bridge(product ? null : path.join(root,'bridge-profile'),{agentFixture,bundledBackend,product,
+    confirmUpgrade:source=>require('electron').dialog.showMessageBoxSync({
+      type:'warning',buttons:['退出','备份并升级到 SQLite'],defaultId:0,cancelId:0,
+      message:'此版本需要先升级旧 JSON 档案',
+      detail:`来源：${source}\n\n升级前将创建完整快照并保留原件。校验通过后只读写 SQLite，不再同步原 JSON。请勿用旧版直接打开升级后的档案。退出将取消本次升级。`
+    })===1
+  })
   const file = path.join(__dirname, 'bridge.html')
   const url = pathToFileURL(file).href
   const calendarFile = path.join(__dirname,'calendar','dist','index.html')
@@ -26,6 +32,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   let chatWindow
   let settingsWindow
   let connecting
+  let firstConnection
   let maintaining=false, settingsBusy=false
   function publish(channel, data) {
     if(chatWindow && !chatWindow.isDestroyed())chatWindow.webContents.send(channel,data)
@@ -158,8 +165,11 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       }
       if (method === 'connect') {
         if (bridge.closing && bridge.child) throw new Error('backend_stopping')
-        if (bridge.online) return bridge.hello
-        connecting ??= bridge.start().then(async hello=>{
+        if (connecting) return connecting
+        if (bridge.online && !firstConnection) return bridge.hello
+        const start = firstConnection && bridge.online ? Promise.resolve(firstConnection) : bridge.start()
+        firstConnection = undefined
+        connecting = start.then(async hello=>{
           if(shellSettings){
             const {appearance}=await bridge.request('settingsState')
             shellSettings.apply(appearance)
@@ -242,6 +252,9 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       chatWindow.loadFile(calendarFile)
     }
   return {
+    async prepareProduct() {
+      if(product) firstConnection = await bridge.start()
+    },
     openChat,
     openSettings,
     attachGlobal(win) { globalWindow=win },

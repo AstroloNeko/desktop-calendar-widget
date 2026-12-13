@@ -8,6 +8,46 @@ const dir = process.env.RC_BRIDGE_TEST_DIR || __dirname
 const read = file => readFileSync(path.join(dir,file),'utf8')
 const diagnostics = ['disconnect','resources','day','month','edit','delete']
 
+for(const consent of [false,true]) test('product startup before hello, consent='+consent,async()=>{
+  const {Bridge}=require(path.join(dir,'bridge.js'))
+  const source=path.resolve('fixture','calendar_data.json')
+  const child=new EventEmitter(), frames=[]
+  const reply=data=>child.stdout.emit('data',Buffer.from(JSON.stringify({jsonrpc:'2.0',...data})+'\n'))
+  child.stdout=new EventEmitter()
+  child.stderr=new EventEmitter()
+  child.stdin=Object.assign(new EventEmitter(),{
+    write(line){
+      frames.push(line)
+      if(line.startsWith('{')){
+        const req=JSON.parse(line)
+        reply({id:req.id,result:req.method==='hello'?{version:1,cursor:{session:'qa'}}:true})
+      }
+    },
+    end(){child.emit('close',0)}
+  })
+  const client=new Bridge(null,{product:true,bundledBackend:'fixture',
+    launch:(_file,args)=>{assert.deepEqual(args,['--desktop-stdio']);return child},
+    confirmUpgrade:path=>{assert.equal(path,source);return consent}})
+  const start=client.start()
+  assert.deepEqual(frames,[])
+  reply({method:'storage.review',params:{source}})
+  assert.deepEqual(frames,[consent?'upgrade-sqlite\n':'cancel\n'])
+  if(!consent){
+    reply({id:0,error:{message:'migration_cancelled'}})
+    await assert.rejects(start,/migration_cancelled/)
+    assert.equal(frames.length,1)
+  }else{
+    assert.equal(client.storageReplacementChild,child)
+    reply({id:0,result:true})
+    await start
+    assert.deepEqual(frames.slice(1).map(line=>JSON.parse(line).method),['hello','subscribe'])
+    assert.equal(client.storageReplacementChild,null)
+    await client.stop()
+  }
+  assert.equal(client.pending.size,0)
+  assert.equal(client.child,null)
+})
+
 for (const product of [true,false]) test(product ? 'production bridge' : 'laboratory bridge', () => {
   const handlers = new Map(), worlds = {}
   const electron = {

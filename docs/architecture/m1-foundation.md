@@ -171,3 +171,23 @@ M1.2 的 L4 清单及真实 v0.15.0 安装升级链未执行。两项均为 M1.3
 2026-12-13，用户授权一次专项验收，并将真实登录自启、托盘菜单和物理混合 DPI 跨屏留待人工验收，三项均未计为通过，不再阻塞 D。
 
 同一隔离 SQLite 安装，独立合成档案。首次重定向 USERPROFILE 导致 Windows 无法解析开始菜单，注册前停止。保留系统已知文件夹定位、继续隔离 APPDATA、LOCALAPPDATA 和临时目录后，第二次投递为 submitted，未捕获激活。最终 build/m1l4/toast-f2531b3f5e30 的单条提醒尝试一次，账本 submitted。03:23:12 UTC Shell 从 Compact 切至 Global，渲染端确认选中次日事项 M1QA-f2531b3f5e30，随后正常退出。每次均独立检查 HKCU AppUserModelId、CLSID 和开始菜单快捷方式，退出后各项均不存在。未改动真实登录启动和 Windows 通知偏好。
+
+## M1.3-D
+
+2026-12-13，基于 c21ad56。开发分支正式客户端仅运行 SQLite。已发行的 v0.15.0 及其双引擎行为不变。保留 JSON 适配器作为旧资料处理和隔离测试依赖，未进行物理删库、反向同步、Schema 变更或 Repair 扩展。
+
+### 启动边界
+
+1. Electron Main 持有安装互斥后，通过同一 CalendarRuntime 进程的私有 `--desktop-stdio` 启动交换，在创建业务窗口前等待准入。未新增 Renderer、Preload 或网络接口。仅受信 Main 能响应原生确认框，退出是默认及取消选项。
+2. `desktop_storage_startup.prepare_product_storage` 在独占租约中核查权威。新档案及已激活档案按原生命周期打开。只有可识别并通过校验的历史 JSON 才显示来源路径。旧版拒绝标记不构成授权。确认前不启动日历业务、Agent、提醒或远程服务。
+3. 允许后复用 StorageLifecycle.migrate。重新取得租约，复核文件身份与摘要，另建迁移完整快照、原件保护和候选库。保留历史 JSON 原始字节。拒绝、断线或校验失败不自动重试。迁移时关闭进程的正常流程会等待后端释放租约。
+4. 正式会话在构造 Store 前拒绝 JSON，包括直接 `--stdio` 和预检后出现的 JSON。中断后继续按原有恢复规则核验。缺失完整快照证据的历史 STAGED 或 ACTIVATING 转换须人工复核，不直接激活。已激活 SQLite 权威异常禁止回退。旧 JSON 导入空库和 Format 1 恢复至 SQLite 仍可用。
+
+### 证据
+
+- 启动、快照、恢复等定向 117 项通过。用正式拒绝未授权 JSON 替换原先预期正式版直接打开 JSON 的一项测试，保留隔离 JSON 读写和旧资料兼容断言。另增 5 项。最终完整 L3 1,293 项通过，无跳过，235.270 秒。重复 ZIP 成员警告来自异常备份夹具。Node 22 项通过，包内脚本复测 9 项通过，不与前者相加。
+- build/m13d/ 下的 target.log、l3.log、node.log、build.log 及隔离验证脚本记录本轮测试。沿用上次 0.15.1 合成版本策略。Production 构建包含 tsc、Vite、通知 DLL、Runtime、WindowProbe、Updater 与 Repair。路径 src/build/phase5/rc-1e3afbcb2e6b4f77a726c04176679ec6/release/DesktopCalendar-win64.zip，224,513,004 字节，SHA-256 `9b131c2c6c2800beca8e8fc7324f51ce7310c387732b9171fa5963da49deb69d`。仅用于演练，禁止发布。
+- 正式 v0.15.0 ZIP 与前置演练相同。旧包内更新模块使用离线发行响应，实际执行目标 Updater，安装树逐文件核对，原数据未改写。两例均分开启动 Electron 核验，自动重启链沿用前置演练。真实确认框仅操作专属进程、匹配完整合成路径和按钮文本的控件。测试脚本初次未识别 CCCommandLink 控件时中止，未触发迁移。
+- JSON 退出 PID 34560，无业务窗口、无权威切换、原件未变。确认 PID 41784，升级后 ACTIVE，具有 update 和 migration 两个独立快照及原件保护。PID 41960 重启未再迁移。已有 SQLite PID 40448 直接启动，只有 update 快照，原 epoch 未变。核对两组数据库完整性、合成事项、保护备份、DPAPI 快照证明及历史包身份。包内 Runtime 另验直接访问 JSON、确认前断线、确认时改写、孤立数据库及无效 JSON 均拒绝。无本次残留测试进程。
+
+真实登录自启、托盘菜单及物理混合 DPI 跨屏仍待人工验收。通知实机证据来自本节前置验收，未重复投递。未接触生产服务和日常档案，未启动下一单元。

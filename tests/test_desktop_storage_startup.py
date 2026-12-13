@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from desktop_storage_startup import StartupOptions, open_desktop_storage
+from desktop_storage_startup import StartupOptions, open_desktop_storage, prepare_product_storage
 from desktop_calendar.storage.calendar_storage_lifecycle import StorageLifecycle, LifecycleError, DirectoryLease
 from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
 
@@ -380,12 +380,106 @@ class DesktopStartupTests(unittest.TestCase):
             export.assert_not_called()
             restore.assert_not_called()
 
-    def test_production_options_select_without_migration(self):
+    def test_production_without_consent_cannot_open_json(self):
+        # The historical JSON adapter remains covered by test_schema8_json.
         with patch('desktop_storage_startup.DATA_DIR', self.root):
-            session = open_desktop_storage(StartupOptions())
-        self.addCleanup(session.close)
-        self.assertFalse(session.sqlite)
-        self.assertTrue(session.manager.existing_only)
+            self.assertTrue(StartupOptions().manager().existing_only)
+            with self.assertRaisesRegex(LifecycleError, 'sqlite_upgrade_required'):
+                open_desktop_storage()
+        self.assertEqual(self.source.read_bytes(), self.original)
+        self.assertFalse((self.root/'storage-state.json').exists())
+
+    def test_product_gate_ignores_decline_marker_requires_explicit_consent(self):
+        (self.root/'.sqlite-upgrade-declined').touch()
+        with patch('desktop_storage_startup.DATA_DIR', self.root):
+            for answer in (False, None, 'yes'):
+                with self.assertRaisesRegex(LifecycleError, 'migration_cancelled'):
+                    prepare_product_storage(lambda _: answer)
+            self.assertEqual(self.source.read_bytes(), self.original)
+            self.assertFalse((self.root/'upgrade-snapshots').exists())
+            self.assertFalse((self.root/'storage-state.json').exists())
+            self.assertFalse((self.root/'ai-assistant').exists())
+
+    def test_product_upgrade_one_verified_snapshot_and_restart(self):
+        from desktop_calendar.storage.upgrade_snapshot import verify_snapshot
+        with patch('desktop_storage_startup.DATA_DIR', self.root):
+            prepare_product_storage(lambda path: path == self.source)
+            snap, = (self.root/'upgrade-snapshots').iterdir()
+            self.assertEqual(verify_snapshot(snap,self.root)['purpose'],'migration')
+            self.assertEqual((snap/'profile/calendar_data.json').read_bytes(), self.original)
+            for _ in range(2):
+                prepare_product_storage(lambda _: self.fail('duplicate confirmation'))
+                session = open_desktop_storage()
+                try:
+                    self.assertTrue(session.sqlite and session.manager.existing_only)
+                    self.assertEqual({e.id for e in session.store.events}, {e['id'] for e in FIXTURE['events']})
+                    self.assertEqual((self.root/session.state['protection']).read_bytes(),self.original)
+                finally:
+                    session.close()
+            self.assertEqual([snap],list(snap.parent.iterdir()))
+            self.assertEqual(self.original,self.source.read_bytes())
+
+    def test_product_consent_cannot_follow_replacement_or_changed_bytes(self):
+        def changed(path):
+            path.write_bytes(self.original+b' ')
+            return True
+        def replaced(path):
+            other = self.root/'other'
+            other.write_bytes(self.original)
+            other.replace(path)
+            return True
+        with patch('desktop_storage_startup.DATA_DIR', self.root):
+            for alter in (changed, replaced):
+                self.source.write_bytes(self.original)
+                with self.assertRaisesRegex(LifecycleError,'source_changed'):
+                    prepare_product_storage(alter)
+                self.assertFalse((self.root/'storage-state.json').exists())
+
+    def test_product_gate_fresh_or_unrecognized_and_snapshot_failure(self):
+        with patch('desktop_storage_startup.DATA_DIR', self.root):
+            with patch('desktop_calendar.storage.upgrade_snapshot.create_snapshot',side_effect=OSError('disk full')):
+                with self.assertRaises(OSError):
+                    prepare_product_storage(lambda _: True)
+            self.assertEqual(self.source.read_bytes(),self.original)
+            self.assertFalse((self.root/'.storage-managed').exists())
+            orphan = self.root/'orphan.sqlite3'
+            orphan.touch()
+            with self.assertRaisesRegex(LifecycleError,'recovery_required'):
+                prepare_product_storage(lambda _: self.fail('orphan SQLite'))
+            orphan.unlink()
+            self.source.unlink()
+            prepare_product_storage(lambda _: self.fail('new profile'))
+            self.source.write_bytes(self.original)
+            with self.assertRaisesRegex(LifecycleError,'sqlite_upgrade_required'):
+                open_desktop_storage()
+
+    def test_product_resume_staged_only_after_validating_snapshot(self):
+        def interrupt(point):
+            if point == 'STAGED':
+                raise RuntimeError('interruption')
+        with patch('desktop_storage_startup.DATA_DIR', self.root):
+            with self.assertRaisesRegex(RuntimeError,'interruption'):
+                StorageLifecycle(self.root,migration_authorized=True,checkpoint=interrupt).migrate()
+            snap, = (self.root/'upgrade-snapshots').iterdir()
+            authority = self.root/'storage-state.json'
+            staged = authority.read_bytes()
+            legacy = json.loads(staged)
+            del legacy['upgrade_snapshot']
+            authority.write_text(json.dumps(legacy))
+            with self.assertRaisesRegex(LifecycleError,'conversion_snapshot_required'):
+                open_desktop_storage()
+            self.assertFalse((self.root/legacy['database']).exists())
+            authority.write_bytes(staged)
+            backup = snap/'profile/calendar_data.json'
+            backup.write_bytes(b'bad')
+            with self.assertRaises(LifecycleError):
+                open_desktop_storage()
+            self.assertEqual(self.source.read_bytes(),self.original)
+            backup.write_bytes(self.original)
+            prepare_product_storage(lambda _: self.fail('already staged'))
+            session=open_desktop_storage()
+            self.addCleanup(session.close)
+            self.assertTrue(session.sqlite)
 
     def test_competing_staged_source_must_match_consent(self):
         def interrupt(point):

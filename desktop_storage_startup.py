@@ -1,6 +1,7 @@
 """Desktop authority selection, before desktop services can read or write a Store.
 
-New profiles initialize SQLite directly. Existing JSON migration is opt-in.
+Production opens SQLite only. Legacy JSON requires a separate, confirmed upgrade.
+Isolated compatibility fixtures can still exercise the historical JSON adapter.
 The session owns the repository and directory lease for the desktop lifetime.
 """
 from dataclasses import dataclass
@@ -77,6 +78,30 @@ class DesktopStorageSession:
             self.closed = True
 
 
+def prepare_product_storage(confirm):
+    """Run before the Runtime, with no Store, Agent, Worker or reminder producers.
+
+    Consent applies to a validated file in this profile, never a path supplied
+    by the UI. migrate() rechecks the identity and hash under its own lease.
+    """
+    manager = StartupOptions(upgrade_storage=True).manager()
+    with manager.lease():
+        state = manager._read()
+        if state['state'] != 'NOT_STARTED':
+            return  # Normal startup owns ACTIVE validation and crash recovery.
+        source, _ = manager.update_source()
+        if source is None:
+            return
+        from desktop_calendar.storage.calendar_migration_validation import validate_source
+        identity = source.stat()
+        validation = validate_source(source)
+        if not validation.valid:
+            raise LifecycleError('invalid_source')
+        if confirm(source) is not True:
+            raise LifecycleError('migration_cancelled')
+    manager.migrate(expected_source_hash=validation.source['sha256'], expected_identity=identity)
+
+
 def open_desktop_storage(options=StartupOptions(), *, confirm=lambda: False,
                          notify=lambda state: None):
     manager = options.manager()
@@ -102,7 +127,16 @@ def open_desktop_storage(options=StartupOptions(), *, confirm=lambda: False,
                     manager.migrate(expected_source_hash=original, expected_identity=reviewed_identity)
                     lease.__enter__()
                     notify('activated')
+        # Older staged conversions can predate complete snapshots. Never
+        # publish those candidates on behalf of a different client version.
+        if (options.isolated_directory is None and state['state'] in ('STAGED','ACTIVATING')
+                and state.get('operation') in ('migration','import_json') and not state.get('upgrade_snapshot')):
+            raise LifecycleError('conversion_snapshot_required')
         state, path, factory = manager._select()
+        # Also covers direct stdio, cancelled upgrades and a JSON file that
+        # appeared between the desktop review and acquiring the session lease.
+        if options.isolated_directory is None and factory is None:
+            raise LifecycleError('sqlite_upgrade_required')
         manager.validate_desktop_state(state, sqlite=factory is not None)
         store = Store(path, repository_factory=factory)
         if store.load_error:
