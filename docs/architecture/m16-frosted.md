@@ -34,7 +34,15 @@ run-769dme 存放 global / compact 的 -solid、-frosted、-reverse、-dark.png 
 | 焦点和层级 | 观察到焦点变化 | TOOLWINDOW、前移，失焦 700 ms 两次 SetWindowPos 成功，前台不变，下一 HWND 为桌面宿主 |
 | 程序化移动 / 缩放 | 尺寸回到起点，材质保持 | 固定宽度，切换 696/498 请求已发出，移动高度不稳定 |
 
-**未通过**。首轮 Compact 以 setBounds 移动，502→503→504 DIP。复测每组明确设为 372×498，稳定后实际 372×499。仅调用 setPosition 24 次，两组均到 372×523。两次路径均发现漂移，停止试错。正式 main.js 含 setPosition 后 resizeCompact 校正，不能据此认定正式版或鼠标拖动有同样问题。M2 前先比对原生拖动、显式目标矩形与实际客户区，避免以回读尺寸循环反馈。暂无已验证修法。
+**原型原始结果（正式路径修复见下节）**。首轮 Compact 以 setBounds 移动，502→503→504 DIP。复测每组明确设为 372×498，稳定后实际 372×499。仅调用 setPosition 24 次，两组均到 372×523。两次路径均发现漂移，停止试错。正式 main.js 含 setPosition 后 resizeCompact 校正，不能据此认定正式版或鼠标拖动有同样问题。M2 前先比对原生拖动、显式目标矩形与实际客户区，避免以回读尺寸循环反馈。暂无已验证修法。
+
+## Compact 高度漂移定向修复
+
+基线 e767f20。Electron 45.5.0 的 [SetPosition](https://github.com/electron/electron/blob/v45.5.0/shell/browser/native_window.cc#L317-L319) 回用 GetSize，[不可缩放窗口的 SetBounds](https://github.com/electron/electron/blob/v45.5.0/shell/browser/native_window_views.cc#L837-L858) 同时重设尺寸约束。192 DPI 下裸 Solid 无框固定窗连续定位六次从 502 增至 508 DIP，客户区从 1002 增至 1014 px。可缩放、关闭 thickFrame 或原生仅移动对照均未累积。正式旧路径在恢复过程中曾短暂读到 697，已有二次校正能回到 696。未确认 Chromium 内部具体舍入点。
+
+正式 main.js 在首次显示前校正，恢复位置时按目标坐标选屏，裁剪至工作区，临时允许缩放并一次写入固定矩形，finally 重新锁定。不改变原型基准、桌面层或置顶策略。
+
+在 Windows 26300、200% 下，隔离窗口直接复用修改后的首次校正调用、restore 和 resizeCompact 函数及原有 compact-style 探针。两组分别从默认展开和已收起启动，隐藏时从 700/502 校正至 696/498 DIP，首次显示与恢复位置后均为 372×696 或 372×498。每组 24 次连续定位、12 次展开收起切换及右下角边界校正通过。每次有效移动只写一次矩形，未调用 setPosition，同位置和越界无效记录未写入。客户区高度分别稳定在 1391/995 物理像素，渲染视口为 696/498 DIP。原始记录在本地 build/m16/dpi/fixed.jsonl，夹具为 fixed.cjs 和 rect.py。另以模拟副屏核对负坐标、工作区高度不足、重复恢复及异常后重新锁定。未运行完整客户端、物理混合 DPI 跨屏或人工拖动。原型裸 API 漂移仍可复现，材质结论保持 CONDITIONAL GO。
 
 ## 限时 A/B
 

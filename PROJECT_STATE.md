@@ -4,7 +4,7 @@
 
 ## M1.6 · 2026-12-13
 
-Astra 在 253be61 基线上完成[隔离原生材质验证](docs/architecture/m16-frosted.md)，结论 CONDITIONAL GO。两种窗口均观察到 Desktop Acrylic。200% 下 Compact 程序化移动高度漂移，尚未验证普通拖动。正式客户端继续 Solid，M2 未启动。真实登录自启、托盘菜单直接操作、物理混合 DPI 跨屏仍待验。
+Astra 在 253be61 基线上完成[隔离原生材质验证](docs/architecture/m16-frosted.md)，结论 CONDITIONAL GO。两种窗口均观察到 Desktop Acrylic。200% 下 Compact 程序化恢复位置的高度漂移已修复，首次显示、重复定位和展开收起通过隔离实机复验，尚未验证普通拖动。正式客户端继续 Solid，M2 未启动。真实登录自启、托盘菜单直接操作、物理混合 DPI 跨屏仍待验。
 
 ## M1.5 · 2026-12-13
 

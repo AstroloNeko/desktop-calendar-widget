@@ -41,15 +41,18 @@ const bindings=require('./shortcut-bindings').shortcutBindings(globalShortcut,ac
 const COMPACT_WIDTH = 372
 const COMPACT_COLLAPSED_HEIGHT = 498
 const COMPACT_EXPANDED_HEIGHT = 696
-function resizeCompact(win, expanded) {
+function resizeCompact(win, expanded, position) {
   if (!win || win.isDestroyed()) return
-  const [x, y] = win.getPosition()
-  const area = screen.getDisplayMatching(win.getBounds()).workArea
+  const current = win.getBounds()
+  const {x, y} = position ?? current
+  const area = (position ? screen.getDisplayNearestPoint({x, y}) : screen.getDisplayMatching(current)).workArea
   const targetH = Math.min(expanded ? COMPACT_EXPANDED_HEIGHT : COMPACT_COLLAPSED_HEIGHT, area.height)
   const left = Math.max(area.x, Math.min(x, area.x + area.width - COMPACT_WIDTH))
   const top = Math.max(area.y, Math.min(y, area.y + area.height - targetH))
-  const [w, h] = win.getSize()
-  if (w === COMPACT_WIDTH && h === targetH && x === left && y === top) return
+  if (current.width === COMPACT_WIDTH && current.height === targetH &&
+      current.x === left && current.y === top) return
+  // setPosition feeds rounded fixed-window bounds back into sizing at high DPI.
+  // Restore the origin and canonical size together while resizing is unlocked.
   win.setResizable(true)
   try {
     win.setBounds({ x:left, y:top, width:COMPACT_WIDTH, height:targetH })
@@ -94,8 +97,7 @@ const shellSettings={
       if(!b||!Number.isInteger(b.x)||!Number.isInteger(b.y))continue
       if(screen.getAllDisplays().some(({workArea:a})=>b.x>=a.x&&b.x<a.x+a.width-60&&b.y>=a.y&&b.y<a.y+a.height-28)){
         if(target==='compact'&&compactClient){
-          win.setPosition(b.x,b.y)
-          if(appearance)resizeCompact(win,Boolean(appearance.agenda_open))
+          resizeCompact(win,appearance?.agenda_open !== false,b)
         }else{
           win.setBounds({x:b.x,y:b.y,width:storedSize(b.width,win.getSize()[0],320,6000),height:storedSize(b.height,win.getSize()[1],315,4000)})
         }
@@ -366,6 +368,7 @@ async function start() {
   makeTray()
   powerMonitor.on('resume', () => recover('resume'))
   screen.on('display-metrics-changed', () => recover('display-metrics'))
+  if (compactClient) resizeCompact(wins.get('compact'), appearance?.agenda_open !== false)
   ready = true
   if (compactClient) wins.get('compact').webContents.send('lab-layer',{pinned:pinned.has('compact'),autoLower})
   show('compact')
