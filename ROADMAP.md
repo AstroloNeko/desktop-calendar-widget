@@ -5,6 +5,7 @@
 - [x] M1.1 依赖冻结和边界解耦，M1.2 退役 Tk 主前端，保留独立 Repair。见[实施记录](docs/architecture/m1-foundation.md#m12)。
 - [x] M1.3-A–E 已验收。SQLite 唯一活动存储，保留历史档案救援和升级保护。见[存储退役记录](docs/architecture/m1-foundation.md#m13-e)。
 - [x] M1.4 清理遗留运行分支并更新[模块索引](docs/architecture/module-index.md)和[交接记录](docs/architecture/m1-foundation.md#m14)。
+- [x] M1.5 [Tailwind 本地构建验证](docs/architecture/m15-carbon-handoff.md)，未迁移现有样式。
 - [ ] 真实登录自启、托盘菜单直接操作、物理混合 DPI 跨屏仍待人工验收。
 - [ ] WindowProbe 的间接 Tk 依赖已评估。是否拆分另行决定，保留独立 Tk Repair。后续技术验证须单独授权。
 

@@ -1,0 +1,10 @@
+/* Keep existing controls and unlayered component styles authoritative. No Preflight. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme) prefix(tw);
+@import "tailwindcss/utilities.css" layer(utilities) source(none) prefix(tw);
+@source "./*.tsx";
+
+/* Resolve the active surface on the element, including nested theme scopes. */
+@theme inline {
+  --color-shell: var(--bg-window);
+}
