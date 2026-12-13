@@ -78,7 +78,11 @@ def read_container(path):
         if name=='calendar_data.json':
             # Existing format-1 verification, followed later by strict B3a import.
             from data_backup import read_backup
-            return (*read_backup(path),'json')
+            from desktop_calendar.storage.calendar_migration_validation import validate_format1
+            manifest, data = read_backup(path)
+            if not validate_format1(data).valid:
+                raise LifecycleError('legacy_backup_invalid')
+            return manifest, data, 'json'
         if manifest.get('format')!='DesktopCalendarBackup' or type(manifest.get('format_version')) is not int or manifest['format_version']!=2 or manifest.get('backend')!='sqlite':
             raise LifecycleError('backup_format')
         if manifest.get('files')!={name:dict(size=len(data),sha256=hashlib.sha256(data).hexdigest())}:

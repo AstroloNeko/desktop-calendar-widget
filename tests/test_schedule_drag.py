@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
+from storage_fixture import seed
 from calendar_core import Event, EventCategory, Store
 from event_commands import EventCommandHistory
 from schedule_drag import ScheduleDrag, ScheduleHit, hit_at
@@ -14,9 +15,9 @@ class ScheduleDragTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.store = Store(Path(self.temp.name) / "calendar.json")
+        self.store = Store(Path(self.temp.name) / "calendar.sqlite3")
         self.store.events = [Event("event", "同名任务", "2026-08-07T10:30", duration_days=5, end_as_ddl=True)]
-        self.store.save()
+        seed(self.store)
         self.history = EventCommandHistory(self.store)
 
     def gesture(self, operation="move", anchor=date(2026, 8, 9), threshold=5):
@@ -48,7 +49,7 @@ class ScheduleDragTests(unittest.TestCase):
 
     def test_many_previews_write_nothing_and_one_release_writes_once(self):
         drag = self.gesture()
-        with patch.object(self.store, "save", wraps=self.store.save) as save:
+        with patch.object(self.store.repository, '_commit', wraps=self.store.repository._commit) as save:
             for day in range(10, 24):
                 self.move(drag, date(2026, 8, day))
             save.assert_not_called()
@@ -127,7 +128,7 @@ class ScheduleDragTests(unittest.TestCase):
     def test_commit_failure_keeps_data_and_history_intact(self):
         drag = self.gesture()
         self.move(drag, date(2026, 8, 10))
-        with patch.object(self.store, "save", side_effect=OSError("disk full")):
+        with patch.object(self.store.repository, '_commit', side_effect=OSError("disk full")):
             with self.assertRaises(OSError):
                 self.history.commit(drag.finish())
         self.assertEqual(self.history.undo_count, 0)

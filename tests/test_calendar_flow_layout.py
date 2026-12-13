@@ -20,7 +20,7 @@ from timeline_model import build_month_timeline
 class CalendarFlowLayoutTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.store = Store(Path(self.temp_dir.name) / "calendar.json")
+        self.store = Store(Path(self.temp_dir.name) / "calendar.sqlite3")
 
     def tearDown(self) -> None:
         self.temp_dir.cleanup()

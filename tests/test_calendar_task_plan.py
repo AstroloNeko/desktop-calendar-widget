@@ -20,7 +20,7 @@ class TaskPlanTests(TestCase):
                 '给往后三天各加一个WB实验，随机用三种颜色',request)
 
     def test_create_atomic_colors_ids_dates_retry_undo(self):
-        with patch.object(self.store,'save',wraps=self.store.save) as save:
+        with patch.object(self.store.repository, '_commit',wraps=self.store.repository._commit) as save:
             result=self.create()
         self.assertEqual(result['status'],'succeeded',result)
         self.assertEqual(save.call_count,1)
@@ -48,7 +48,7 @@ class TaskPlanTests(TestCase):
         result=self.create()
         ids=result['operation_result']['event_ids']
         args=dict(items=[dict(event_id=i,changes={'color':'#52B788'}) for i in ids])
-        with patch.object(self.store,'save',wraps=self.store.save) as save:
+        with patch.object(self.store.repository, '_commit',wraps=self.store.repository._commit) as save:
             reply=self.send([fixture.tool('batch_update_events',args)],'把刚才那三个都改成绿色','update-batch-request')
         self.assertEqual(reply['status'],'succeeded',reply)
         self.assertEqual(save.call_count,1)
@@ -59,7 +59,7 @@ class TaskPlanTests(TestCase):
 
     def test_failure_rolls_back_and_no_repeat_continue(self):
         self.service.auto_execute=True
-        with patch.object(self.store,'save',side_effect=OSError('disk')):
+        with patch.object(self.store.repository, '_commit',side_effect=OSError('disk')):
             reply=self.create()
         self.assertEqual(reply['status'],'failed',reply)
         self.assertEqual(len(self.store.events),2)
@@ -83,7 +83,7 @@ class TaskPlanTests(TestCase):
         task=response['task']
         task['status']='executing'
         self.journal.put('task',task['task_id'],OWNER,task)
-        with patch.object(self.store,'save') as save:
+        with patch.object(self.store.repository, '_commit') as save:
             recovered=self.service.get_task(self.sid,task['task_id'])
         self.assertEqual(recovered['status'],'completed')
         save.assert_not_called()

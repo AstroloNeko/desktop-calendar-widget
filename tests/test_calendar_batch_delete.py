@@ -2,6 +2,7 @@
 from unittest import TestCase
 from unittest.mock import patch
 from datetime import date
+from storage_fixture import seed
 from calendar_core import Event, RoutineItem, Store
 from event_commands import BatchPreview, EventCommandHistory
 from desktop_calendar.assistant.calendar_action_gateway import CalendarActionGateway
@@ -17,7 +18,7 @@ class BatchDeleteTests(TestCase):
         self.store.events=[Event(i,title,day+'T23:59',has_time=False) for i,title,day in (
             ('A','WB实验','2026-11-15'),('B','WB实验','2026-11-15'),('C','WB实验','2026-11-16'),
             ('D','WB实验','2026-11-17'),('E','细胞实验','2026-11-16'),('F','组会','2026-11-17'))]
-        self.store.save()
+        seed(self.store)
         self.counter=0
         self.bounds()
 
@@ -121,7 +122,7 @@ class BatchDeleteTests(TestCase):
             response=self.say(message)
             self.assertEqual(response['pending_operation']['operation_id'],op['operation_id'])
         self.assertTrue(self.provider.messages)  # The planner gets the first opportunity.
-        with patch.object(self.store,'save',wraps=self.store.save) as save:
+        with patch.object(self.store.repository, '_commit',wraps=self.store.repository._commit) as save:
             first=self.confirm(op)['pending_operation']
             save.assert_not_called()
             self.assertEqual(first['stage'],'awaiting_final_confirmation')
@@ -165,7 +166,7 @@ class BatchDeleteTests(TestCase):
     def test_recent_days_answer_only_fills_dates(self):
         self.store.events = [Event(i,title,'2026-11-'+day+'T12:00') for i,title,day in (
             ('outside','WB实验','17'),('wb','WB实验','18'),('cell','细胞实验','20'))]
-        self.store.save()
+        seed(self.store)
         for message, expected in [('最近三天事项全删了',['wb','cell']),
                                   ('把近3天的WB实验都删除',['wb'])]:
             with self.subTest(message=message):
@@ -184,7 +185,7 @@ class BatchDeleteTests(TestCase):
         self.store.events = [Event(i,title,'2026-11-'+day+'T12:00') for i,title,day in (
             ('outside','WB实验','17'),('wb','WB实验','18'),('cell','细胞实验','19'),
             ('meeting','组会','20'),('similar','WB实验记录','20'),('later','细胞实验','21'))]
-        self.store.save()
+        seed(self.store)
         with patch('desktop_calendar.assistant.calendar_batch_delete.date',wraps=date) as clock:
             clock.today.return_value=date(2026,11,18)
             vague=self.say('18-20三天的实验安排全删掉')
@@ -264,7 +265,7 @@ class BatchDeleteTests(TestCase):
         op=self.preview()
         final=self.confirm(op)['pending_operation']
         original=self.store.data_file.read_bytes()
-        with patch.object(self.store,'save',side_effect=OSError('disk')):
+        with patch.object(self.store.repository, '_commit',side_effect=OSError('disk')):
             response=self.confirm(final)
         self.assertEqual(response['status'],'failed')
         self.assertEqual(self.store.data_file.read_bytes(),original)

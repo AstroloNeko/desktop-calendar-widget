@@ -3,11 +3,12 @@ from dataclasses import asdict
 from datetime import date
 from unittest.mock import Mock, patch
 import unittest
+from storage_fixture import restore_fixture, legacy_bytes, seed
 
 import test_calendar_chat as fixture
 from calendar_core import COLORS, Store, RoutineItem
 from desktop_calendar.assistant.calendar_chat_tools import ChatError, validate_call
-from data_backup import create_backup, read_backup, restore_store
+from data_backup import create_backup, read_backup
 
 
 class HabitChatTests(unittest.TestCase):
@@ -160,9 +161,9 @@ class HabitChatTests(unittest.TestCase):
     def test_failed_save_rolls_back_and_history_remains(self):
         old = RoutineItem('old', '旧习惯', habit_done=['2026-11-01'])
         self.store.routines = [old]
-        self.store.save()
+        seed(self.store)
         before = self.store.data_file.read_bytes()
-        with patch.object(self.store, 'save', side_effect=OSError('disk')):
+        with patch.object(self.store.repository, '_commit', side_effect=OSError('disk')):
             result = self.habit('每天背单词')
         self.assertEqual(result['status'], 'failed')
         self.assertEqual(self.store.data_file.read_bytes(), before)
@@ -171,14 +172,14 @@ class HabitChatTests(unittest.TestCase):
     def test_backup_contains_schedule_and_history(self):
         self.habit('每周一三五健身', 'weekly', weekdays=[0, 2, 4])
         self.store.routines[0].habit_done = ['2026-11-13']
-        self.store.save()
+        seed(self.store)
         target = self.root/'habits.dcalbackup'
-        create_backup(self.store.data_file.read_bytes(), target)
+        create_backup(legacy_bytes(self.store), target)
         payload = read_backup(target)
-        self.assertEqual(payload[1], self.store.data_file.read_bytes())
+        self.assertEqual(payload[1], legacy_bytes(self.store))
         original = asdict(self.store.routines[0])
         self.store.delete_routine(original['id'])
-        restore_store(self.store, target)
+        self.store = restore_fixture(target)
         self.assertEqual(asdict(self.store.routines[0]), original)
 
     def test_mixed_event_and_habit_batch_no_partial_execution(self):

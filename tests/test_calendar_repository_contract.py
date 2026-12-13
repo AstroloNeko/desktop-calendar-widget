@@ -14,13 +14,12 @@ from event_commands import EventCommandHistory
 
 
 class RepositoryContractTests(TestCase):
-    persistent_revision = False
 
     def persist_hook(self):
-        return patch.object(self.store, 'save', wraps=self.store.save)
+        return patch.object(self.repo, '_commit', wraps=self.repo._commit)
 
     def fail_persist_hook(self):
-        return patch.object(self.store, 'save', side_effect=OSError('disk'))
+        return patch.object(self.repo, '_commit', side_effect=OSError('disk'))
 
     def create_store(self, path):
         return Store(path)
@@ -28,7 +27,7 @@ class RepositoryContractTests(TestCase):
     def setUp(self):
         folder=TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.path=Path(folder.name)/'calendar.json'
+        self.path=Path(folder.name)/'calendar.sqlite3'
         self.store=self.create_store(self.path)
         self.repo=self.store.repository
         self.history=EventCommandHistory(self.store)
@@ -169,14 +168,11 @@ class RepositoryContractTests(TestCase):
         snapshot['future_unknown']['keep'].clear()
         self.assertEqual(self.repo.read_preferences()['future_unknown'],{'keep':[1,2]})
 
-    def test_restart_token_not_persistent(self):
+    def test_restart_token_persistent(self):
         self.seed()
         reopened=self.create_store(self.path).repository
         self.assertEqual(reopened.list_events(),self.repo.list_events())
-        if self.persistent_revision:
-            self.assertEqual(reopened.revision(),self.repo.revision())
-        else:
-            self.assertNotEqual(reopened.revision(),self.repo.revision())
+        self.assertEqual(reopened.revision(),self.repo.revision())
 
     def test_rule_change_invalidates_preview(self):
         self.events.upsert(Event('e','e','2026-11-16T23:59',duration_days=2,skip_non_working_days=True))

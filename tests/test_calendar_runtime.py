@@ -40,7 +40,7 @@ class RuntimeTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.path = Path(folder.name) / 'calendar.json'
+        self.path = Path(folder.name) / 'calendar.sqlite3'
         self.protection = EphemeralProtection()
         self.provider = ScriptedProvider([])
         self.runtime = self.make()
@@ -93,11 +93,11 @@ class RuntimeTests(unittest.TestCase):
 
     def test_parallel_services_share_one_owner(self):
         owners = []
-        original = self.runtime._store.save
-        def save():
+        original = self.runtime._store.repository._commit
+        def save(db):
             owners.append(threading.get_ident())
-            return original()
-        with patch.object(self.runtime._store,'save',side_effect=save), ThreadPoolExecutor(6) as pool:
+            return original(db)
+        with patch.object(self.runtime._store.repository, '_commit',side_effect=save), ThreadPoolExecutor(6) as pool:
             ids = list(pool.map(lambda n:self.runtime.events.create_quick(str(n),date(2026,11,20)).event_ids[0],range(20)))
         self.assertEqual(len(set(ids)),20)
         self.assertEqual(set(owners),{self.runtime.executor.owner})
@@ -115,24 +115,24 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.runtime.snapshot()['routines'][0]['title'],'Habit')
 
     def test_range_atomic_and_serial(self):
-        with patch.object(self.runtime._store,'save',wraps=self.runtime._store.save) as save:
+        with patch.object(self.runtime._store.repository, '_commit',wraps=self.runtime._store.repository._commit) as save:
             self.runtime.mutations.set_date_status(date(2026,11,16),'leave',date(2026,11,20))
             self.assertEqual(save.call_count,1)
         self.assertEqual(len(self.runtime.snapshot()['date_states']),5)
 
     def test_storage_failure_rollback(self):
         before=self.runtime.snapshot()
-        with patch.object(self.runtime._store,'save',side_effect=OSError('disk')):
+        with patch.object(self.runtime._store.repository, '_commit',side_effect=OSError('disk')):
             with self.assertRaises(EventOperationError):
                 self.runtime.mutations.upsert_category(EventCategory('c','Category'))
         self.assertEqual(before,self.runtime.snapshot())
 
     def test_unknown_commit_blocks_next_write(self):
-        original=self.runtime._store.save
-        def save():
-            original()
+        original=self.runtime._store.repository._commit
+        def save(db):
+            original(db)
             raise OSError('after replace')
-        with patch.object(self.runtime._store,'save',side_effect=save):
+        with patch.object(self.runtime._store.repository, '_commit',side_effect=save), patch.object(self.runtime._store.repository,'receipt',side_effect=OSError('unavailable')):
             with self.assertRaises(EventOperationError) as error:
                 self.runtime.mutations.upsert_category(EventCategory('c','Category'))
         self.assertEqual(error.exception.code,'execution_uncertain')
@@ -245,7 +245,7 @@ import sys,tempfile
 from pathlib import Path
 from calendar_runtime import HeadlessRuntime
 with tempfile.TemporaryDirectory() as folder:
-    with HeadlessRuntime(Path(folder)/'calendar.json') as runtime:
+    with HeadlessRuntime(Path(folder)/'calendar.sqlite3') as runtime:
         assert runtime.snapshot()['events']==[]
 sys.path.insert(0, str(Path.cwd() / 'experiments' / 'windows-shell'))
 import product_backend
@@ -282,7 +282,7 @@ print('headless process passed')
             with patch.object(runtime._reminders,'invalidate') as invalidate:
                 runtime.events.create_quick('x',date(2026,11,20))
                 self.assertEqual(invalidate.call_count,1)
-                with patch.object(runtime._store,'save',side_effect=OSError('disk')):
+                with patch.object(runtime._store.repository, '_commit',side_effect=OSError('disk')):
                     with self.assertRaises(EventOperationError):
                         runtime.mutations.upsert_category(EventCategory('c','Cat'))
                 self.assertEqual(invalidate.call_count,1)

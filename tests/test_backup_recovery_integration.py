@@ -124,9 +124,8 @@ class RecoveryIntegrationTests(unittest.TestCase):
             legacy = self.root/f'legacy{version}.dcalbackup'
             data = self.source.read_bytes()
             if version == 9:
-                isolated = Store(self.root/'conversion.json')
-                isolated.save()
-                data = isolated.data_file.read_bytes()
+                from storage_fixture import legacy_bytes
+                data = legacy_bytes(Store(self.root/'conversion.sqlite3'))
             create_backup(data, legacy)
             state = self.restore(legacy)
             self.assertEqual(state['state'], 'ACTIVE')
@@ -157,6 +156,8 @@ class RecoveryIntegrationTests(unittest.TestCase):
         source = profile / 'calendar_data.json'
         before = self.source.read_bytes()
         source.write_bytes(before)
+        manager = StartupOptions(profile).manager()
+        manager.migrate()
         backup = create_backup(b'{"events":[]}',self.root/'json.dcalbackup')
         journal = ChatJournal(profile/'ai-assistant/sessions.sqlite3',UserProtection())
         journal.put('operation','old','owner',{'status':'pending'})
@@ -164,21 +165,33 @@ class RecoveryIntegrationTests(unittest.TestCase):
 from pathlib import Path
 from desktop_storage_startup import StartupOptions,open_desktop_storage
 from desktop_calendar.storage.calendar_storage_lifecycle import digest
-s=open_desktop_storage(StartupOptions(Path(sys.argv[1])))
-s.manager.checkpoint=lambda step:os._exit(74) if step=='JOURNALS_RETIRED' else None
+manager=StartupOptions(Path(sys.argv[1])).manager()
+manager.checkpoint=lambda step:os._exit(74) if step=='JOURNALS_RETIRED' else None
 backup=Path(sys.argv[2])
-s.restore_json(backup,digest(backup))
+manager.restore(backup, authorize_replacement=True, reminder_replay_reviewed=True)
 """
         process = subprocess.run([sys.executable,'-c',code,str(profile),str(backup)],capture_output=True)
         self.assertEqual(process.returncode,74,process.stderr)
         self.assertEqual(source.read_bytes(),before)
         self.assertEqual(journal.get('operation','old','owner')['status'],'cancelled')
+        self.assertEqual(manager._read()['operation'], 'migration')
+        manager.restore(backup, authorize_replacement=True, reminder_replay_reviewed=True)
         session = open_desktop_storage(StartupOptions(profile))
         try:
-            session.restore_json(backup,digest(backup))
+            self.assertEqual(session.store.events, [])
+            self.assertEqual(session.state['operation'], 'restore')
         finally:
             session.close()
-        self.assertEqual(json.loads(source.read_bytes())['events'],[])
+        self.assertEqual(source.read_bytes(), before)
+
+    def test_restore_protection_failure_preserves_active_profile(self):
+        from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
+        before = (self.manager._read(), digest(self.db), digest(self.backup))
+        with patch.object(SqliteCalendarRepository, 'backup_to', side_effect=OSError('disk full')):
+            with self.assertRaises(OSError):
+                self.restore()
+        self.assertEqual((self.manager._read(), digest(self.db), digest(self.backup)), before)
+        self.assertEqual(self.session().store.data_file, self.db)
 
     def test_changed_backup_after_review_refused(self):
         with self.assertRaisesRegex(LifecycleError, 'backup_changed'):
@@ -205,13 +218,13 @@ s.restore_json(backup,digest(backup))
         self.db.unlink()
         self.disaster()
         self.assertFalse(self.db.exists())
-        self.assertTrue(self.session().sqlite)
+        self.assertTrue(self.session().state['state'] == 'ACTIVE')
 
     def test_corrupt_metadata_can_recover_with_witness(self):
         self.manager.state_path.write_bytes(b'corrupt metadata')
         state = self.disaster()
         self.assertEqual((self.root/state['archive']/'storage-state.json').read_bytes(), b'corrupt metadata')
-        self.assertTrue(self.session().sqlite)
+        self.assertTrue(self.session().state['state'] == 'ACTIVE')
 
     def test_invalid_backup_preserves_corrupt_source_and_state(self):
         self.db.write_bytes(b'broken')

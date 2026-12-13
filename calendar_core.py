@@ -409,8 +409,8 @@ class Store:
     def application_version(self):
         return __version__
 
-    def __init__(self, data_file: Optional[Path] = None, *, repository_factory=None) -> None:
-        self.data_file = data_file or DATA_FILE
+    def __init__(self, data_file: Path, *, repository_factory=None) -> None:
+        self.data_file = Path(data_file)
         self.events: list[Event] = []
         self.categories: list[EventCategory] = []
         self.routines: list[RoutineItem] = []
@@ -418,19 +418,16 @@ class Store:
         self.settings = dict(DEFAULT_SETTINGS)
         self.notified: set[str] = set()
         self.load_error: Optional[str] = None
-        self._migration_backup_pending = False
         if repository_factory is None:
-            from desktop_calendar.storage.json_calendar_repository import JsonCalendarRepository
-            repository_factory = JsonCalendarRepository
+            from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
+            repository_factory = SqliteCalendarRepository
         self.repository = repository_factory(self)
         self.load()
 
     def load(self) -> None:
         self.load_error = None
-        self._migration_backup_pending = False
         try:
             raw = self.repository.read_document()
-            self._migration_backup_pending = raw.get("version", 1) < DATA_SCHEMA_VERSION
             categories: list[EventCategory] = []
             seen_category_ids: set[str] = set()
             category_payload = raw.get("categories", [])
@@ -509,16 +506,7 @@ class Store:
 
     def save_preferences(self, updates: dict[str, Any]) -> bool:
         """Persist only the changed UI/window preferences without full-collection diffing."""
-        writer = getattr(self.repository, "write_preferences", None)
-        if callable(writer):
-            commit = writer(updates)
-            return bool(commit.changed)
-        updated = deepcopy(dict(updates))
-        if all(key in self.settings and self.settings[key] == value for key, value in updated.items()):
-            return False
-        self.settings.update(updated)
-        self.save()
-        return True
+        return bool(self.repository.write_preferences(updates).changed)
 
     def prepare_event(self, event: Event) -> Event:
         """Validate a detached candidate without changing canonical tasks or writing data."""
@@ -615,10 +603,8 @@ class Store:
         elif event.color_mode == "inherit":
             event.color = category.color
         previous = next((item for item in self.events if item.id == event.id), None)
-        if previous is None:
-            self.events.append(event)
-        else:
-            self.events[self.events.index(previous)] = event
+        index = self.events.index(previous) if previous is not None else None
+        keys = {key for key in self.notified if key.startswith(event.id + ":")}
         if (
             previous is None
             or previous.due != event.due
@@ -628,8 +614,8 @@ class Store:
             or previous.skip_non_working_days != event.skip_non_working_days
             or previous.end_as_ddl != event.end_as_ddl
         ):
-            self.clear_notifications(event.id)
-        self.save()
+            keys.clear()
+        self.persist_event_state(event.id, event, index=index, notification_keys=keys)
 
     def sorted_categories(self) -> list[EventCategory]:
         return sorted(self.categories, key=lambda item: (item.sort_order, item.created_at, item.id))
@@ -721,9 +707,7 @@ class Store:
         return category_ids is None or event.category_id in category_ids
 
     def delete(self, event_id: str) -> None:
-        self.events = [item for item in self.events if item.id != event_id]
-        self.clear_notifications(event_id)
-        self.save()
+        self.persist_event_state(event_id, None, index=None, notification_keys=())
 
     def event_by_id(self, event_id: str) -> Optional[Event]:
         """Resolve the canonical task used by Timeline, dialogs, and editors."""

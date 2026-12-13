@@ -5,10 +5,11 @@ from pathlib import Path
 import tempfile
 from time import perf_counter
 import unittest
+from storage_fixture import restore_fixture, legacy_bytes, seed
 from unittest.mock import patch
 
 from calendar_core import Event, EventCategory, RoutineItem, Store
-from data_backup import create_backup, restore_store
+from data_backup import create_backup
 from event_commands import BatchPreview, CommandConflictError, EventCommandHistory
 
 
@@ -16,14 +17,14 @@ class BulkCommandTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.path = Path(self.temporary.name) / "calendar.json"
+        self.path = Path(self.temporary.name) / "calendar.sqlite3"
         self.store = Store(self.path)
         self.store.categories = [EventCategory("art", "绘画", "#52B788"), EventCategory("work", "工作", "#6687F2")]
         self.store.events = [Event("a", "同名", "2026-08-07T10:30", event_type="general", category_id="art", color_mode="inherit"),
                              Event("b", "同名", "2026-08-08T18:00", event_type="urgent", color="#E65D67", color_mode="override", done=True),
                              Event("c", "DDL", "2026-08-10T08:00", event_type="ddl", has_time=False)]
         self.store.events = [self.store.prepare_event(e) for e in self.store.events]
-        self.store.save()
+        seed(self.store)
         self.history = EventCommandHistory(self.store)
 
     def fields(self):
@@ -36,7 +37,7 @@ class BulkCommandTests(unittest.TestCase):
 
     def test_mixed_complete_undo_redo_is_one_history_one_save(self):
         before = self.fields()
-        with patch.object(self.store, "save", wraps=self.store.save) as save:
+        with patch.object(self.store.repository, '_commit', wraps=self.store.repository._commit) as save:
             change = self.history.bulk(("a", "b", "c"), "complete", done=True)
             self.assertTrue(all(e.done for e in self.store.events))
             self.assertEqual(self.history.undo_count, 1)
@@ -79,7 +80,7 @@ class BulkCommandTests(unittest.TestCase):
 
     def test_unknown_category_and_missing_event_fail_before_save(self):
         before = self.fields()
-        with patch.object(self.store, "save") as save:
+        with patch.object(self.store.repository, '_commit') as save:
             with self.assertRaises(ValueError):
                 self.history.bulk(("a", "b"), "category", category_id="gone")
             with self.assertRaises(CommandConflictError):
@@ -121,7 +122,7 @@ class BulkCommandTests(unittest.TestCase):
 
     def test_zero_shift_is_noop_and_keeps_reminder(self):
         self.store.events[0].snooze_until = "2026-08-07T11:00"
-        with patch.object(self.store, "save") as save:
+        with patch.object(self.store.repository, '_commit') as save:
             self.assertIsNone(self.history.bulk(("a", "b"), "shift", days=0))
             save.assert_not_called()
         self.assertEqual(self.store.events[0].snooze_until, "2026-08-07T11:00")
@@ -129,7 +130,7 @@ class BulkCommandTests(unittest.TestCase):
     def test_date_overflow_is_all_or_nothing(self):
         self.store.events[2].due = "9999-12-31T08:00"
         before = self.fields()
-        with patch.object(self.store, "save") as save, self.assertRaises(OverflowError):
+        with patch.object(self.store.repository, '_commit') as save, self.assertRaises(OverflowError):
             self.history.bulk(("a", "c"), "shift", days=1)
         self.assertEqual(self.fields(), before)
         self.assertEqual(self.history.undo_count, 0)
@@ -146,7 +147,7 @@ class BulkCommandTests(unittest.TestCase):
                                        skip_non_working_days=True, notes="保留", snooze_until="2026-08-07T11:00")
         self.store.events.insert(2, Event("unrelated", "未选", "2026-08-09T00:00"))
         self.store.notified = {"a:delivered", "c:delivered", "unrelated:keep"}
-        self.store.save()
+        seed(self.store)
         before = self.fields()
         self.history.bulk(("c", "a"), "delete")
         self.assertEqual([e.id for e in self.store.events], ["b", "unrelated"])
@@ -161,7 +162,7 @@ class BulkCommandTests(unittest.TestCase):
     def test_stale_preview_blocks_whole_group(self):
         preview = self.history.preview_bulk(("a", "c"), "complete")
         self.store.events[2].notes = "外部修改"
-        with patch.object(self.store, "save") as save, self.assertRaises(CommandConflictError):
+        with patch.object(self.store.repository, '_commit') as save, self.assertRaises(CommandConflictError):
             self.history.commit_bulk(preview)
         self.assertFalse(self.store.events[0].done)
         save.assert_not_called()
@@ -182,7 +183,7 @@ class BulkCommandTests(unittest.TestCase):
         for operation, options in (("complete", {}), ("delete", {}), ("shift", {"days": 2}), ("category", {"category_id": "work"})):
             with self.subTest(operation=operation):
                 before, disk = self.fields(), self.path.read_bytes()
-                with patch.object(Path, "replace", side_effect=OSError("disk full")), self.assertRaises(OSError):
+                with patch.object(self.store.repository, "_commit", side_effect=OSError("disk full")), self.assertRaises(OSError):
                     self.history.bulk(("a", "b", "c"), operation, **options)
                 self.assertEqual(self.fields(), before)
                 self.assertEqual(self.path.read_bytes(), disk)
@@ -195,7 +196,7 @@ class BulkCommandTests(unittest.TestCase):
                 self.history.undo()
             before, disk = self.fields(), self.path.read_bytes()
             counts = self.history.undo_count, self.history.redo_count
-            with patch.object(Path, "replace", side_effect=OSError("full")), self.assertRaises(OSError):
+            with patch.object(self.store.repository, "_commit", side_effect=OSError("full")), self.assertRaises(OSError):
                 action()
             self.assertEqual(self.fields(), before)
             self.assertEqual(self.path.read_bytes(), disk)
@@ -227,7 +228,7 @@ class BulkCommandTests(unittest.TestCase):
         self.assertEqual(self.store.events[0].due_date, date(2026, 8, 10))
 
     def test_invalid_batch_payloads_fail_without_writes(self):
-        with patch.object(self.store, "save") as save:
+        with patch.object(self.store.repository, '_commit') as save:
             for ids, operation, options in (((), "delete", {}), (("a",), "unknown", {}), (("a",), "shift", {"days": 1.5})):
                 with self.assertRaises(ValueError):
                     self.history.bulk(ids, operation, **options)
@@ -238,7 +239,7 @@ class BulkCommandTests(unittest.TestCase):
 
     def test_transaction_preparation_failure_cannot_publish_partial_memory(self):
         before = self.fields()
-        with patch.object(self.store, "save") as save:
+        with patch.object(self.store.repository, '_commit') as save:
             with self.assertRaises(TypeError):
                 self.store.persist_event_states([("a", None, None, None)])
             self.store.persist_event_states([])
@@ -251,17 +252,18 @@ class BulkCommandTests(unittest.TestCase):
         self.store.routines = [item]
         self.history.bulk(("a", "c"), "shift", days=1)
         backup = Path(self.temporary.name) / "test.dcalbackup"
-        create_backup(self.path.read_bytes(), backup)
+        create_backup(legacy_bytes(self.store), backup)
         expected = self.fields()
         self.history.bulk(("a", "c"), "delete")
-        restore_store(self.store, backup)
+        self.store = restore_fixture(backup)
+        self.path = self.store.data_file
         self.assertEqual(self.fields(), expected)
         self.assertEqual(asdict(self.store.routines[0]), asdict(item))
         self.assert_persisted()
         loaded = Store(self.path)
         self.assertEqual(loaded.routines[0].habit_done, ["2026-08-03"])
         self.assertFalse(EventCommandHistory(loaded).can_undo)
-        payload = json.loads(self.path.read_text(encoding="utf-8"))
+        payload = loaded.repository.read_document()
         self.assertNotIn("selection", payload)
         self.assertNotIn("history", payload)
 
@@ -276,7 +278,7 @@ class BulkCommandTests(unittest.TestCase):
     def test_later_notifications_preserved_by_unrelated_batch_undo(self):
         self.history.bulk(("a", "c"), "category", category_id="work")
         self.store.notified.update(("a:later", "c:later", "unselected:keep"))
-        self.store.save()
+        seed(self.store)
         self.history.undo()
         self.assertEqual(self.store.notified, {"a:later", "c:later", "unselected:keep"})
         self.assert_persisted()
@@ -285,7 +287,7 @@ class BulkCommandTests(unittest.TestCase):
         self.store.routines = [RoutineItem("habit", "保留", habit_done=["2026-08-03"])]
         self.history.bulk(("a", "c"), "delete")
         self.store.settings["theme"] = "paper"
-        self.store.save()
+        seed(self.store)
         self.history.undo()
         self.assertEqual(self.store.settings["theme"], "paper")
         self.assertEqual(self.store.routines[0].habit_done, ["2026-08-03"])
@@ -293,11 +295,11 @@ class BulkCommandTests(unittest.TestCase):
     def test_500_events_bulk_10_50_100_performance_and_write_counts(self):
         self.store.events = [Event(str(i), f"事项{i}", f"2026-08-{i%28+1:02}T10:00", duration_days=i%3+1,
                                    event_type="ddl" if i%4==0 else "general") for i in range(500)]
-        self.store.save()
+        seed(self.store)
         for count in (10, 50, 100):
             ids = [str(i) for i in range(count)]
             start = perf_counter()
-            with patch.object(self.store, "save", wraps=self.store.save) as save:
+            with patch.object(self.store.repository, '_commit', wraps=self.store.repository._commit) as save:
                 self.history.bulk(ids, "shift", days=1)
                 self.history.undo()
                 self.history.redo()

@@ -4,10 +4,11 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from storage_fixture import restore_fixture, legacy_bytes, seed
 from unittest.mock import patch
 
 from calendar_core import DATA_SCHEMA_VERSION, Event, RoutineItem, Store
-from data_backup import BackupError, create_backup, read_backup, restore_store
+from data_backup import BackupError, create_backup, read_backup
 from habit_schedule import habit_scheduled_on, schedule_label, validate_schedule_input
 from timeline_model import build_month_timeline
 
@@ -22,7 +23,7 @@ class HabitScheduleTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.path = Path(self.temp.name) / "data.json"
+        self.path = Path(self.temp.name) / "data.sqlite3"
         self.store = Store(self.path)
 
     def test_legacy_defaults_preserve_identity_history_and_workday_behavior(self):
@@ -131,7 +132,7 @@ class HabitScheduleTests(unittest.TestCase):
     def test_no_checkin_or_storage_write_on_non_plan_day(self):
         item = habit(frequency="weekly", weekdays=[0])
         self.store.routines = [item]
-        with patch.object(self.store, "save") as save:
+        with patch.object(self.store.repository, '_commit') as save:
             self.store.toggle_routine(item, date(2026, 8, 4))
         self.assertEqual(item.habit_done, [])
         save.assert_not_called()
@@ -189,29 +190,29 @@ class HabitScheduleTests(unittest.TestCase):
     def test_save_reload_backup_restore_rules_and_history(self):
         item = habit(frequency="monthly", interval=2, month_day=31, end_on="2028-01-31", habit_done=["2026-08-31"])
         self.store.routines = [item]
-        self.store.save()
+        seed(self.store)
         self.assertEqual(asdict(Store(self.path).routines[0]), asdict(item))
         backup = self.path.with_suffix(".dcalbackup")
-        create_backup(self.path.read_bytes(), backup)
+        create_backup(legacy_bytes(self.store), backup)
         self.assertEqual(read_backup(backup)[0]["schema_version"], DATA_SCHEMA_VERSION)
         self.store.routines.clear()
-        self.store.save()
-        restore_store(self.store, backup)
+        seed(self.store)
+        self.store = restore_fixture(backup)
         self.assertEqual(asdict(self.store.routines[0]), asdict(item))
 
     def test_legacy_schema_backup_restores_daily_and_history(self):
         raw = {"version": 7, "routines": [{"id": "old", "title": "旧习惯", "created_on": "2026-08-03", "habit_done": ["2026-08-04"]}]}
         backup = self.path.with_suffix(".dcalbackup")
         create_backup(json.dumps(raw).encode(), backup)
-        restore_store(self.store, backup)
+        self.store = restore_fixture(backup)
         self.assertTrue(self.store.routines[0].workdays_only)
         self.assertEqual(self.store.routines[0].habit_done, ["2026-08-04"])
 
     def test_old_backup_reader_rejects_new_schema_instead_of_dropping_rules(self):
         self.store.routines = [habit(frequency="yearly")]
-        self.store.save()
+        seed(self.store)
         backup = self.path.with_suffix(".dcalbackup")
-        create_backup(self.path.read_bytes(), backup)
+        create_backup(legacy_bytes(self.store), backup)
         with patch("data_backup.SCHEMA_VERSION", 7), self.assertRaises(BackupError):
             read_backup(backup)
 

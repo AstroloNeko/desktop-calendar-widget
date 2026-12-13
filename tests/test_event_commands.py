@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
+from storage_fixture import seed
 from calendar_core import Event, EventCategory, RoutineItem, Store
 from event_commands import CommandConflictError, EventCommandHistory
 from timeline_model import build_month_timeline
@@ -15,9 +16,9 @@ from calendar_flow_layout import build_calendar_flow_layout
 class EventCommandTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
-        self.path = Path(self.temporary.name) / "calendar.json"
+        self.path = Path(self.temporary.name) / "calendar.sqlite3"
         self.store = Store(self.path)
-        self.store.save()
+        seed(self.store)
         self.history = EventCommandHistory(self.store)
 
     def tearDown(self):
@@ -51,7 +52,7 @@ class EventCommandTests(unittest.TestCase):
         self.store.upsert_category(EventCategory("art", "绘画", "#52B788"))
         event = self.store.prepare_event(self.event(event_type="ddl", category_id="art", color_mode="inherit", duration_days=3))
         self.store.events = [self.event("before"), event, self.event("after")]
-        self.store.save()
+        seed(self.store)
         original = asdict(event)
         self.history.delete(event.id)
         self.history.undo()
@@ -113,14 +114,14 @@ class EventCommandTests(unittest.TestCase):
         self.seed(self.event())
         self.history.update("task", title="新版")
         self.history.undo()
-        with patch.object(self.store, "save", wraps=self.store.save) as save:
+        with patch.object(self.store.repository, '_commit', wraps=self.store.repository._commit) as save:
             self.assertIsNone(self.history.upsert(self.store.event_by_id("task")))
             save.assert_not_called()
         self.assertTrue(self.history.can_redo)
 
     def test_commit_undo_redo_each_write_once(self):
         self.seed(self.event())
-        with patch.object(self.store, "save", wraps=self.store.save) as save:
+        with patch.object(self.store.repository, '_commit', wraps=self.store.repository._commit) as save:
             self.history.update("task", notes="修改")
             self.assertEqual(save.call_count, 1)
             self.history.undo()
@@ -131,9 +132,9 @@ class EventCommandTests(unittest.TestCase):
     def test_failed_commit_restores_memory_file_notifications_and_history(self):
         self.seed(self.event(snooze_until="2026-08-07T19:00"))
         self.store.notified = {"task:reminder:old", "other:reminder:keep"}
-        self.store.save()
+        seed(self.store)
         before, original = self.path.read_bytes(), asdict(self.store.events[0])
-        with patch.object(Path, "replace", side_effect=OSError("disk unavailable")):
+        with patch.object(self.store.repository, "_commit", side_effect=OSError("disk unavailable")):
             with self.assertRaises(OSError):
                 self.history.update("task", due="2026-08-10T18:00")
         self.assertEqual(self.path.read_bytes(), before)
@@ -146,14 +147,14 @@ class EventCommandTests(unittest.TestCase):
         self.seed(self.event())
         self.history.update("task", title="修改")
         before = self.path.read_bytes()
-        with patch.object(Path, "replace", side_effect=OSError("full")):
+        with patch.object(self.store.repository, "_commit", side_effect=OSError("full")):
             with self.assertRaises(OSError):
                 self.history.undo()
         self.assertEqual((self.history.undo_count, self.history.redo_count), (1, 0))
         self.assertEqual(self.path.read_bytes(), before)
         self.history.undo()
         before = self.path.read_bytes()
-        with patch.object(Path, "replace", side_effect=OSError("full")):
+        with patch.object(self.store.repository, "_commit", side_effect=OSError("full")):
             with self.assertRaises(OSError):
                 self.history.redo()
         self.assertEqual((self.history.undo_count, self.history.redo_count), (0, 1))
@@ -163,7 +164,7 @@ class EventCommandTests(unittest.TestCase):
     def test_preview_is_detached_and_one_release_is_one_write(self):
         event = self.seed(self.event(duration_days=3, event_type="urgent", end_as_ddl=True))
         original = asdict(event)
-        with patch.object(self.store, "save", wraps=self.store.save) as save:
+        with patch.object(self.store.repository, '_commit', wraps=self.store.repository._commit) as save:
             for day in range(1, 25):
                 preview = self.history.preview_schedule("task", start_date=date(2026, 9, day))
             preview.event().title = "不能修改预览的历史状态"
@@ -242,7 +243,7 @@ class EventCommandTests(unittest.TestCase):
 
     def test_invalid_edit_does_not_mutate_or_write(self):
         self.seed(self.event())
-        with patch.object(self.store, "save", wraps=self.store.save) as save:
+        with patch.object(self.store.repository, '_commit', wraps=self.store.repository._commit) as save:
             for duration in (0, 366, 1.5, True):
                 with self.subTest(duration=duration), self.assertRaises(ValueError):
                     self.history.preview_schedule("task", duration_days=duration)
@@ -269,7 +270,7 @@ class EventCommandTests(unittest.TestCase):
         self.seed(self.event())
         self.history.update("task", title="修改标题")
         self.store.notified.add("task:reminder:delivered")
-        self.store.save()
+        seed(self.store)
         self.history.undo()
         self.assertIn("task:reminder:delivered", self.store.notified)
         self.history.redo()
@@ -278,7 +279,7 @@ class EventCommandTests(unittest.TestCase):
 
     def test_unrelated_user_data_is_not_reverted_and_restart_has_no_history(self):
         self.history.upsert(self.event())
-        self.store.settings["theme"] = "paper"
+        self.store.save_preferences({"theme":"paper"})
         self.store.set_date_status(date(2026, 8, 12), "leave")
         self.store.upsert_routine(RoutineItem("habit", "习惯"))
         self.history.undo()
@@ -288,7 +289,7 @@ class EventCommandTests(unittest.TestCase):
         self.assertEqual([r.id for r in loaded.routines], ["habit"])
         fresh_history = EventCommandHistory(loaded)
         self.assertFalse(fresh_history.can_undo or fresh_history.can_redo)
-        self.assertNotIn("history", json.loads(self.path.read_text(encoding="utf-8")))
+        self.assertNotIn("history", loaded.repository.read_document())
 
     def test_untracked_mutation_does_not_get_silently_overwritten(self):
         self.history.upsert(self.event())

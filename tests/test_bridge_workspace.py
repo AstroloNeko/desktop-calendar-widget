@@ -13,7 +13,7 @@ from timeline_model import build_month_timeline
 class WorkspaceTests(unittest.TestCase):
     def test_visible_blocks_timeline_pages_and_changed_weeks(self):
         with TemporaryDirectory() as root:
-            store=Store(Path(root)/'synthetic.json')
+            store=Store(Path(root)/'synthetic.sqlite3')
             self.addCleanup(store.repository.close)
             events=[Event(id=str(i),title=f'任务 {i}',due='2026-08-07T12:00',
                           duration_days=6,skip_non_working_days=i%2==0,end_as_ddl=True)

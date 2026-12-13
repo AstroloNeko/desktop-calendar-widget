@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock
 
+from storage_fixture import seed
 from calendar_core import Event, Store
 from desktop_calendar.reminders.reminder_engine import CONFIG_KEY, STATE_KEY, ReminderEngine
 
@@ -13,7 +14,7 @@ class ReminderOverviewTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.store = Store(Path(directory.name) / "calendar_data.json")
+        self.store = Store(Path(directory.name) / "calendar_data.sqlite3")
         self.backend = Mock()
         self.engine = ReminderEngine(self.store, self.backend)
         self.now = datetime(2031, 10, 24, 9)
@@ -87,7 +88,7 @@ class ReminderOverviewTests(unittest.TestCase):
 
     def test_read_does_not_rebuild_write_or_touch_cache(self):
         self.event()
-        self.store.save()
+        seed(self.store)
         data = self.store.data_file.read_bytes()
         settings, queue, plans = deepcopy(self.store.settings), list(self.engine.queue), dict(self.engine.plans)
         revision = self.engine.revision
@@ -268,7 +269,7 @@ class ReminderOverviewTests(unittest.TestCase):
         self.assertEqual(self.engine.revision, before)
         self.engine.configure({"enabled": False})
         self.assertEqual(self.engine.revision, before + 1)
-        self.store.save = Mock(side_effect=OSError("isolated failure"))
+        self.store.repository._commit = Mock(side_effect=OSError("isolated failure"))
         with self.assertRaises(OSError):
             self.engine.configure({"enabled": True})
         self.assertEqual(self.engine.revision, before + 1)

@@ -153,7 +153,7 @@ class RecoveryTests(unittest.TestCase):
     def test_json_rescue_only(self):
         m = StorageLifecycle(self.base/'legacy',isolated=True)
         source = m.root/'calendar_data.json'
-        Store(source).save()
+        source.write_bytes(b'{"version":9,"events":[],"categories":[],"routines":[],"date_states":{},"settings":{},"notified":[]}')
         with m.lease() as lease:
             snapshot = snapshots.create_snapshot(m,lease,'update')
         with self.assertRaisesRegex(LifecycleError,'json_rescue_only'):

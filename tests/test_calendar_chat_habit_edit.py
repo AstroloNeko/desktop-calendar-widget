@@ -4,10 +4,11 @@ from datetime import date, datetime, timedelta
 import json
 from unittest.mock import patch, Mock
 import unittest
+from storage_fixture import restore_fixture, legacy_bytes, seed
 import test_calendar_chat as fixture
 from calendar_core import RoutineItem, Store, COLORS
 from data_compat import decode_calendar_data, DataVersionTooNew
-from data_backup import create_backup, restore_store, read_backup
+from data_backup import create_backup, read_backup
 
 
 class HabitEditingTests(unittest.TestCase):
@@ -137,7 +138,7 @@ class HabitEditingTests(unittest.TestCase):
         self.edit({'frequency': 'weekly', 'weekdays': [0]}, '改成每周一')
         item = self.store.routines[0]
         item.habit_done.append(date.today().isoformat())
-        self.store.save()
+        seed(self.store)
         self.commands.undo()
         self.assertEqual(self.store.routines[0].frequency, 'daily')
         self.assertIn(date.today().isoformat(), self.store.routines[0].habit_done)
@@ -148,7 +149,7 @@ class HabitEditingTests(unittest.TestCase):
     def test_failure_rollback_and_request_idempotency(self):
         self.seed(); self.select_habit()
         before = self.store.data_file.read_bytes()
-        with patch.object(self.store, 'save', side_effect=OSError('disk')):
+        with patch.object(self.store.repository, '_commit', side_effect=OSError('disk')):
             self.assertEqual(self.edit({'color': '#ffffff'}, '改成绿色')['status'], 'failed')
         self.assertEqual(before, self.store.data_file.read_bytes())
         self.assertEqual(self.commands.undo_count, 0)
@@ -162,14 +163,14 @@ class HabitEditingTests(unittest.TestCase):
         self.edit({'frequency': 'weekly', 'weekdays': [0]}, '改成每周一')
         original = asdict(self.store.routines[0])
         archive = self.root/'edited.dcalbackup'
-        create_backup(self.store.data_file.read_bytes(), archive)
+        create_backup(legacy_bytes(self.store), archive)
         self.store.delete_routine('habit-one')
-        restore_store(self.store, archive)
+        self.store = restore_fixture(archive)
         self.assertEqual(asdict(Store(self.store.data_file).routines[0]), original)
-        data = self.store.data_file.read_bytes()
+        data = read_backup(archive)[1]
         with self.assertRaises(DataVersionTooNew):
             decode_calendar_data(data, supported=8)
-        self.assertEqual(data, self.store.data_file.read_bytes())
+        self.assertEqual(data, read_backup(archive)[1])
 
     def test_query_readonly_and_sessions_separate(self):
         self.seed()
@@ -211,23 +212,25 @@ class HabitEditingTests(unittest.TestCase):
 
     def test_schema8_migration_checkpoint_and_invalid_history_fail_closed(self):
         self.seed()
-        raw = json.loads(self.store.data_file.read_bytes())
+        raw = json.loads(legacy_bytes(self.store))
         raw['version'] = 8
         for item in raw['routines']:
             item.pop('schedule_history', None)
         original = json.dumps(raw).encode()
-        self.store.data_file.write_bytes(original)
-        loaded = Store(self.store.data_file)
-        self.assertIsNone(loaded.load_error)
-        loaded.save()
-        self.assertEqual(json.loads(loaded.data_file.read_bytes())['version'], 9)
-        self.assertTrue(any(read_backup(p)[1] == original for p in (self.root/'backups').glob('*.dcalbackup')))
+        path = self.root/'historical.json'
+        path.write_bytes(original)
+        archive = self.root/'schema8.dcalbackup'
+        create_backup(original, archive)
+        loaded = restore_fixture(archive)
+        self.assertEqual(loaded.routines[0].id, self.store.routines[0].id)
+        self.assertEqual(read_backup(archive)[1], original)
         raw['version'] = 9
         raw['routines'][0]['schedule_history'] = [{'until': '2026-11-14', 'rule': {}}]
         corrupted = json.dumps(raw).encode()
-        loaded.data_file.write_bytes(corrupted)
-        rejected = Store(loaded.data_file)
+        from desktop_calendar.storage.calendar_migration import read_legacy_calendar
+        path.write_bytes(corrupted)
+        rejected = read_legacy_calendar(path)
         self.assertIsNotNone(rejected.load_error)
         with self.assertRaises(ValueError):
             rejected.save()
-        self.assertEqual(loaded.data_file.read_bytes(), corrupted)
+        self.assertEqual(path.read_bytes(), corrupted)

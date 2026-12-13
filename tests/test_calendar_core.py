@@ -1,3 +1,4 @@
+from storage_fixture import model_fixture
 import json
 import tempfile
 import unittest
@@ -43,7 +44,7 @@ class StoreTests(unittest.TestCase):
             ),
             encoding="utf-8",
         )
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         event = store.events[0]
         self.assertIsNone(event.category_id)
         self.assertEqual(event.color_mode, "override")
@@ -55,10 +56,10 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([item.id for item in store.routines], ["legacy-habit"])
 
     def test_category_create_update_and_persistence(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         category = store.create_category("绘画", "#52B788")
         store.upsert_category(EventCategory(category.id, "插画", "#8B70D6", category.sort_order, category.created_at))
-        loaded = Store(self.data_file)
+        loaded = model_fixture(self.data_file)
         self.assertEqual(len(loaded.categories), 1)
         self.assertEqual(loaded.categories[0].name, "插画")
         self.assertEqual(loaded.categories[0].color, "#8B70D6")
@@ -74,13 +75,13 @@ class StoreTests(unittest.TestCase):
             ),
             encoding="utf-8",
         )
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         self.assertEqual(store.categories, [])
         self.assertEqual([item.id for item in store.events], ["safe"])
         self.assertIsNone(store.load_error)
 
     def test_inherited_category_color_updates_but_override_stays_fixed(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         category = store.create_category("视频", "#52B788")
         inherited = Event("inherit", "跟随", "2026-08-04T10:00", category_id=category.id, color_mode="inherit")
         overridden = Event("override", "覆盖", "2026-08-05T10:00", color="#E65D67", category_id=category.id, color_mode="override")
@@ -88,11 +89,11 @@ class StoreTests(unittest.TestCase):
         store.upsert(overridden)
         store.upsert_category(EventCategory(category.id, category.name, "#8B70D6", category.sort_order, category.created_at))
         self.assertEqual(store.effective_event_color(inherited), "#8B70D6")
-        self.assertEqual(inherited.color, "#8B70D6")
+        self.assertEqual(store.event_by_id(inherited.id).color, "#8B70D6")
         self.assertEqual(store.effective_event_color(overridden), "#E65D67")
 
     def test_delete_category_keeps_events_and_freezes_effective_color(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         category = store.create_category("商务", "#E5A927")
         inherited = Event("business", "报价", "2026-08-04T10:00", category_id=category.id, color_mode="inherit")
         overridden = Event(
@@ -107,9 +108,11 @@ class StoreTests(unittest.TestCase):
         store.upsert(overridden)
         store.delete_category(category.id)
         self.assertEqual([item.id for item in store.events], ["business", "business-override"])
+        inherited = store.event_by_id(inherited.id)
+        overridden = store.event_by_id(overridden.id)
         self.assertIsNone(inherited.category_id)
         self.assertEqual(inherited.color_mode, "override")
-        self.assertEqual(inherited.color, "#E5A927")
+        self.assertEqual(store.event_by_id(inherited.id).color, "#E5A927")
         self.assertIsNone(overridden.category_id)
         self.assertEqual(overridden.color_mode, "override")
         self.assertEqual(overridden.color, "#6687F2")
@@ -127,75 +130,76 @@ class StoreTests(unittest.TestCase):
             ),
             encoding="utf-8",
         )
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         self.assertEqual([event.id for event in store.events], ["good"])
         self.assertEqual(store.event_by_id("good").title, "有效日程")
         self.assertIsNone(store.event_by_id("missing"))
 
     def test_old_topmost_setting_migrates_to_desktop_mode(self):
         self.data_file.write_text(json.dumps({"events": [], "settings": {"topmost": True}}), encoding="utf-8")
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         self.assertEqual(store.settings["window_mode"], "desktop")
 
     def test_new_install_defaults_to_crisp_opacity(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         self.assertEqual(store.settings["opacity"], 1.0)
 
     def test_new_install_defaults_to_modern_theme(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         self.assertEqual(store.settings["theme"], "modern")
 
     def test_new_and_legacy_settings_default_to_compact_view_without_geometry(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         self.assertEqual(store.settings["view_mode"], "compact")
         self.assertIsNone(store.settings["compact_geometry"])
         self.assertIsNone(store.settings["global_geometry"])
         self.data_file.write_text(json.dumps({"events": [], "settings": {"x": 120, "y": 80}}), encoding="utf-8")
-        legacy = Store(self.data_file)
+        from desktop_calendar.storage.calendar_migration import read_legacy_calendar
+        legacy = read_legacy_calendar(self.data_file)
         self.assertEqual(legacy.settings["view_mode"], "compact")
         self.assertEqual((legacy.settings["x"], legacy.settings["y"]), (120, 80))
 
     def test_legacy_settings_without_theme_use_modern(self):
         self.data_file.write_text(json.dumps({"settings": {"agenda_open": False}}), encoding="utf-8")
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         self.assertEqual(store.settings["theme"], "modern")
         self.assertFalse(store.settings["agenda_open"])
 
     def test_theme_round_trips(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         for theme_name in ("modern", "slate"):
             store.settings["theme"] = theme_name
             store.save()
-            loaded = Store(self.data_file)
+            loaded = model_fixture(self.data_file)
             self.assertEqual(loaded.settings["theme"], theme_name)
 
     def test_preview_theme_restores_as_slate(self):
         self.data_file.write_text(json.dumps({"settings": {"theme": "gemini_reviewing"}}), encoding="utf-8")
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         self.assertEqual(store.settings["theme"], "slate")
         store.save()
-        self.assertEqual(Store(self.data_file).settings["theme"], "slate")
+        self.assertEqual(model_fixture(self.data_file).settings["theme"], "slate")
 
     def test_legacy_aero_theme_name_is_preserved(self):
         self.data_file.write_text(json.dumps({"settings": {"theme": "aero"}}), encoding="utf-8")
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         self.assertEqual(store.settings["theme"], "aero")
 
     def test_v06_win7_aero_theme_name_is_migrated(self):
         self.data_file.write_text(json.dumps({"settings": {"theme": "win7_aero"}}), encoding="utf-8")
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         self.assertEqual(store.settings["theme"], "aero")
 
     def test_frutiger_theme_persistence_does_not_change_events(self):
         from desktop_preferences import normalize_theme_name
 
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         event = Event("theme-safe", "主题切换不改事项", "2026-08-10T09:30", event_type="ddl")
         store.upsert(event)
         store.settings["theme"] = "frutiger"
         store.save()
 
-        loaded = Store(self.data_file)
+        loaded = model_fixture(self.data_file)
         self.assertEqual(loaded.settings["theme"], "frutiger")
         self.assertEqual(normalize_theme_name(loaded.settings["theme"]), "modern")
         self.assertEqual([item.id for item in loaded.events], ["theme-safe"])
@@ -203,7 +207,7 @@ class StoreTests(unittest.TestCase):
 
     def test_invalid_theme_falls_back_to_modern(self):
         self.data_file.write_text(json.dumps({"settings": {"theme": "neon_hud"}}), encoding="utf-8")
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         self.assertEqual(store.settings["theme"], "modern")
 
     def test_legacy_hex_color_is_preserved(self):
@@ -211,7 +215,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(event.color, "#F05252")
 
     def test_non_schedule_edit_keeps_notification_history(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         original = Event("one", "旧标题", "2026-08-04T10:00")
         store.upsert(original)
         store.notified.add("one:reminder:2026-08-04T09:00")
@@ -220,24 +224,24 @@ class StoreTests(unittest.TestCase):
         self.assertIn("one:reminder:2026-08-04T09:00", store.notified)
 
     def test_schedule_edit_clears_notification_history(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         store.upsert(Event("one", "事项", "2026-08-04T10:00"))
         store.notified.add("one:reminder:2026-08-04T09:00")
         store.upsert(Event("one", "事项", "2026-08-04T11:00"))
         self.assertFalse(any(key.startswith("one:") for key in store.notified))
 
     def test_quick_event_uses_optional_time(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         event = store.create_quick("快速事项", date.today())
         self.assertEqual(event.due_date, date.today())
         self.assertFalse(event.has_time)
         self.assertIsNone(event.reminder)
         self.assertEqual(event.event_type, "general")
-        loaded = Store(self.data_file)
+        loaded = model_fixture(self.data_file)
         self.assertFalse(loaded.events[0].has_time)
 
     def test_quick_event_saves_selected_color_and_type(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         event = store.create_quick(
             "紧急快速事项",
             date(2026, 8, 5),
@@ -246,7 +250,7 @@ class StoreTests(unittest.TestCase):
         )
         self.assertEqual(event.color, COLORS["珊瑚红"])
         self.assertEqual(event.event_type, "urgent")
-        loaded = Store(self.data_file)
+        loaded = model_fixture(self.data_file)
         self.assertEqual(loaded.events[0].event_type, "urgent")
 
     def test_legacy_event_defaults_to_having_a_time(self):
@@ -254,7 +258,7 @@ class StoreTests(unittest.TestCase):
             json.dumps({"events": [{"id": "legacy", "title": "旧日程", "due": "2026-08-05T18:00"}]}),
             encoding="utf-8",
         )
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         self.assertTrue(store.events[0].has_time)
         self.assertEqual(store.events[0].duration_days, 1)
         self.assertFalse(store.events[0].skip_non_working_days)
@@ -265,7 +269,7 @@ class StoreTests(unittest.TestCase):
         self.assertIsNone(event.reminder)
 
     def test_multiday_event_appears_on_every_covered_day(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         event = Event("span", "连续任务", "2026-08-05T23:59", has_time=False, duration_days=3)
         store.upsert(event)
         self.assertEqual([item.id for item in store.events_on(date(2026, 8, 5))], ["span"])
@@ -282,13 +286,13 @@ class StoreTests(unittest.TestCase):
         self.assertFalse(event.is_overdue)
 
     def test_multiday_duration_round_trips(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         store.upsert(Event("span", "三天事项", "2026-08-05T10:00", duration_days=3))
-        loaded = Store(self.data_file)
+        loaded = model_fixture(self.data_file)
         self.assertEqual(loaded.events[0].duration_days, 3)
 
     def test_workday_duration_skips_weekend(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         event = Event(
             "workdays",
             "两个工作日",
@@ -302,7 +306,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.events_on(date(2026, 8, 8)), [])
 
     def test_workday_duration_skips_official_holiday(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         event = Event(
             "holiday",
             "跨中秋",
@@ -313,7 +317,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.event_dates(event), (date(2026, 9, 24), date(2026, 9, 28)))
 
     def test_adjusted_weekend_workday_counts(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         event = Event(
             "makeup",
             "调休工作日",
@@ -324,7 +328,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.event_dates(event), (date(2026, 9, 20), date(2026, 9, 21)))
 
     def test_non_working_start_moves_to_next_workday(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         event = Event(
             "weekend-start",
             "周末开始",
@@ -335,7 +339,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.event_dates(event), (date(2026, 8, 10),))
 
     def test_manual_leave_and_holiday_are_skipped(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         store.set_date_status(date(2026, 8, 10), "leave")
         store.set_date_status(date(2026, 8, 11), "holiday")
         event = Event(
@@ -348,7 +352,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.event_dates(event), (date(2026, 8, 12), date(2026, 8, 13)))
 
     def test_restoring_normal_uses_official_calendar_again(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         adjusted_sunday = date(2026, 9, 20)
         store.set_date_status(adjusted_sunday, "leave")
         self.assertFalse(store.is_workday(adjusted_sunday))
@@ -374,12 +378,12 @@ class StoreTests(unittest.TestCase):
             ),
             encoding="utf-8",
         )
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         self.assertEqual(store.date_status(date(2026, 8, 10)), "leave")
         self.assertEqual(store.date_status(date(2026, 8, 11)), "holiday")
         self.assertEqual(store.date_status(date(2026, 8, 12)), "normal")
         store.save()
-        loaded = Store(self.data_file)
+        loaded = model_fixture(self.data_file)
         self.assertEqual(loaded.date_states, {"2026-08-10": "leave", "2026-08-11": "holiday"})
 
     def test_legacy_priorities_are_mapped_to_event_types(self):
@@ -400,13 +404,13 @@ class StoreTests(unittest.TestCase):
             ),
             encoding="utf-8",
         )
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         self.assertEqual(
             [item.event_type for item in store.events],
             ["general", "general", "urgent", "general", "general", "urgent", "urgent"],
         )
         store.save()
-        saved_events = json.loads(self.data_file.read_text(encoding="utf-8"))["events"]
+        saved_events = store.repository.read_document()["events"]
         self.assertTrue(all("event_type" in item and "priority" not in item for item in saved_events))
 
     def test_invalid_event_type_falls_back_to_general(self):
@@ -435,10 +439,10 @@ class StoreTests(unittest.TestCase):
             ),
             encoding="utf-8",
         )
-        self.assertFalse(Store(self.data_file).events[0].skip_non_working_days)
+        self.assertFalse(model_fixture(self.data_file).events[0].skip_non_working_days)
 
     def test_events_on_places_unfinished_before_finished(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         day = date(2026, 8, 4)
         finished = Event("done", "已完成", "2026-08-04T08:00", done=True)
         open_event = Event("open", "未完成", "2026-08-04T18:00")
@@ -446,7 +450,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([event.id for event in store.events_on(day)], ["open", "done"])
 
     def test_events_on_sorts_ddl_urgent_general_stably_and_done_last(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         day = date(2026, 8, 5)
         store.events = [
             Event("general", "一般", "2026-08-05T10:00", event_type="general"),
@@ -462,7 +466,7 @@ class StoreTests(unittest.TestCase):
         )
 
     def test_ddl_date_ignores_completed_events(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         day = date(2026, 8, 5)
         ddl = Event("ddl", "DDL", "2026-08-05T10:00", event_type="ddl")
         store.events = [ddl]
@@ -471,7 +475,7 @@ class StoreTests(unittest.TestCase):
         self.assertFalse(store.has_ddl_on(day))
 
     def test_ddl_events_put_overdue_first_and_exclude_completed_and_urgent(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         now = datetime(2026, 8, 5, 12, 0)
         store.events = [
             Event("soon", "即将", "2026-08-06T10:00", event_type="ddl"),
@@ -484,7 +488,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([item.id for item in store.ddl_events(now)], ["late", "soon", "later"])
 
     def test_ddl_events_split_into_pinned_24_hours_and_regular_without_duplicates(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         now = datetime(2026, 8, 5, 12, 0)
         store.events = [
             Event("regular", "超过窗口", "2026-08-06T12:01", event_type="ddl"),
@@ -500,7 +504,7 @@ class StoreTests(unittest.TestCase):
         self.assertFalse({item.id for item in pinned} & {item.id for item in regular})
 
     def test_complete_ddl_groups_collect_native_and_endpoint_deadlines_once(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         native = Event("native", "原生 DDL", "2026-08-08T10:00", event_type="ddl")
         general_end = Event(
             "general-end",
@@ -534,7 +538,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(urgent_end.event_type, "urgent")
 
     def test_complete_ddl_groups_use_actual_last_effective_date(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         endpoint = Event(
             "endpoint",
             "跨周末末日",
@@ -551,7 +555,7 @@ class StoreTests(unittest.TestCase):
         self.assertTrue(store.has_ddl_on(date(2026, 8, 10)))
 
     def test_complete_ddl_groups_classify_overdue_due_soon_future_and_completed(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         now = datetime(2026, 8, 7, 12, 0)
         store.events = [
             Event("overdue", "逾期", "2026-08-07T11:59", event_type="ddl"),
@@ -567,7 +571,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(groups.total, 4)
 
     def test_complete_ddl_groups_sort_each_section_stably(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         now = datetime(2026, 8, 7, 12, 0)
         store.events = [
             Event("future-later", "未来稍后", "2026-08-10T10:00", event_type="ddl"),
@@ -583,7 +587,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([item.id for item in groups.completed], ["done-recent", "done-old"])
 
     def test_complete_ddl_groups_refresh_after_completion_retype_and_delete(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         now = datetime(2026, 8, 7, 12, 0)
         item = Event("changing", "变化事项", "2026-08-08T10:00", event_type="ddl")
         store.events = [item]
@@ -600,7 +604,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.complete_ddl_groups(now).total, 0)
 
     def test_complete_ddl_groups_refresh_after_date_change_or_endpoint_cancel(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         now = datetime(2026, 8, 7, 12, 0)
         store.upsert(Event("move", "移动末日", "2026-08-07T10:00", duration_days=2, end_as_ddl=True))
         self.assertEqual([entry.id for entry in store.complete_ddl_groups(now).due_soon], ["move"])
@@ -613,7 +617,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([entry.id for entry in store.complete_ddl_groups(now).future], ["anchor"])
 
     def test_untimed_ddl_deadline_uses_end_of_day_boundary(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         item = Event("untimed", "无具体时间", "2026-08-06T23:59", event_type="ddl", has_time=False)
         store.events = [item]
         pinned, regular = store.grouped_ddl_events(datetime(2026, 8, 5, 23, 59))
@@ -621,7 +625,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(regular, [])
 
     def test_ddl_leaves_pinned_area_when_completed_or_retyped(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         now = datetime(2026, 8, 5, 12, 0)
         item = Event("ddl", "即将截止", "2026-08-05T13:00", event_type="ddl")
         store.events = [item]
@@ -633,25 +637,26 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.grouped_ddl_events(now), ([], []))
 
     def test_multiday_event_does_not_create_deadline_by_default(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         item = Event("span", "普通多日事项", "2026-08-05T10:00", duration_days=3)
         store.events = [item]
         self.assertFalse(store.has_ddl_on(date(2026, 8, 7)))
         self.assertEqual(store.ddl_events(datetime(2026, 8, 5, 9, 0)), [])
 
     def test_end_as_ddl_round_trips_and_legacy_events_default_to_false(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         store.upsert(Event("endpoint", "末日截止", "2026-08-05T10:00", duration_days=3, end_as_ddl=True))
-        self.assertTrue(Store(self.data_file).events[0].end_as_ddl)
+        self.assertTrue(model_fixture(self.data_file).events[0].end_as_ddl)
 
         self.data_file.write_text(
             json.dumps({"events": [{"id": "legacy", "title": "旧事项", "due": "2026-08-05T10:00", "duration_days": 3}]}),
             encoding="utf-8",
         )
-        self.assertFalse(Store(self.data_file).events[0].end_as_ddl)
+        from desktop_calendar.storage.calendar_migration import read_legacy_calendar
+        self.assertFalse(read_legacy_calendar(self.data_file).events[0].end_as_ddl)
 
     def test_end_as_ddl_marks_only_the_actual_last_day(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         item = Event("span", "末日截止", "2026-08-05T10:00", duration_days=3, end_as_ddl=True)
         store.events = [item]
         self.assertFalse(store.has_ddl_on(date(2026, 8, 5)))
@@ -660,7 +665,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([entry.id for entry in store.ddl_events(datetime(2026, 8, 5, 9, 0))], ["span"])
 
     def test_end_as_ddl_enters_regular_deadline_list(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         now = datetime(2026, 8, 5, 9, 0)
         item = Event("regular", "普通 DDL", "2026-08-05T10:00", duration_days=3, end_as_ddl=True)
         store.events = [item]
@@ -669,7 +674,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([entry.id for entry in regular], ["regular"])
 
     def test_end_as_ddl_enters_pinned_list_within_24_hours(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         now = datetime(2026, 8, 5, 12, 0)
         item = Event("soon", "即将截止", "2026-08-05T10:00", duration_days=2, end_as_ddl=True)
         store.events = [item]
@@ -678,7 +683,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(regular, [])
 
     def test_overdue_end_as_ddl_is_pinned_first(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         now = datetime(2026, 8, 8, 12, 0)
         overdue = Event("late", "已经逾期", "2026-08-05T10:00", duration_days=2, end_as_ddl=True)
         later = Event("later", "以后截止", "2026-08-08T13:00", duration_days=2, end_as_ddl=True)
@@ -688,7 +693,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([entry.id for entry in regular], ["later"])
 
     def test_deadline_groups_never_duplicate_end_as_ddl_event(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         item = Event("once", "只出现一次", "2026-08-05T10:00", duration_days=2, end_as_ddl=True)
         store.events = [item]
         pinned, regular = store.grouped_ddl_events(datetime(2026, 8, 5, 12, 0))
@@ -696,7 +701,7 @@ class StoreTests(unittest.TestCase):
         self.assertFalse({entry.id for entry in pinned} & {entry.id for entry in regular})
 
     def test_general_and_urgent_keep_their_type_with_end_deadline(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         general = Event("general-end", "一般末日", "2026-08-05T10:00", duration_days=2, event_type="general", end_as_ddl=True)
         urgent = Event("urgent-end", "紧急末日", "2026-08-05T11:00", duration_days=2, event_type="urgent", end_as_ddl=True)
         store.events = [general, urgent]
@@ -705,7 +710,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual({entry.id for entry in store.ddl_events(datetime(2026, 8, 5, 9, 0))}, {"general-end", "urgent-end"})
 
     def test_ddl_type_uses_one_end_deadline_without_extra_flag(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         item = Event("ddl", "原生 DDL", "2026-08-05T10:00", duration_days=3, event_type="ddl", end_as_ddl=True)
         store.events = [item]
         self.assertFalse(item.end_as_ddl)
@@ -714,7 +719,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([entry.id for entry in store.ddl_events()], ["ddl"])
 
     def test_workday_end_deadline_uses_last_generated_weekday(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         item = Event(
             "weekend",
             "跨周末",
@@ -728,7 +733,7 @@ class StoreTests(unittest.TestCase):
         self.assertTrue(store.has_ddl_on(date(2026, 8, 10)))
 
     def test_workday_end_deadline_uses_last_generated_day_after_holiday(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         item = Event(
             "holiday",
             "跨节假日",
@@ -742,7 +747,7 @@ class StoreTests(unittest.TestCase):
         self.assertFalse(store.has_ddl_on(date(2026, 9, 25)))
 
     def test_changing_duration_moves_end_deadline(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         store.upsert(Event("move", "修改持续时间", "2026-08-05T10:00", duration_days=2, end_as_ddl=True))
         self.assertTrue(store.has_ddl_on(date(2026, 8, 6)))
         store.upsert(Event("move", "修改持续时间", "2026-08-05T10:00", duration_days=4, end_as_ddl=True))
@@ -750,7 +755,7 @@ class StoreTests(unittest.TestCase):
         self.assertTrue(store.has_ddl_on(date(2026, 8, 8)))
 
     def test_deleting_event_removes_end_deadline(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         store.upsert(Event("delete", "删除末日", "2026-08-05T10:00", duration_days=2, end_as_ddl=True))
         self.assertTrue(store.has_ddl_on(date(2026, 8, 6)))
         store.delete("delete")
@@ -758,7 +763,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.ddl_events(), [])
 
     def test_upcoming_includes_overdue_and_next_week(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         now = datetime.now().replace(second=0, microsecond=0)
         store.events = [
             Event("late", "逾期", (now - timedelta(hours=1)).isoformat(timespec="minutes")),
@@ -768,7 +773,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([event.id for event in store.upcoming(7)], ["late", "soon"])
 
     def test_habit_completion_is_scoped_to_one_day(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         item = RoutineItem("habit", "读书", kind="habit", created_on="2026-08-03")
         store.upsert_routine(item)
         store.toggle_routine(item, date(2026, 8, 4))
@@ -777,7 +782,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([entry.id for entry in store.routines_on(date(2026, 8, 5))], ["habit"])
 
     def test_agenda_items_move_completed_routine_to_bottom_and_restore(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         day = date(2026, 8, 5)
         habit = RoutineItem("habit", "读书", kind="habit", created_on="2026-08-03")
         second_habit = RoutineItem("second", "拉伸", kind="habit", created_on="2026-08-03")
@@ -791,7 +796,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([item.id for item in store.agenda_items_on(day)], ["general", "second", "habit"])
 
     def test_todo_completion_hides_it_after_completion_day(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         item = RoutineItem("todo", "交材料", kind="todo", created_on="2026-08-03")
         store.upsert_routine(item)
         store.toggle_routine(item, date(2026, 8, 4))
@@ -799,11 +804,11 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.routines_on(date(2026, 8, 5)), [])
 
     def test_routines_round_trip(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         item = RoutineItem("habit", "拉伸", kind="habit", color=COLORS["薄荷绿"], created_on="2026-08-03")
         store.upsert_routine(item)
         store.toggle_routine(item, date(2026, 8, 4))
-        loaded = Store(self.data_file)
+        loaded = model_fixture(self.data_file)
         self.assertEqual(len(loaded.routines), 1)
         self.assertTrue(loaded.routines[0].is_done_on(date(2026, 8, 4)))
 
@@ -812,7 +817,7 @@ class StoreTests(unittest.TestCase):
             json.dumps({"routines": [{"id": "legacy", "title": "旧习惯", "created_on": "2026-08-03"}]}),
             encoding="utf-8",
         )
-        item = Store(self.data_file).routines[0]
+        item = model_fixture(self.data_file).routines[0]
         self.assertFalse(item.reminder_enabled)
         self.assertIsNone(item.reminder_time)
 
@@ -830,12 +835,12 @@ class StoreTests(unittest.TestCase):
         self.assertIsNone(item.reminder_time)
 
     def test_disabled_routine_reminder_is_not_due(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         store.routines = [RoutineItem("off", "不提醒", created_on="2026-08-03", reminder_time="09:00")]
         self.assertEqual(store.due_routine_reminders(datetime(2026, 8, 5, 10, 0)), [])
 
     def test_enabled_routine_reminder_is_due_once(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         item = RoutineItem("on", "提醒", created_on="2026-08-03", reminder_enabled=True, reminder_time="09:00")
         store.routines = [item]
         now = datetime(2026, 8, 5, 9, 0)
@@ -844,7 +849,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.due_routine_reminders(now), [])
 
     def test_changing_routine_reminder_time_replaces_schedule(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         original = RoutineItem("habit", "提醒", created_on="2026-08-03", reminder_enabled=True, reminder_time="09:00")
         store.upsert_routine(original)
         old_key = store.routine_notification_key(original, date(2026, 8, 5))
@@ -856,7 +861,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([entry.id for entry in store.due_routine_reminders(datetime(2026, 8, 5, 10, 0))], ["habit"])
 
     def test_disabling_routine_reminder_clears_notification_state(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         original = RoutineItem("habit", "提醒", created_on="2026-08-03", reminder_enabled=True, reminder_time="09:00")
         store.upsert_routine(original)
         key = store.routine_notification_key(original, date(2026, 8, 5))
@@ -866,7 +871,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.due_routine_reminders(datetime(2026, 8, 5, 10, 0)), [])
 
     def test_deleting_routine_clears_notification_state(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         item = RoutineItem("habit", "提醒", created_on="2026-08-03", reminder_enabled=True, reminder_time="09:00")
         store.upsert_routine(item)
         key = store.routine_notification_key(item, date(2026, 8, 5))
@@ -876,23 +881,23 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.routines, [])
 
     def test_routine_reminder_skips_non_workday(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         store.routines = [RoutineItem("habit", "提醒", created_on="2026-08-03", reminder_enabled=True, reminder_time="09:00")]
         self.assertEqual(store.due_routine_reminders(datetime(2026, 8, 8, 10, 0)), [])
 
     def test_completed_routine_does_not_remind_later_that_day(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         item = RoutineItem("habit", "提醒", created_on="2026-08-03", reminder_enabled=True, reminder_time="18:00")
         store.routines = [item]
         store.toggle_routine(item, date(2026, 8, 5))
         self.assertEqual(store.due_routine_reminders(datetime(2026, 8, 5, 18, 0)), [])
 
     def test_routine_reminder_fields_round_trip(self):
-        store = Store(self.data_file)
+        store = model_fixture(self.data_file)
         store.upsert_routine(
             RoutineItem("habit", "提醒", created_on="2026-08-03", reminder_enabled=True, reminder_time="07:30")
         )
-        loaded = Store(self.data_file).routines[0]
+        loaded = model_fixture(self.data_file).routines[0]
         self.assertTrue(loaded.reminder_enabled)
         self.assertEqual(loaded.reminder_time, "07:30")
 

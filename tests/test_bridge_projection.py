@@ -12,7 +12,7 @@ from desktop_calendar.bridge_projection import CalendarProjection
 class ProjectionTests(unittest.TestCase):
     def test_agenda_labels_follow_effective_days_after_edit(self):
         with tempfile.TemporaryDirectory() as folder:
-            store = Store(Path(folder)/'fixture.json')
+            store = Store(Path(folder)/'fixture.sqlite3')
             event = Event(id='timed', title='多日', due='2026-07-30T14:00', has_time=True,
                           duration_days=9, skip_non_working_days=True)
             store._commit_fields(events=[event])
@@ -46,7 +46,7 @@ class ProjectionTests(unittest.TestCase):
         fixture = module_from_spec(spec)
         spec.loader.exec_module(fixture)
         with tempfile.TemporaryDirectory() as folder:
-            store = Store(Path(folder)/'synthetic.json')
+            store = Store(Path(folder)/'synthetic.sqlite3')
             store._commit_fields(**fixture.fixture(300))
             view = CalendarProjection()
             day = date(2026, 8, 1)

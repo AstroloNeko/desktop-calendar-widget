@@ -99,20 +99,6 @@ def _read_backup(source) -> tuple[dict, bytes]:
         raise BackupError(f"无法读取备份：{exc}") from exc
 
 
-def _stage_bytes(target: Path, data: bytes) -> Path:
-    fd, name = tempfile.mkstemp(prefix=".calendar-stage-", dir=target.parent)
-    stage = Path(name)
-    try:
-        with os.fdopen(fd, "wb") as output:
-            output.write(data)
-            output.flush()
-            os.fsync(output.fileno())
-        return stage
-    except BaseException:
-        stage.unlink(missing_ok=True)
-        raise
-
-
 def create_backup(data: bytes, destination: Path, *, reason: str = "manual", overwrite: bool = False) -> Path:
     raw = validate_data(data)
     manifest = {"format": "DesktopCalendarBackup", "format_version": FORMAT_VERSION,
@@ -167,72 +153,3 @@ def automatic_backup(data_file: Path, *, reason: str = "daily", force: bool = Fa
     for old in retained[AUTO_KEEP:]:
         old.unlink()
     return path
-
-
-def restore_store(store, backup: Path, *, apply=None, before_replace=None, committed=False,
-                  expected_backup_hash=None) -> Path:
-    """One UI-thread transaction: verified checkpoint, disk swap, memory reload.
-
-    ``apply`` refreshes the owning UI before success is reported. Any failure
-    restores the old bytes and old in-memory state; the checkpoint stays usable.
-    """
-    if not getattr(store.repository, 'supports_json_backup', True):
-        raise BackupError('当前备份恢复入口仅支持 JSON；SQLite 正式恢复需等待迁移适配。')
-    if expected_backup_hash is not None:
-        # Pin the exact reviewed archive. The selected external file may change.
-        from io import BytesIO
-        with backup.open('rb') as stream:
-            archived = stream.read(MAX_ARCHIVE_BYTES + 1)
-        if len(archived) > MAX_ARCHIVE_BYTES or hashlib.sha256(archived).hexdigest() != expected_backup_hash:
-            raise BackupError('备份文件已变化，请重新核对。')
-        _manifest, data = _read_backup(BytesIO(archived))
-    else:
-        _manifest, data = read_backup(backup)
-    if store.load_error:
-        raise BackupError("当前数据读取失败；请先单独保留原文件，未覆盖现有数据。")
-    if not committed:
-        store.save()  # The legacy UI may have unsaved in-memory state.
-    previous = store.data_file.read_bytes()
-    protection = automatic_backup(store.data_file, reason="before-restore", force=True)
-    if protection is None:
-        raise BackupError("无法创建恢复前保护备份，已取消恢复。")
-    stage = _stage_bytes(store.data_file, data)
-    old_state = store.__dict__.copy()
-    rollback = None
-    replaced = False
-    try:
-        # The regular readers apply exactly the same backwards-compatible rules.
-        from calendar_core import Store
-        candidate = Store(stage)
-        if candidate.load_error:
-            raise BackupError(candidate.load_error)
-        rollback = _stage_bytes(store.data_file, previous)
-        undo_preparation = before_replace() if before_replace is not None else None
-        try:
-            os.replace(stage, store.data_file)
-        except OSError:
-            if undo_preparation is not None:
-                undo_preparation()
-            raise
-        replaced = True
-        candidate.data_file = store.data_file
-        store.__dict__.update(candidate.__dict__)
-        # Keep the active adapter bound to the actual Store, not the staging Store.
-        store.repository = old_state['repository']
-        store.repository.invalidate_snapshots()
-        if apply is not None:
-            apply()
-        return protection
-    except BaseException as exc:
-        store.__dict__.clear()
-        store.__dict__.update(old_state)
-        if replaced:
-            try:
-                os.replace(rollback, store.data_file)
-            except OSError as rollback_error:
-                raise BackupError(f"恢复失败且自动回滚受阻。原数据仍保存在：{protection}；请勿继续编辑。{rollback_error}") from exc
-        raise
-    finally:
-        stage.unlink(missing_ok=True)
-        if rollback is not None:
-            rollback.unlink(missing_ok=True)

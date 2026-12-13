@@ -2,6 +2,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
+from storage_fixture import restore_fixture, legacy_bytes
 from unittest.mock import Mock
 
 from calendar_core import Store
@@ -94,12 +95,12 @@ class BindingTests(unittest.TestCase):
 
 class PersistenceTests(unittest.TestCase):
     def app(self, folder):
-        return SimpleNamespace(store=Store(Path(folder) / 'data.json'),
+        return SimpleNamespace(store=Store(Path(folder) / 'data.sqlite3'),
                                tray_icon=SimpleNamespace(is_available=True, configure_hotkey=Mock()))
 
     def test_save_restart_and_backup_includes_shortcut_without_schema_change(self):
         import json
-        from data_backup import create_backup, read_backup, restore_store
+        from data_backup import create_backup, read_backup
         with tempfile.TemporaryDirectory() as folder:
             app = self.app(folder)
             save_shortcut(app, 'alt+ctrl+e')
@@ -107,12 +108,12 @@ class PersistenceTests(unittest.TestCase):
             self.assertEqual(saved_shortcut(loaded.settings), 'Ctrl+Alt+E')
             self.assertEqual([call.args[0] for call in app.tray_icon.configure_hotkey.call_args_list], ['prepare', 'commit'])
             self.assertEqual(loaded.events, [])
-            backup = create_backup(loaded.data_file.read_bytes(), Path(folder) / 'shortcut.dcalbackup')
+            backup = create_backup(legacy_bytes(loaded), Path(folder) / 'shortcut.dcalbackup')
             manifest, data = read_backup(backup)
             self.assertEqual(json.loads(data)['settings'][SETTING_KEY], 'Ctrl+Alt+E')
             loaded.settings[SETTING_KEY] = ''
             loaded.save()
-            restore_store(loaded, backup)
+            loaded = restore_fixture(backup)
             self.assertEqual(saved_shortcut(loaded.settings), 'Ctrl+Alt+E')
 
     def test_storage_failure_keeps_original_and_rolls_back_reservation(self):

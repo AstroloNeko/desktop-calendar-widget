@@ -5,23 +5,22 @@ const os=require('node:os')
 const path=require('node:path')
 const {Bridge}=require('./bridge')
 
-test('legacy JSON backup restores under lease and retires previous agent and calendar state',async t=>{
+test('SQLite backup restores under lease and retires previous agent and calendar state',async t=>{
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'legacy-restore-'))
-  const profile=path.join(root,'profile'), data=path.join(profile,'calendar_data.json')
+  const profile=path.join(root,'profile')
   await fs.mkdir(profile)
-  await fs.writeFile(data,JSON.stringify({version:9,events:[],settings:{theme:'slate'}}))
   const options={agentFixture:true,bundledBackend:process.env.CALENDAR_QA_BACKEND}
   const bridge=new Bridge(profile,options)
   const other=new Bridge(profile,options)
   t.after(async()=>{await Promise.all([bridge.stop(),other.stop()]);await fs.rm(root,{recursive:true,force:true})})
   const request=(name,p)=>bridge.request(name,p)
-  const start=async()=>{await bridge.start();assert.equal((await request('settingsState')).storage,'JSON')}
+  const start=async()=>{await bridge.start();assert.equal((await request('settingsState')).storage,'SQLite')}
   const backup=path.join(root,'saved.dcalbackup')
   await start()
   await request('backupTo',{path:backup})
   await assert.rejects(other.start(),/directory_busy/)
   await request('create',{title:'验收会议',date:new Date().toLocaleDateString('sv-SE'),operation:'restore-test-create',cursor:(await request('health')).cursor})
-  const before=await fs.readFile(data)
+  const before=await fs.readFile(path.join(profile,"storage-state.json"))
   const a=await request('agentState',{sid:'current',page:'0'})
   const pending=await request('agentSend',{sid:a.sid,version:a.version,request:'legacy-restore-delete',message:'删除今天的验收会议'})
   assert.equal(pending.card.status,'pending')
@@ -29,17 +28,17 @@ test('legacy JSON backup restores under lease and retires previous agent and cal
   await request('storageReview',{action:'restore',path:backup})
   const archive=await fs.readFile(backup)
   await fs.appendFile(backup,'changed')
-  await assert.rejects(request('storageApply'),/变化/)
+  await assert.rejects(request('storageApply'),/backup_changed_since_review/)
   assert.equal(await bridge.closed,0)
-  assert.deepEqual(await fs.readFile(data),before)
+  assert.deepEqual(await fs.readFile(path.join(profile,"storage-state.json")),before)
   await fs.writeFile(backup,archive)
   await start()
   await request('storageReview',{action:'restore',path:backup})
   assert.equal(await request('storageApply'),true)
   assert.equal(await bridge.closed,0)
   await start()
-  assert.deepEqual(JSON.parse(await fs.readFile(data)).events,[])
-  assert.ok((await fs.readdir(path.join(profile,'backups'))).some(f=>f.endsWith('.dcalbackup')))
+  assert.deepEqual((await request('day',{date:new Date().toLocaleDateString('sv-SE')})).items,[])
+  assert.ok((await fs.readdir(profile)).some(f=>f.startsWith('before-restore-')))
   assert.notEqual((await request('health')).cursor.epoch,cursor.epoch)
   await assert.rejects(request('create',{title:'stale',date:'2026-12-04',operation:'old-cursor-create',cursor}))
   const active=await request('agentState',{sid:pending.sid,page:'0'})
@@ -123,7 +122,7 @@ test('isolated settings, model, binding, commands and restore use the same runti
   assert.equal((await state()).provider.hasKey,true)
 })
 
-test('reviewed JSON import and legacy upgrade preserve source and require exclusive access',async t=>{
+test('reviewed JSON import and refusal of implicit upgrade preserve source and require exclusive access',async t=>{
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'settings-legacy-'))
   const profile=path.join(root,'profile')
   const legacyProfile=path.join(root,'legacy')
@@ -143,13 +142,10 @@ test('reviewed JSON import and legacy upgrade preserve source and require exclus
   assert.equal(await fs.readFile(input,'utf8'),bytes)
   await fs.mkdir(legacyProfile)
   await fs.writeFile(path.join(legacyProfile,'calendar_data.json'),bytes)
-  await legacy.start()
-  assert.equal((await legacy.request('settingsState')).storage,'JSON')
-  await legacy.request('storageReview',{action:'upgrade',path:''})
-  await legacy.request('storageApply')
-  await legacy.closed
-  await legacy.start()
-  assert.equal((await legacy.request('settingsState')).storage,'SQLite')
+  await assert.rejects(legacy.start(),/backend_exited/)
+  await assert.rejects(fs.access(path.join(legacyProfile,'storage-state.json')), {code:'ENOENT'})
+  assert.equal(await fs.readFile(path.join(legacyProfile,'calendar_data.json'),'utf8'),bytes)
+  await assert.rejects(bridge.request('storageReview',{action:'upgrade',path:input}))
 })
 
 test('shortcut reservation collision releases only new keys and keeps old callbacks',()=>{

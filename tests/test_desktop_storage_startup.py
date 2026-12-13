@@ -3,6 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 import tempfile
 import unittest
+from storage_fixture import legacy_bytes
 from unittest.mock import patch
 
 from desktop_storage_startup import StartupOptions, open_desktop_storage, prepare_product_storage
@@ -28,17 +29,18 @@ class DesktopStartupTests(unittest.TestCase):
         return session
 
     def activate(self):
-        self.options = StartupOptions(self.root, True)
-        return self.open(confirm=lambda: True)
+        self.options.manager().migrate()
+        return self.open()
 
     def test_schema8_json(self):
-        session = self.open()
-        self.assertFalse(session.sqlite)
-        self.assertTrue(session.store.events)
+        with self.assertRaisesRegex(LifecycleError, 'sqlite_upgrade_required'):
+            self.open()
+        self.assertTrue(self.activate().store.events)
 
     def test_cancel_keeps_json(self):
-        self.options = StartupOptions(self.root, True)
-        self.assertFalse(self.open(confirm=lambda: False).sqlite)
+        with patch('desktop_storage_startup.DATA_DIR', self.root):
+            with self.assertRaisesRegex(LifecycleError, 'migration_cancelled'):
+                prepare_product_storage(lambda path: False)
         self.assertEqual(self.source.read_bytes(), self.original)
 
     def test_activation_and_restart(self):
@@ -56,7 +58,7 @@ class DesktopStartupTests(unittest.TestCase):
         self.assertIn(identifier, [event.id for event in reopened.store.events])
 
     def test_lifetime_lock_and_close(self):
-        session = self.open()
+        session = self.activate()
         with self.assertRaisesRegex(LifecycleError, 'directory_busy'):
             open_desktop_storage(self.options)
         session.close()
@@ -92,17 +94,16 @@ class DesktopStartupTests(unittest.TestCase):
 
     def test_invalid_source_not_changed(self):
         self.source.write_bytes(b'{invalid')
-        self.options = StartupOptions(self.root, True)
         with self.assertRaisesRegex(LifecycleError, 'invalid_source'):
-            self.open(confirm=lambda: True)
+            self.activate()
         self.assertEqual(self.source.read_bytes(), b'{invalid')
 
     def test_confirmation_source_change_refused(self):
-        self.options = StartupOptions(self.root, True)
-        def confirm():
-            self.source.write_bytes(b'{}')
+        def confirm(path):
+            self.source.write_bytes(self.original + b' ')
             return True
-        with self.assertRaisesRegex(LifecycleError, 'source_changed'): self.open(confirm=confirm)
+        with patch('desktop_storage_startup.DATA_DIR', self.root), self.assertRaisesRegex(LifecycleError, 'source_changed'):
+            prepare_product_storage(confirm)
 
     def test_preparing_refused(self):
         def interrupt(point):
@@ -116,7 +117,7 @@ class DesktopStartupTests(unittest.TestCase):
             if point == 'STAGED': raise RuntimeError('interrupted')
         with self.assertRaises(RuntimeError):
             StorageLifecycle(self.root, isolated=True, checkpoint=interrupt).migrate()
-        self.assertTrue(self.open().sqlite)
+        self.assertTrue(self.open().state['state'] == 'ACTIVE')
 
     def test_production_cannot_migrate(self):
         manager = StorageLifecycle(self.root, existing_only=True)
@@ -127,25 +128,18 @@ class DesktopStartupTests(unittest.TestCase):
         with patch('desktop_calendar.storage.calendar_storage_lifecycle.DATA_DIR', self.root):
             with self.assertRaisesRegex(LifecycleError, 'explicit_isolated'): self.options.manager()
 
-    def test_no_implicit_production_migration(self):
-        with self.assertRaisesRegex(LifecycleError, 'explicit_isolated'):
-            StartupOptions(offer_migration=True).manager()
-
     def test_explicit_upgrade_gate_production_path_in_isolated_profile(self):
         with patch('desktop_storage_startup.DATA_DIR', self.root), patch('desktop_calendar.storage.calendar_migration.DATA_DIR', self.root):
-            options = StartupOptions(upgrade_storage=True)
-            session = open_desktop_storage(options, confirm=lambda: True)
+            prepare_product_storage(lambda source: True)
+            session = open_desktop_storage()
         self.addCleanup(session.close)
-        self.assertTrue(session.sqlite)
+        self.assertTrue(session.state['state'] == 'ACTIVE')
 
     def test_new_profile_initializes_without_json_or_migration_dialog(self):
         self.source.unlink()
-        from unittest.mock import Mock
-        confirm = Mock(side_effect=AssertionError('not a migration'))
-        notify = Mock(side_effect=AssertionError('not a migration'))
         with patch.object(StorageLifecycle, 'migrate', side_effect=AssertionError('no JSON migration')):
-            session = self.open(confirm=confirm, notify=notify)
-        self.assertTrue(session.sqlite)
+            session = self.open()
+        self.assertTrue(session.state['state'] == 'ACTIVE')
         self.assertEqual(session.state['operation'], 'initialize')
         self.assertFalse(session.store.events)
         path = session.store.data_file
@@ -156,7 +150,7 @@ class DesktopStartupTests(unittest.TestCase):
         created = CalendarEventService(EventCommandHistory(session.store)).create_quick('First SQLite task', date.today())
         session.close()
         self.assertFalse(self.source.exists())
-        reopened = self.open(confirm=confirm, notify=notify)
+        reopened = self.open()
         self.assertEqual((reopened.store.data_file, reopened.state['epoch']), (path, epoch))
         self.assertEqual([e.id for e in reopened.store.events], list(created.event_ids))
         self.assertEqual(list(self.root.glob('*.sqlite3')), [path])
@@ -164,10 +158,12 @@ class DesktopStartupTests(unittest.TestCase):
     def test_legacy_empty_schema9_is_still_json(self):
         from calendar_core import Store
         self.source.unlink()
-        Store(self.source).save()
+        self.source.write_bytes(legacy_bytes(Store(self.root/"seed.sqlite3")))
+        (self.root/"seed.sqlite3").unlink()
         original = self.source.read_bytes()
         self.assertEqual(json.loads(original)['version'], 9)
-        self.assertFalse(self.open().sqlite)
+        with self.assertRaisesRegex(LifecycleError, 'sqlite_upgrade_required'):
+            self.open()
         self.assertFalse((self.root / 'storage-state.json').exists())
         self.assertEqual(self.source.read_bytes(), original)
 
@@ -203,7 +199,7 @@ class DesktopStartupTests(unittest.TestCase):
                 else:
                     session = open_desktop_storage(StartupOptions(root))
                     try:
-                        self.assertTrue(session.sqlite)
+                        self.assertTrue(session.state['state'] == 'ACTIVE')
                         self.assertEqual(session.state['operation'], 'initialize')
                     finally:
                         session.close()
@@ -260,15 +256,15 @@ class DesktopStartupTests(unittest.TestCase):
             session = open_desktop_storage(StartupOptions())
         self.addCleanup(session.close)
         self.assertTrue(session.manager.existing_only)
-        self.assertTrue(session.sqlite)
+        self.assertTrue(session.state['state'] == 'ACTIVE')
 
     def test_schema9_import_into_fresh_sqlite(self):
         from calendar_core import Store, Event
         from desktop_calendar.storage.calendar_storage_lifecycle import digest
         legacy = self.root / 'source-schema9.json'
-        source = Store(legacy)
+        source = Store(legacy.with_suffix(".sqlite3"))
         source.events = [Event('schema9-id', 'Schema 9', '2026-11-16T10:00')]
-        source.save()
+        legacy.write_bytes(legacy_bytes(source))
         with tempfile.TemporaryDirectory() as folder:
             opts = StartupOptions(Path(folder))
             open_desktop_storage(opts).close()
@@ -293,7 +289,7 @@ class DesktopStartupTests(unittest.TestCase):
             if point == 'ACTIVATING': raise RuntimeError('interrupted')
         with self.assertRaises(RuntimeError):
             StorageLifecycle(self.root, isolated=True, checkpoint=interrupt).migrate()
-        self.assertTrue(self.open().sqlite)
+        self.assertTrue(self.open().state['state'] == 'ACTIVE')
 
     def test_old_json_writer_not_authority(self):
         session = self.activate()
@@ -324,10 +320,10 @@ class DesktopStartupTests(unittest.TestCase):
         self.assertEqual(self.source.read_bytes(), self.original)
 
     def test_reminder_device_preferences_preserved(self):
-        before = self.open()
-        settings = dict(before.store.settings)
-        notified = deepcopy(before.store.notified)
-        before.close()
+        from desktop_calendar.storage.calendar_migration import read_legacy_calendar
+        before = read_legacy_calendar(self.source)
+        settings = dict(before.settings)
+        notified = deepcopy(before.notified)
         after = self.activate()
         self.assertEqual(after.store.settings, settings)
         self.assertEqual(after.store.notified, notified)
@@ -349,39 +345,18 @@ class DesktopStartupTests(unittest.TestCase):
             manager.migrate(expected_source_hash='0' * 64)
         self.assertFalse(manager.witness.exists())
 
-    def test_json_restore_preserves_decline_and_manual_migration(self):
-        from data_backup import create_backup, read_backup
-        from desktop_preferences import decline_sqlite_upgrade, sqlite_upgrade_declined
-        from desktop_calendar.storage.calendar_storage_lifecycle import digest
-        decline_sqlite_upgrade(self.root)
-        backup = self.root / 'old.dcalbackup'
-        create_backup(self.original, backup)
-        session = self.open()
-        session.store.save_preferences({'theme': 'slate'})
-        before = self.source.read_bytes()
-        protected = session.restore_json(backup, digest(backup))
-        session.close()
-        self.assertTrue(sqlite_upgrade_declined(self.root))
-        self.assertEqual(self.source.read_bytes(), self.original)
-        manifest, saved = read_backup(protected)
-        self.assertEqual(manifest['reason'], 'before-restore')
-        self.assertEqual(saved, before)
-        self.assertTrue(self.activate().sqlite)
-
     def test_active_sqlite_export_and_restore_never_use_json_writer(self):
         from desktop_backup import export_sqlite
         session = self.activate()
         dest = self.root / 'active.dcalbackup'
-        with patch('data_backup.create_backup') as export, patch('data_backup.restore_store') as restore:
+        with patch('data_backup.create_backup') as export:
             export_sqlite(session.store, dest)
             session.close()
             session.manager.restore(dest, authorize_replacement=True, reminder_replay_reviewed=True)
-            self.assertTrue(self.open().sqlite)
+            self.assertTrue(self.open().state['state'] == 'ACTIVE')
             export.assert_not_called()
-            restore.assert_not_called()
 
     def test_production_without_consent_cannot_open_json(self):
-        # The historical JSON adapter remains covered by test_schema8_json.
         with patch('desktop_storage_startup.DATA_DIR', self.root):
             self.assertTrue(StartupOptions().manager().existing_only)
             with self.assertRaisesRegex(LifecycleError, 'sqlite_upgrade_required'):
@@ -411,7 +386,7 @@ class DesktopStartupTests(unittest.TestCase):
                 prepare_product_storage(lambda _: self.fail('duplicate confirmation'))
                 session = open_desktop_storage()
                 try:
-                    self.assertTrue(session.sqlite and session.manager.existing_only)
+                    self.assertTrue(session.state['state'] == 'ACTIVE' and session.manager.existing_only)
                     self.assertEqual({e.id for e in session.store.events}, {e['id'] for e in FIXTURE['events']})
                     self.assertEqual((self.root/session.state['protection']).read_bytes(),self.original)
                 finally:
@@ -479,7 +454,7 @@ class DesktopStartupTests(unittest.TestCase):
             prepare_product_storage(lambda _: self.fail('already staged'))
             session=open_desktop_storage()
             self.addCleanup(session.close)
-            self.assertTrue(session.sqlite)
+            self.assertTrue(session.state['state'] == 'ACTIVE')
 
     def test_competing_staged_source_must_match_consent(self):
         def interrupt(point):

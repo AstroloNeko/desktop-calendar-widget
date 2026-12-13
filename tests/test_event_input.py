@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 from event_input import parse_event_due
 from desktop_calendar.bridge_editor import command
 import json
+from storage_fixture import seed
 from calendar_core import Event, EventCategory, Store, COLORS
 from desktop_calendar.assistant.calendar_action_gateway import CalendarActionGateway
 from desktop_calendar.assistant.calendar_chat_tools import ChatError
@@ -21,9 +22,9 @@ class EventInputTests(TestCase):
     def setUp(self):
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.store = Store(Path(self.temp.name)/'calendar.json')
+        self.store = Store(Path(self.temp.name)/'calendar.sqlite3')
         self.store.categories = [EventCategory('lab', '实验', COLORS['薄荷绿'])]
-        self.store.save()
+        seed(self.store)
         self.history = EventCommandHistory(self.store)
         self.gateway = CalendarActionGateway(self.store, self.history)
 
@@ -130,7 +131,7 @@ class EventInputTests(TestCase):
 
     def test_preview_has_no_side_effects(self):
         disk = self.store.data_file.read_bytes()
-        with patch.object(self.store, 'save') as save:
+        with patch.object(self.store.repository, '_commit') as save:
             self.build(dict(title='a', date='2026-12-31', duration_days=3))
             self.gateway.preview('preview_create', dict(title='a', date='2026-12-31'), 'one')
         save.assert_not_called()

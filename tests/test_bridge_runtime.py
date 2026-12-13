@@ -232,11 +232,11 @@ class BridgeTests(unittest.TestCase):
 
     def test_legacy_and_active_guard(self):
         self.directory.mkdir()
-        legacy = Store(self.directory/'calendar_data.json')
-        legacy.save()
-        legacy.repository.close()
+        from desktop_storage_startup import StartupOptions
+        (self.directory/'calendar_data.json').write_bytes(b'{"version":8,"events":[]}')
+        StartupOptions(self.directory).manager().migrate()
         r = self.open()
-        self.assertEqual(r.request('health',{})['storage'],'json')
+        self.assertEqual(r.request('health',{})['storage'],'sqlite')
         original = r.request('health',{})['cursor']
         r.request('create',dict(cursor=original, operation='legacy-001', title='legacy', date='2026-12-02'))
         with self.assertRaisesRegex(ValueError,'重新查询'):

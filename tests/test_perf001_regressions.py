@@ -83,16 +83,16 @@ class Perf001P0RegressionTests(unittest.TestCase):
             sync_mode = db.execute("PRAGMA synchronous").fetchone()[0]
         self.assertEqual(sync_mode, 2)  # FULL
 
-    def test_json_write_preferences_noop_and_rollback(self):
-        store = Store(Path(self.temp.name) / "json_prefs.json")
+    def test_default_write_preferences_noop_and_rollback(self):
+        store = Store(Path(self.temp.name) / "default_prefs.sqlite3")
         self.assertTrue(store.save_preferences({"theme": "slate"}))
         self.assertEqual(store.settings["theme"], "slate")
 
-        with patch.object(store, "save", wraps=store.save) as save_spy:
+        with patch.object(store.repository, '_commit', wraps=store.repository._commit) as save_spy:
             self.assertFalse(store.save_preferences({"theme": "slate"}))
             self.assertEqual(save_spy.call_count, 0)
 
-        with patch.object(store, "save", side_effect=OSError("fail")):
+        with patch.object(store.repository, '_commit', side_effect=OSError("fail")):
             with self.assertRaises(OSError):
                 store.save_preferences({"theme": "modern"})
         self.assertEqual(store.settings["theme"], "slate")

@@ -12,7 +12,7 @@ class ServiceTests(TestCase):
     def setUp(self):
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.store = Store(Path(self.tmp.name)/'data.json')
+        self.store = Store(Path(self.tmp.name)/'data.sqlite3')
         self.history = EventCommandHistory(self.store)
         self.service = CalendarEventService(self.history)
 
@@ -32,7 +32,7 @@ class ServiceTests(TestCase):
         identifier = self.seed()
         self.service.set_completed(identifier, True)
         count = self.history.undo_count
-        with patch.object(self.store,'save', wraps=self.store.save) as save:
+        with patch.object(self.store.repository, '_commit', wraps=self.store.repository._commit) as save:
             result = self.service.set_completed(identifier, True)
         self.assertFalse(result.changed)
         self.assertEqual(self.history.undo_count,count)
@@ -41,7 +41,7 @@ class ServiceTests(TestCase):
     def test_preview_and_commit_counts(self):
         identifier = self.seed()
         count = self.history.undo_count
-        with patch.object(self.store,'save', wraps=self.store.save) as save:
+        with patch.object(self.store.repository, '_commit', wraps=self.store.repository._commit) as save:
             preview = self.service.preview_schedule(identifier, start_date=date(2026,11,24))
             save.assert_not_called()
             self.assertEqual(self.history.undo_count,count)
@@ -72,7 +72,7 @@ class ServiceTests(TestCase):
         identifier = self.seed()
         original = self.store.data_file.read_bytes()
         count = self.history.undo_count
-        with patch.object(self.store,'save',side_effect=OSError('disk')):
+        with patch.object(self.store.repository, '_commit',side_effect=OSError('disk')):
             with self.assertRaises(EventOperationError) as error:
                 self.service.patch(identifier, {'title':'not saved'})
         self.assertEqual(error.exception.code,'storage_unavailable')
@@ -83,7 +83,7 @@ class ServiceTests(TestCase):
     def test_bulk_one_save_one_undo(self):
         ids = [self.seed(),self.seed()]
         count = self.history.undo_count
-        with patch.object(self.store,'save',wraps=self.store.save) as save:
+        with patch.object(self.store.repository, '_commit',wraps=self.store.repository._commit) as save:
             result = self.service.bulk(ids,'shift',days=2)
         self.assertEqual(save.call_count,1)
         self.assertEqual(result.count,2)
@@ -93,7 +93,7 @@ class ServiceTests(TestCase):
 
     def test_bulk_failure_atomic(self):
         ids = [self.seed(),self.seed()]
-        with patch.object(self.store,'save',side_effect=OSError('disk')):
+        with patch.object(self.store.repository, '_commit',side_effect=OSError('disk')):
             with self.assertRaises(EventOperationError):
                 self.service.bulk(ids,'delete')
         self.assertEqual([e.id for e in self.store.events],ids)

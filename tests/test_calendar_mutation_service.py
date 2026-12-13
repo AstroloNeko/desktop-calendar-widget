@@ -1,3 +1,4 @@
+from storage_fixture import restore_fixture, legacy_bytes, seed
 from copy import deepcopy
 from dataclasses import asdict, replace
 from datetime import date
@@ -16,7 +17,7 @@ class MutationTests(TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.store = Store(Path(tmp.name) / 'calendar.json')
+        self.store = Store(Path(tmp.name) / 'calendar.sqlite3')
         self.history = EventCommandHistory(self.store)
         self.service = CalendarMutationService(self.history)
         self.day = date(2026, 11, 16)
@@ -28,7 +29,7 @@ class MutationTests(TestCase):
         self.store.events = [Event('a', 'A', '2026-11-16T10:00', category_id='cat', color_mode='inherit', color='#52B788'),
                              Event('b', 'B', '2026-11-16T10:00', category_id='cat', color='#8B70D6')]
         self.store.notified = {'routine:h:old', 'unrelated:notice'}
-        self.store.save()
+        seed(self.store)
 
     def state(self):
         return deepcopy((self.store.events, self.store.categories, self.store.routines,
@@ -38,7 +39,7 @@ class MutationTests(TestCase):
         before = self.state()
         disk = self.store.data_file.read_bytes()
         undo = self.history.undo_count
-        with patch.object(self.store, 'save', side_effect=OSError('disk full')) as save:
+        with patch.object(self.store.repository, '_commit', side_effect=OSError('disk full')) as save:
             with self.assertRaises(EventOperationError) as error:
                 operation()
         self.assertEqual(error.exception.code, 'storage_unavailable')
@@ -79,7 +80,7 @@ class MutationTests(TestCase):
 
     def test_category_empty_delete_failure(self):
         self.store.events = []
-        self.store.save()
+        seed(self.store)
         self.assert_failure(lambda: self.service.delete_category('cat'))
 
     def test_category_linked_delete_failure(self):
@@ -87,7 +88,7 @@ class MutationTests(TestCase):
 
     def test_category_delete_freezes_all_once(self):
         original = [asdict(e) for e in self.store.events]
-        with patch.object(self.store, 'save', wraps=self.store.save) as save:
+        with patch.object(self.store.repository, '_commit', wraps=self.store.repository._commit) as save:
             result = self.service.delete_category('cat')
         self.assertEqual(save.call_count, 1)
         self.assertEqual(result.event_ids, ('a', 'b'))
@@ -105,13 +106,13 @@ class MutationTests(TestCase):
     def test_invalid_ranges_zero_write(self):
         for start, end, status in [('bad', self.day, 'leave'), (self.day, date(2025,1,1), 'leave'),
                                    (self.day, self.day, 'invalid')]:
-            with self.subTest(start=start, status=status), patch.object(self.store, 'save') as save:
+            with self.subTest(start=start, status=status), patch.object(self.store.repository, '_commit') as save:
                 with self.assertRaises(EventOperationError):
                     self.service.set_date_status(start, status, end)
                 save.assert_not_called()
 
     def test_range_once_and_noop(self):
-        with patch.object(self.store, 'save', wraps=self.store.save) as save:
+        with patch.object(self.store.repository, '_commit', wraps=self.store.repository._commit) as save:
             result = self.service.set_date_status(self.day, 'leave', date(2026,11,20))
             self.assertEqual(save.call_count, 1)
             self.assertFalse(self.service.set_date_status(self.day, 'leave', date(2026,11,20)).changed)
@@ -132,7 +133,7 @@ class MutationTests(TestCase):
         self.assertEqual(self.store.event_end_date(event), date(2026,11,17))
 
     def test_completion_explicit_idempotent_and_history_kept(self):
-        with patch.object(self.store, 'save', wraps=self.store.save) as save:
+        with patch.object(self.store.repository, '_commit', wraps=self.store.repository._commit) as save:
             self.service.set_routine_completed('h', self.day, True)
             self.assertFalse(self.service.set_routine_completed('h', self.day, True).changed)
             self.assertEqual(save.call_count, 1)
@@ -158,7 +159,7 @@ class MutationTests(TestCase):
         self.assertEqual(self.history.undo_count, 0)
 
     def test_noop_categories_habits_delete(self):
-        with patch.object(self.store, 'save') as save:
+        with patch.object(self.store.repository, '_commit') as save:
             self.assertFalse(self.service.upsert_category(self.category).changed)
             self.assertFalse(self.service.upsert_routine(self.habit).changed)
             self.assertFalse(self.service.delete_category('missing').changed)
@@ -171,62 +172,63 @@ class MutationTests(TestCase):
         loaded = Store(self.store.data_file)
         self.assertEqual(loaded.routines, [])
         import json
-        self.assertEqual(json.loads(self.store.data_file.read_text(encoding='utf8'))['version'], 9)
+        self.assertEqual(loaded.repository.read_document()['version'], 9)
 
     def test_schedule_variants_preserve_completion_and_history(self):
         for changes in [dict(frequency='weekly', weekdays=[0]), dict(interval=2),
                         dict(frequency='monthly', month_day=15), dict(interval=3),
                         dict(start_on='2026-12-01'), dict(end_on='2027-12-31')]:
             item = replace(self.store.routines[0], **changes)
-            with patch.object(self.store, 'save', wraps=self.store.save) as save:
+            with patch.object(self.store.repository, '_commit', wraps=self.store.repository._commit) as save:
                 self.service.upsert_routine(item)
                 self.assertEqual(save.call_count, 1)
             self.assertIn('2026-11-10', self.store.routines[0].habit_done)
             self.assertEqual(Store(self.store.data_file).routines, self.store.routines)
 
     def test_unknown_save_outcome_blocks_replay(self):
-        real_save = self.store.save
-        def replaced_then_failed():
-            real_save()
+        real_save = self.store.repository._commit
+        def replaced_then_failed(db):
+            real_save(db)
             raise OSError('injected after replace')
-        with patch.object(self.store, 'save', side_effect=replaced_then_failed):
+        with patch.object(self.store.repository, '_commit', side_effect=replaced_then_failed), patch.object(self.store.repository, 'receipt', side_effect=OSError('unavailable')):
             with self.assertRaises(EventOperationError) as error:
                 self.service.delete_category('cat')
         self.assertEqual(error.exception.code, 'execution_uncertain')
         self.assertTrue(self.store.load_error)
-        self.assertIsNone(self.store.category_by_id('cat'))
+        self.assertIsNotNone(self.store.category_by_id('cat'))  # uncertain memory is quarantined
         self.assertIsNone(Store(self.store.data_file).category_by_id('cat'))
         with self.assertRaises(EventOperationError):
             self.service.upsert_category(EventCategory('blocked', 'Blocked'))
 
     def test_unknown_habit_commit_does_not_add_undo(self):
-        real_save = self.store.save
-        def replaced_then_failed():
-            real_save()
+        real_save = self.store.repository._commit
+        def replaced_then_failed(db):
+            real_save(db)
             raise OSError('after replace')
-        with patch.object(self.store, 'save', side_effect=replaced_then_failed):
+        with patch.object(self.store.repository, '_commit', side_effect=replaced_then_failed), patch.object(self.store.repository, 'receipt', side_effect=OSError('unavailable')):
             with self.assertRaises(EventOperationError) as error:
                 self.service.upsert_routine(replace(self.habit, title='persisted'))
         self.assertEqual(error.exception.code, 'execution_uncertain')
-        self.assertEqual(self.store.routines[0].title, 'persisted')
+        self.assertTrue(self.store.load_error)
+        self.assertEqual(Store(self.store.data_file).routines[0].title, 'persisted')
         self.assertEqual(self.history.undo_count, 0)
 
     def test_backup_restore_after_mutations(self):
-        from data_backup import create_backup, restore_store
+        from data_backup import create_backup
         self.service.upsert_routine(replace(self.habit, frequency='weekly', weekdays=[0,2]))
         self.service.set_routine_completed('h', self.day, True)
         self.service.delete_category('cat')
         self.service.set_date_status(self.day, 'leave')
         expected = self.state()
         archive = self.store.data_file.with_suffix('.dcalbackup')
-        create_backup(self.store.data_file.read_bytes(), archive)
+        create_backup(legacy_bytes(self.store), archive)
         self.service.delete_routine('h')
-        restore_store(self.store, archive)
+        self.store = restore_fixture(archive)
         self.assertEqual(self.state(), expected)
 
     def test_native_reminder_ledger_not_cleared(self):
         self.store.settings['native_reminder_state'] = {'delivered': ['kept']}
-        self.store.save()
+        seed(self.store)
         self.service.set_date_status(self.day, 'leave')
         self.service.delete_routine('h')
         self.assertEqual(self.store.settings['native_reminder_state'], {'delivered': ['kept']})
@@ -242,7 +244,7 @@ class MutationTests(TestCase):
         original = self.store.date_states
         self.store.events[0].skip_non_working_days = True
         with patch.object(self.store, 'event_dates', side_effect=[(self.day,), ValueError('no valid schedule')]), \
-             patch.object(self.store, 'save') as save:
+             patch.object(self.store.repository, '_commit') as save:
             with self.assertRaises(EventOperationError):
                 self.service.set_date_status(self.day, 'leave')
         self.assertIs(self.store.date_states, original)

@@ -294,7 +294,7 @@ class StorageLifecycle:
 
     def _select(self):
         state=self._read()
-        if state['state']=='NOT_STARTED':return state,self._path('calendar_data.json'),None
+        if state['state']=='NOT_STARTED':raise LifecycleError('sqlite_not_active')
         if state['state'] in ('STAGED','ACTIVATING'):state=self._finish(state)
         if state['state']=='PREPARING' and state.get('operation')=='initialize':
             raise LifecycleError('initialization_recovery_required：首次初始化未完成，保留存储状态及候选文件，不会再建空库。')
@@ -330,7 +330,6 @@ class StorageLifecycle:
         from desktop_calendar.storage.calendar_sqlite_backup import create_sqlite_backup
         with self.lease():
             state,path,factory=self._select()
-            if factory is None:raise LifecycleError('sqlite_not_active')
             return create_sqlite_backup(path,destination)
 
     def abandon_preparation(self):
@@ -362,7 +361,6 @@ class StorageLifecycle:
         if expected_backup_hash is not None and digest(backup) != expected_backup_hash:
             raise LifecycleError('backup_changed_since_review')
         previous,path,factory=self._select()
-        if factory is None:raise LifecycleError('sqlite_not_active')
         if not authorize_replacement:raise LifecycleError('restore_requires_explicit_authorization')
         from desktop_calendar.storage.calendar_disaster_recovery import candidate_from_backup
         token=uuid.uuid4().hex
@@ -379,8 +377,6 @@ class StorageLifecycle:
         from desktop_calendar.storage.calendar_disaster_recovery import candidate_from_legacy_json, read_reviewed_json
         with self.lease() as lease:
             previous,path,factory=self._select()
-            if factory is None:
-                raise LifecycleError('sqlite_not_active')
             store = Store(path, repository_factory=factory)
             try:
                 if not empty_calendar(store):
@@ -432,7 +428,7 @@ class StorageLifecycle:
             if (state.get('operation') in ('restore', 'import_json') and options.get('notification_backend') is not None
                     and not acknowledge_reminder_replay):
                 raise LifecycleError('restored_reminder_ledger_requires_review')
-            config=AIConfiguration(self.root/('runtime-'+state.get('epoch','json')),options.get('protector'))
+            config=AIConfiguration(self.root/('runtime-'+state['epoch']),options.get('protector'))
             runtime=HeadlessRuntime(path,configuration=config,repository_factory=factory,**options)
             yield runtime
         finally:

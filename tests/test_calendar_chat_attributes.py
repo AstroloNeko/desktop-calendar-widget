@@ -14,8 +14,8 @@ class AttributeTests(unittest.TestCase):
     select = fixture.ChatTests.select
 
     def catalog(self):
-        self.store.categories = [EventCategory('lab', '实验', '#123456'), EventCategory('meet', '开会'),
-                                 EventCategory('default', '默认')]
+        self.store.repository.apply_changes(dict(categories=[EventCategory('lab', '实验', '#123456'), EventCategory('meet', '开会'),
+                                 EventCategory('default', '默认')]))
         return self.gateway.categories()['categories']
 
     def create(self, text, **fields):

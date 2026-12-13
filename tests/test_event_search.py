@@ -13,7 +13,7 @@ class EventSearchTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.store = Store(Path(temp.name) / "data.json")
+        self.store = Store(Path(temp.name) / "data.sqlite3")
         self.store.categories = [EventCategory("art", "绘画 Art", "#52B788")]
         self.store.events = [
             Event("exact", "设计", "2027-02-03T10:30", category_id="art"),
@@ -147,7 +147,7 @@ class EventSearchTests(unittest.TestCase):
 
     def test_search_never_mutates_or_saves_live_data(self):
         from unittest.mock import patch
-        with patch.object(self.store, "save") as save:
+        with patch.object(self.store.repository, '_commit') as save:
             self.query("设计")
             capture_search_store(self.store)
             save.assert_not_called()

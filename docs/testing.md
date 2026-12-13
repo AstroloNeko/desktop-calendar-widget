@@ -34,3 +34,16 @@ py -3 -m tools.calendar_agent_eval --mode live --config $qaModelConfig --cases a
 py -3 tools/wechat_b2_probe.py
 py -3 tools/wechat_b2_probe.py --isolated-test-queue
 ```
+
+## M1.3-E 存储回归与构建
+
+使用独立临时目录中的 SQLite 档案。模型测试使用 tests/storage_fixture.py 准备合成记录，写入失败注入在实际事务提交或回执查询处。历史格式夹具只生成测试输入，禁止用生产数据回写旧 JSON。
+
+```powershell
+py -3 tools/run_tests.py -p test_legacy_reader.py -p test_data_backup.py -p test_backup_recovery_integration.py -p test_desktop_storage_startup.py -p test_storage_lifecycle.py
+py -3 tools/run_tests.py -p test_calendar_repository_contract.py -p test_sqlite_calendar_repository.py -p test_offline_downgrade.py -p test_upgrade_snapshot.py
+node --test experiments/windows-shell/test-bridge.js experiments/windows-shell/test-bridge-modes.js experiments/windows-shell/test-product-main.js experiments/windows-shell/test-settings.js
+node --test experiments/windows-shell/calendar/*.test.mjs
+```
+
+正式构建仍从仓库根目录运行 `./build_release.ps1`，使用既有构建环境和 product 模式。检查实际 ZIP、独立 Repair 的校验文件及四个可执行文件的 PyInstaller PYZ 模块表。Runtime 要包含 sqlite_calendar_repository，所有组件均不得携带 json_calendar_repository。保留 Updater 的原件识别、Format 1 保护和安装前快照。历史安装、Repair、受保护凭据和真实程序读取演练须单独隔离，不能用正式目录或日常档案。详见 [M1.3-E](architecture/m1-foundation.md#m13-e)。

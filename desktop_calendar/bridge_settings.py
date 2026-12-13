@@ -38,7 +38,7 @@ def snapshot(runtime):
                             pendingUrl=runtime.pending_binding[1] if runtime.pending_binding else "",
                             bound=bool(config['remote_token']), status=core.remote_tray_status()[1]),
                 reminders={k:reminder[k] for k in (*REMINDERS,'brief') if k in reminder},
-                storage='SQLite' if runtime.storage_session.sqlite else 'JSON')
+                storage='SQLite')
 
 
 def validated_appearance(current,values):

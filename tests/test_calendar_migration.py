@@ -303,9 +303,11 @@ class MigrationTests(unittest.TestCase):
         with patch('desktop_calendar.storage.calendar_migration._write_reports',side_effect=fail):result=self.run_dry()
         self.assert_failed_clean(result)
 
-    def test_default_store_remains_json(self):
-        from desktop_calendar.storage.json_calendar_repository import JsonCalendarRepository
-        self.assertIs(type(Store(self.source).repository),JsonCalendarRepository)
+    def test_default_store_rejects_json(self):
+        before = self.source.read_bytes()
+        with self.assertRaises(ValueError):
+            Store(self.source)
+        self.assertEqual(self.source.read_bytes(), before)
 
 
 if __name__=='__main__':unittest.main()

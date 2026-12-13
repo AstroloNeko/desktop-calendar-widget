@@ -19,10 +19,13 @@ class LifecycleTests(unittest.TestCase):
         self.manager=StorageLifecycle(self.root,isolated=True)
     def test_explicit_isolation(self):
         with self.assertRaises(LifecycleError):StorageLifecycle(self.root)
-    def test_not_started_ignores_stray_database(self):
+    def test_not_started_never_opens_runtime(self):
+        self.assertEqual(self.manager.update_source(), (self.source, False))
         (self.root/'old.sqlite3').write_bytes(b'not authority')
-        state,path,factory=self.manager._select()
-        self.assertEqual(state['state'],'NOT_STARTED');self.assertIsNone(factory)
+        with self.assertRaisesRegex(LifecycleError, 'sqlite_not_active'):
+            self.manager._select()
+        with self.assertRaises(LifecycleError):
+            self.manager.update_source()
     def test_activation_and_original(self):
         original=self.source.read_bytes();state=self.manager.migrate()
         self.assertEqual(state['state'],'ACTIVE')

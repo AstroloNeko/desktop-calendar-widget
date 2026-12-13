@@ -299,27 +299,21 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                     from desktop_calendar.storage.calendar_migration_validation import validate_source
                     reviewed = None
                     action = params['action']
-                    path = runtime._store.data_file if action == 'upgrade' else Path(params['path'])
+                    path = Path(params['path'])
                     reviewed_identity = path.stat()
                     fingerprint = digest(path)
                     if action == 'restore':
-                        if runtime.storage_session.sqlite:
-                            read_container(path)
-                        else:
-                            from data_backup import read_backup
-                            read_backup(path)
-                    elif action in ('import','upgrade'):
+                        read_container(path)
+                    elif action == "import":
                         if not validate_source(path).valid:
                             raise ValueError('旧 JSON 未通过校验')
-                        if action == 'import' and not runtime.executor(lambda: empty_calendar(runtime._store)):
+                        if not runtime.executor(lambda: empty_calendar(runtime._store)):
                             raise ValueError('导入旧 JSON 需要空的 SQLite 档案')
-                        if action == 'upgrade' and (runtime.storage_session.sqlite or path != runtime._store.data_file):
-                            raise ValueError('当前档案无法升级')
                     else:
                         raise ValueError('无效文件操作')
                     reviewed = (action,path,fingerprint,reviewed_identity,runtime.request('health',{})['cursor'])
                     result = dict(source=str(path.resolve()), profile=str(runtime.storage_session.manager.root),
-                                  storage='SQLite' if runtime.storage_session.sqlite else 'JSON')
+                                  storage='SQLite')
                 elif method == 'storageApply' and not params:
                     if not check_lock.acquire(blocking=False):
                         raise ValueError('连接操作进行中')
@@ -340,14 +334,8 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                             runtime.stop()
                             if runtime.final_cursor != cursor:
                                 raise ValueError('停止服务期间档案已变化，请重新核对')
-                            if action == 'import':
-                                manager.import_legacy_json(path, authorize_import=True, expected_source_hash=fingerprint,
-                                                           expected_identity=reviewed_identity)
-                            else:
-                                if directory is None:
-                                    from desktop_storage_startup import StartupOptions
-                                    manager = StartupOptions(upgrade_storage=True).manager()
-                                manager.migrate(expected_source_hash=fingerprint, expected_identity=reviewed_identity)
+                            manager.import_legacy_json(path, authorize_import=True, expected_source_hash=fingerprint,
+                                                       expected_identity=reviewed_identity)
                             emit(dict(id=rid,result=True))
                         except Exception as exc:
                             emit(dict(id=rid,error=dict(code=-32000,message=str(exc)[:200])))
@@ -356,13 +344,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                         check_lock.release()
                 elif method == 'backupTo' and set(params) == {'path'}:
                     from desktop_backup import export_sqlite
-                    from data_backup import create_backup
-                    def backup():
-                        if runtime.storage_session.sqlite:
-                            export_sqlite(runtime._store, Path(params['path']))
-                        else:
-                            create_backup(runtime._store.data_file.read_bytes(), Path(params['path']))
-                    runtime.executor(backup)
+                    runtime.executor(lambda: export_sqlite(runtime._store, Path(params["path"])))
                     result = True
                 elif method in CHAT_FIELDS:
                     def reply(result, error, request_id=rid):

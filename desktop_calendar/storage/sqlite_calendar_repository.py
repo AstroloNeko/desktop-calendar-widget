@@ -25,7 +25,6 @@ def encoded(value):
 
 class SqliteCalendarRepository(StoreRepositoryModel):
     """Reuse detached read/structural validation only, never JSON I/O/transactions."""
-    supports_json_backup = False
 
     def __init__(self, store, *, busy_timeout_ms=250):
         if getattr(store, 'repository', None) is not None:

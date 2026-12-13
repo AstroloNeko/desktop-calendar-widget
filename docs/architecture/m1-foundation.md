@@ -191,3 +191,31 @@ M1.2 的 L4 清单及真实 v0.15.0 安装升级链未执行。两项均为 M1.3
 - JSON 退出 PID 34560，无业务窗口、无权威切换、原件未变。确认 PID 41784，升级后 ACTIVE，具有 update 和 migration 两个独立快照及原件保护。PID 41960 重启未再迁移。已有 SQLite PID 40448 直接启动，只有 update 快照，原 epoch 未变。核对两组数据库完整性、合成事项、保护备份、DPAPI 快照证明及历史包身份。包内 Runtime 另验直接访问 JSON、确认前断线、确认时改写、孤立数据库及无效 JSON 均拒绝。无本次残留测试进程。
 
 真实登录自启、托盘菜单及物理混合 DPI 跨屏仍待人工验收。通知实机证据来自本节前置验收，未重复投递。未接触生产服务和日常档案，未启动下一单元。
+
+<a id="m13-e"></a>
+## M1.3-E · JSON 活跃存储退役
+
+2026-12-13，基线 4c8a858。M1.3-D 工程验收通过。已发布的 v0.15.0 未改动。本节取代旧阶段对开发分支双引擎和测试适配器的描述。
+
+- 删除 desktop_calendar/storage/json_calendar_repository.py。calendar_core.Store 要求显式路径，默认使用 SqliteCalendarRepository。旧单项 upsert/delete 也走已有变更集，Store.save 仍只允许辅助状态，不允许覆盖业务集合。旧模型的兼容查看由 calendar_migration.read_legacy_calendar 提供，宽容读取可能不完整，不能作为迁移输入。
+- desktop_storage_startup、calendar_storage_lifecycle、bridge_runtime、bridge_settings 和 windows-shell 的 backend、bridge-panel、settings 移除 JSON 会话、在线升级、JSON 写回目标及双引擎分派。移除 data_backup.restore_store、应用内拒绝升级标记写入。保留历史标记在完整快照中的清单。启动确认和独占租约不变。
+- v0.15.0 旧测试的 Schema 7 习惯备份曾通过容器预检却无法恢复到 SQLite。calendar_sqlite_backup 和 calendar_disaster_recovery 现在对 Format 1 预检及候选生成使用同一严格转换校验。Schema 1–7 仅在此兼容路径复用既有别名、默认值和已记录的规则锚点。保留原件、实际来源 Schema、完成历史。未记录的历史世代不能推算，缺少必要字段、无法映射、重复 ID 或冲突会拒绝恢复。直接 JSON 导入和启动升级仍限定 Schema 8/9。Format 2、Updater 原件保护、快照身份、降级安全界限及前述十二条不变量不变。
+- tools/check_repository_backends.py 只测 SQLite，check_calendar_chat_live.py 改用 SQLite 合成输入，未执行真实模型请求。配置、协议和 Manifest 的 JSON 序列化继续保留。
+
+### 测试迁移对照
+
+| 基线测试 | 现行验证与发现数变化 |
+| --- | --- |
+| test_json_calendar_repository 的 12 项 | test_legacy_reader 保留 5 项，覆盖 1–9 读取、损坏、重复、查询隔离与注入。临时写入、替换、提交后异常、结果不可读与未记 Undo 五项改由 SQLite 回滚、回执复查和不确定提交测试承担。旧适配器复用改验新 epoch 与拒绝旧游标，原 JSON 输出结构转由 Format 1 原始字节断言保护。净减 7。 |
+| test_sqlite_calendar_repository | test_calendar_repository_contract 17 项及 test_calendar_runtime 的 10 个别名现在已直接运行 SQLite，取消重复发现。保留关闭与无 JSON 输出断言。删除已不存在的 JSON 目标 API 调用测试，改验 Store 拒绝 JSON 路径、Bridge 拒绝启动和恢复至 SQLite。净减 28。 |
+| test_data_backup、test_backup_recovery_integration | 退役 6 个依赖 JSON 覆盖、重载、回滚或自动改写的用例。原件与损坏拒绝、迁移保护、恢复中断及 Journal 事务在现有生命周期套件中覆盖。增加旧版本逐代恢复、不可映射拒绝、保护备份失败三项。Journal 提交后崩溃改验原权威不变、Pending 已撤销及再次恢复。净减 3。 |
+| test_desktop_storage_startup | 移除两个已失效开关及 JSON 恢复目标用例，沿用正式入口拒绝隐式升级、忽略旧拒绝标记、取消后保留原件与确认时源文件变动保护。净减 2。 |
+| 其他业务、Agent、提醒、拖拽、迁移、降级及性能测试 | 等量迁移。tests/storage_fixture.py 仅生成合成输入、准备 SQLite 记录和调用真实隔离恢复。事务计数及故障注入针对 _commit 与 receipt。未确认的提交须隔离内存并从独立连接检查落盘结果。 |
+
+### 隔离验证证据
+
+- build/m13e 下的本地 QA 副本只为通过旧版升级发现使用 0.15.1，复用当前前端依赖。正式版本文件不变。构建脚本执行 TypeScript、Vite product、原生 Helper 与 PyInstaller。rc-04ee7f8cd74a460989cdaae6878a2a1e 的主 ZIP 224,485,657 字节，SHA-256 d8e25d3618aa40e5e171ab263402ad1ec0442956d783c33e3b1aec0a4e47a1ec。Repair 18,244,554 字节，SHA-256 8212528ef88cac1e1d11c3daca8460d7c6d2db68eb432c8b3ea6998a60bb884e。与 D 演练包相比分别减少 27,347 和 9,161 字节，压缩差值不等于模块本身体积。核验 ZIP 全部成员和构建树。Runtime、Updater、Repair 的 PYZ 模块分别从 542、524、538 降至 541、523、537，均无 JSON 写入适配器。Probe 保持 143。
+- chain.log 记录 v0.15.0 正式 ZIP 校验、包内更新模块和离线响应、实际目标 Updater 及全树比对。合成 JSON 取消、确认、迁移和重开通过，原件一致且 update 与 migration 快照分开。已有 SQLite 保持 epoch，仅有 update 快照。独立 Repair 从实际包加载安装校验和暂存逻辑，用历史包实际执行损坏修复、同版重装并重开。未操作 Repair GUI。抑制自动启动，使用包内 stdio 核验，无生产网络。
+- seed-downgrade.log 记录 SQLite 成组恢复 8 点中断、旧程序阻止提前打开、真实历史读取器两次重开，Pending 取消、旧会话拒绝、远程任务去重且提醒与简报未重投。历史 JSON 只救援，不自动降级。
+- Node 入口与设置 22 项、前端模型 15 项通过，实际包内脚本另复验 9 项。300 项无窗口 profiling 夹具只用于计算和通信契约。30 次切日零投影请求，6 次编辑零扫描、零整月投影，更新 6 格和 6 次议程。10 次 Flow 点击、窗口缩放与拖宽均零业务查询，释放写偏好一次。16 次拖动移动及取消零 IPC，释放各一次预检、提交、单项补丁，零整月重载。与 L3 并行，时间尾值不作生产延迟对比。
+- 最终完整 L3 从 1,293 到 1,253 项，300.618 秒全通过，零跳过。初轮仍有 JSON 专属夹具，另有一次合成档案快照目录 rename 返回 WinError 5，未修改快照机制或放宽断言。修正夹具后定向 165 项及完整复验均通过，未复现该 Windows 临时错误。重复成员警告来自恶意 ZIP 夹具。产品和工具净减 271 行。真实登录自启、托盘菜单直接操作、物理混合 DPI 跨屏仍待人工验收。

@@ -16,7 +16,9 @@ from unittest.mock import patch
 import zipfile
 
 from calendar_core import DATA_SCHEMA_VERSION, Event, EventCategory, RoutineItem, Store
-from data_backup import BackupError, create_backup, read_backup, restore_store, validate_data
+from storage_fixture import legacy_bytes, restore_fixture, seed
+from desktop_calendar.storage.calendar_migration import read_legacy_calendar
+from data_backup import BackupError, create_backup, read_backup, automatic_backup, validate_data
 from data_compat import DataCompatibilityError, DataVersionTooNew
 from event_commands import EventCommandHistory
 from desktop_calendar.updates.update_manager import UpdateError, launch_updater
@@ -41,11 +43,10 @@ class DataCompatibilityTests(unittest.TestCase):
     def test_schema7_migration_preserves_ids_categories_habits_and_checkpoint_bytes(self):
         original = self.payload()
         self.path.write_bytes(original)
-        store = Store(self.path)
-        store.save()
-        loaded = Store(self.path)
+        archive = automatic_backup(self.path, force=True, reason="before-update")
+        loaded = restore_fixture(archive)
         self.assertIsNone(loaded.load_error)
-        self.assertEqual(json.loads(self.path.read_bytes())["version"], DATA_SCHEMA_VERSION)
+        self.assertEqual(self.path.read_bytes(), original)
         self.assertEqual(loaded.events[0].id, "original")
         self.assertEqual(loaded.categories[0].id, "work")
         self.assertEqual(loaded.routines[0].habit_done, ["2026-10-19"])
@@ -54,22 +55,20 @@ class DataCompatibilityTests(unittest.TestCase):
         self.assertEqual(read_backup(backups[0])[1], original)
 
     def test_supported_schema8_habit2_and_bulk_ids_survive_restart_backup_restore(self):
-        self.path.write_bytes(self.payload())
-        store = Store(self.path)
+        archive = create_backup(self.payload(8), self.root/"schema8.dcalbackup")
+        store = restore_fixture(archive)
         store.routines[0] = RoutineItem("habit", "Synthetic", frequency="weekly", interval=2, weekdays=[0, 2, 4],
             start_on="2026-10-19", workdays_only=False, habit_done=["2026-10-19"], reminder_enabled=True, reminder_time="09:30")
         store.events.append(Event("second", "Synthetic", "2026-10-24T10:00", duration_days=4, end_as_ddl=True))
+        seed(store)
         commands = EventCommandHistory(store)
         commands.bulk(("original", "second"), "shift", days=2)
         commands.bulk(("original", "second"), "delete")
         commands.undo()
         expected_events, expected_habits = [asdict(e) for e in store.events], [asdict(h) for h in store.routines]
         archive = self.root / "snapshot.dcalbackup"
-        create_backup(self.path.read_bytes(), archive)
-        store.events.clear()
-        store.save()
-        restore_store(store, archive)
-        loaded = Store(self.path)
+        create_backup(legacy_bytes(store), archive)
+        loaded = restore_fixture(archive)
         self.assertEqual([asdict(e) for e in loaded.events], expected_events)
         self.assertEqual([asdict(h) for h in loaded.routines], expected_habits)
 
@@ -79,7 +78,7 @@ class DataCompatibilityTests(unittest.TestCase):
                 original = self.payload(schema)
                 self.path.write_bytes(original)
                 with patch("calendar_core.DATA_SCHEMA_VERSION", supported), patch("calendar_core.__version__", "0.9.1"):
-                    store = Store(self.path)
+                    store = read_legacy_calendar(self.path)
                     self.assertIsNotNone(store.load_error)
                     self.assertEqual(store.events, [])
                     self.assertIn(f"Schema {schema}", store.load_error)
@@ -92,18 +91,19 @@ class DataCompatibilityTests(unittest.TestCase):
     def test_already_open_older_store_cannot_overwrite_newer_disk_schema(self):
         self.path.write_bytes(self.payload(7))
         with patch("calendar_core.DATA_SCHEMA_VERSION", 7):
-            old = Store(self.path)
+            old = read_legacy_calendar(self.path)
             old.events[0].title = "Stale in-memory edit"
             newer = self.payload(8)
             self.path.write_bytes(newer)
-            with self.assertRaises(DataVersionTooNew):
+            with self.assertRaises(DataCompatibilityError):
                 old.save()
+            self.assertIn("Schema 8", read_legacy_calendar(self.path).load_error)
         self.assertEqual(self.path.read_bytes(), newer)
 
     def test_bad_data_is_not_confused_with_future_schema_or_overwritten(self):
         for bad in (b"broken json", b"[]", b'{"version":true}', b'{"version":"8"}', b'{"version":0}'):
             self.path.write_bytes(bad)
-            store = Store(self.path)
+            store = read_legacy_calendar(self.path)
             self.assertIsNotNone(store.load_error)
             with self.assertRaises(DataCompatibilityError):
                 store.save()
@@ -111,7 +111,7 @@ class DataCompatibilityTests(unittest.TestCase):
 
     def test_access_failure_distinct_and_never_saves(self):
         with patch.object(Path, "read_bytes", side_effect=PermissionError("denied")):
-            store = Store(self.path)
+            store = read_legacy_calendar(self.path)
         self.assertIn("无法访问", store.load_error)
         with self.assertRaises(DataCompatibilityError):
             store.save()

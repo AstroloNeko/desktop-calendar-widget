@@ -189,25 +189,21 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   }
   async function manageFile(owner,action){
     const {dialog}=require('electron')
-    if(!['backup','restore','import','upgrade'].includes(action))throw new Error('无效操作')
-    let file=''
+    if(!['backup','restore','import'].includes(action))throw new Error('无效操作')
     if(action==='backup'){
       const choice=await dialog.showSaveDialog(owner,{title:'创建新备份',defaultPath:'日历备份.dcalbackup',filters:[{name:'日历备份',extensions:['dcalbackup']}]})
       if(choice.canceled)return false
       return bridge.request('backupTo',{path:choice.filePath})
     }
-    if(action!=='upgrade'){
-      const choice=await dialog.showOpenDialog(owner,{properties:['openFile'],filters:[{name:'日历文件',extensions:[action==='import'?'json':'dcalbackup']}]})
-      if(choice.canceled)return false
-      file=choice.filePaths[0]
-    }
+    const choice=await dialog.showOpenDialog(owner,{properties:['openFile'],filters:[{name:'日历文件',extensions:[action==='import'?'json':'dcalbackup']}]})
+    if(choice.canceled)return false
+    const file=choice.filePaths[0]
     const review=await bridge.request('storageReview',{action,path:file})
-    if(!review || !['JSON','SQLite'].includes(review.storage) ||
+    if(!review || review.storage!=='SQLite' ||
        typeof review.profile!=='string' || !path.isAbsolute(review.profile) ||
        typeof review.source!=='string' || !path.isAbsolute(review.source))throw new Error('无法核实数据来源或目标档案，请重新检查。')
-    const label={restore:'恢复备份',import:'导入旧 JSON',upgrade:'升级到 SQLite'}[action]
-    const effect=action==='upgrade'?'将保留原 JSON 的保护副本，校验成功后启用 SQLite。':
-      (action==='import'?'将旧 JSON 导入当前空 SQLite 档案。':'将用所选备份替换当前日历数据。')+
+    const label={restore:'恢复备份',import:'导入旧 JSON'}[action]
+    const effect=(action==='import'?'将旧 JSON 导入当前空 SQLite 档案。':'将用所选备份替换当前日历数据。')+
       '操作前将创建保护副本，历史提醒可能再次投递，原撤销历史及待确认的 AI 操作将失效。'
     const confirm=await dialog.showMessageBox(owner,{type:'warning',buttons:['取消','继续'],defaultId:0,cancelId:0,
       message:`确认对当前${product?'正式':'实验'}档案执行“${label}”？`,

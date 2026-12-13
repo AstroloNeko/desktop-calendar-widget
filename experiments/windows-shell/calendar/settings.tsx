@@ -1450,14 +1450,12 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                     {([
                       ['backup','创建备份'],
                       ['restore','恢复备份'],
-                      ...(v.storage==='JSON'
-                        ?[['upgrade','升级到 SQLite']]
-                        :[['import','导入旧 JSON']]),
+                      ['import','导入旧 JSON'],
                     ] as [string,string][]).map(([action,text])=>(
                       <button
                         type="button"
                         key={action}
-                        className={action==='backup'||action==='upgrade'?'btn-primary btn-sm':'btn-secondary btn-sm'}
+                        className={action==='backup'?'btn-primary btn-sm':'btn-secondary btn-sm'}
                         onClick={()=>void run(()=>client.file(action),'文件操作已完成')}
                       >
                         {text}

@@ -9,6 +9,8 @@ from pathlib import Path
 import time
 
 from calendar_core import Store, DATA_DIR
+from desktop_calendar.storage.store_repository_model import StoreRepositoryModel
+from data_compat import DataCompatibilityError, decode_calendar_data
 from desktop_calendar.storage.calendar_migration_validation import validate_source, MigrationIssue, MODELS
 from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository, encoded
 from desktop_calendar.storage.sqlite_calendar_schema import SCHEMA_VERSION
@@ -18,11 +20,28 @@ def _digest(path):
     with Path(path).open('rb') as stream: return hashlib.file_digest(stream,'sha256').hexdigest()
 
 
-class _ReadOnlyDocument:
-    def __init__(self,store,document): self.document=document
-    def read_document(self): return deepcopy(self.document)
-    def write_current(self): raise RuntimeError('Migration source snapshot is read-only')
-    def close(self): pass
+class _ReadOnlyDocument(StoreRepositoryModel):
+    def __init__(self, store, document):
+        super().__init__(store)
+        self.document = document
+
+    def read_document(self):
+        if self.document is None:
+            store = self.legacy_store
+            return decode_calendar_data(store.data_file.read_bytes(), supported=store.supported_schema,
+                                        app_version=store.application_version)
+        return deepcopy(self.document)
+
+    def write_current(self):
+        raise DataCompatibilityError('历史档案只读，不能保存。')
+
+    def close(self):
+        pass
+
+
+def read_legacy_calendar(source):
+    """Inspection only. Never use tolerant, potentially partial records for import."""
+    return Store(source, repository_factory=lambda store: _ReadOnlyDocument(store, None))
 
 
 def _source_store(document, source):
@@ -145,7 +164,7 @@ def _write_reports(stage,report):
         temporary.replace(stage/name)
 
 
-def dry_run_migration(source, staging_directory, *, clock=datetime(2026,1,15,12), managed_directory=None):
+def dry_run_migration(source, staging_directory, *, clock=datetime(2026,1,15,12), managed_directory=None, format1=False):
     """Stable explicit interface for B3b. Returns a redacted, JSON-serializable report.
 
     A successful candidate is NOT permission to activate. No implicit input/output
@@ -153,7 +172,7 @@ def dry_run_migration(source, staging_directory, *, clock=datetime(2026,1,15,12)
     """
     source=Path(source).resolve()
     stage=Path(staging_directory).resolve()
-    validation=validate_source(source)
+    validation=validate_source(source, format1=True) if format1 else validate_source(source)
     report=dict(status='rejected',candidate_ready=False,switch_allowed=False,
         validation=validation.report(),issues=[],timings_ms={'validation':validation.elapsed_ms},
         candidate_path=None,source_unchanged=None,clock=clock.isoformat() if isinstance(clock,datetime) else None,comparison=None)

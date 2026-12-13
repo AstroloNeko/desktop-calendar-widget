@@ -28,7 +28,7 @@ class KeyboardShortcutTests(TestCase):
 
     def test_local_only_preferences_saved_with_tray_unavailable(self):
         with TemporaryDirectory() as folder:
-            path = Path(folder) / "calendar.json"
+            path = Path(folder) / "calendar.sqlite3"
             app = SimpleNamespace(store=Store(path), tray_icon=None, _apply_calendar_shortcuts=Mock())
             save_shortcuts(app, GLOBAL_DEFAULTS, {"search": "Ctrl+Shift+K"})
             app._apply_calendar_shortcuts.assert_called_once()

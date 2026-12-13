@@ -55,11 +55,12 @@ def main():
     results = []
     with tempfile.TemporaryDirectory(prefix='calendar-chat-live-') as temporary:
         root = Path(temporary)
-        store = Store(root/'calendar.json')
-        store.events = [Event('qa-cell-event', '细胞实验', '2026-11-22T15:00:37', duration_days=3, color='#123456', notes='仅为隔离测试')]
+        store = Store(root/'calendar.sqlite3')
+        events = [Event('qa-cell-event', '细胞实验', '2026-11-22T15:00:37', duration_days=3, color='#123456', notes='仅为隔离测试')]
+        categories = []
         if args.attributes:
-            store.categories = [EventCategory('qa-lab', '实验', '#123456'), EventCategory('qa-meet', '开会')]
-        store.save()
+            categories = [EventCategory('qa-lab', '实验', '#123456'), EventCategory('qa-meet', '开会')]
+        store.repository.apply_changes(dict(events=events, categories=categories))
         history = EventCommandHistory(store)
         service = CalendarChatService(CalendarActionGateway(store, history),
             ChatJournal(root/'chat.db', UserProtection()), provider, auto_execute=False)

@@ -17,21 +17,28 @@ ALIASES = {'low':'general','normal':'general','general':'general','urgent':'urge
 
 
 def convert_schema8(raw, result):
+    return convert_legacy(raw, result, 8)
+
+
+def convert_legacy(raw, result, schema):
     """Only proven omissions/aliases are accepted; malformed values remain errors.
 
     Strict canonical validation follows this version-specific conversion. Unknown
     fields are not filtered. Source objects are never modified.
     """
+    if schema < 8 and not any(key in raw for key in ('events','categories','routines')):
+        result.issue('unrecognized_legacy_backup','$','缺少可识别的历史日历集合。')
+    origin = EVIDENCE if schema == 8 else 'v0.15.0 legacy reader'
     out=deepcopy(raw)
     rules=[]; defaults=[]
-    result.compatibility=dict(source_app_version=None,source_schema_version=8,
-        target_sqlite_schema_version=1,converter_version=CONVERTER_VERSION,
+    result.compatibility=dict(source_app_version=None,source_schema_version=schema,
+        target_sqlite_schema_version=1,converter_version=CONVERTER_VERSION if schema==8 else "format1-legacy-v1",
         applied_conversion_rules=rules,legacy_defaults_applied=defaults,
-        historical_information_limitations=['Schema 8 未保存周期变更历史；空历史保留旧版当前规则解释全部日期的行为，不能恢复不存在的历史。'],
+        historical_information_limitations=['历史格式未保存周期变更历史；空历史保留旧版当前规则解释全部日期的行为，不能恢复不存在的历史。'],
         field_mapping_verified=False,unsupported_legacy_fields=[])
     def record(path, rule, evidence, default=False):
         item=dict(source_path=path,target_path=path,rule=rule,lossless_semantics=True,
-                  evidence=EVIDENCE+':'+evidence)
+                  evidence=origin+':'+evidence)
         rules.append(item)
         if default:defaults.append(item.copy())
     def fill(row,key,value,path,evidence):
@@ -74,7 +81,7 @@ def convert_schema8(raw, result):
                         fill(row,'color',category.get('color',CATEGORY_DEFAULTS['color']),path,'calendar_core.py:Store.load category inheritance')
             if table=='routines':
                 if 'schedule_history' in row:
-                    result.issue('unsupported_legacy_field',path+'.schedule_history','正式 Schema 8 不存在周期历史字段。')
+                    result.issue('unsupported_legacy_field',path+'.schedule_history','旧格式不存在周期历史字段。')
                     result.compatibility['unsupported_legacy_fields'].append(path+'.schedule_history')
                 fill(row,'workdays_only','frequency' not in row,path,'calendar_core.py:RoutineItem.from_dict')
             for key,value in values.items():fill(row,key,value,path,'calendar_core.py:'+{'events':'Event','routines':'RoutineItem','categories':'EventCategory'}[table])
@@ -90,5 +97,5 @@ def convert_schema8(raw, result):
                 row['schedule_history']=[]
                 record(path+'.schedule_history','empty_history_preserves_legacy_rule','f7e622c:RoutineItem.schedule_history / habit_schedule.rule_on',True)
     out['version']=9
-    record('$.version','validated_schema8_to_canonical_snapshot','data_compat.py:DATA_SCHEMA_VERSION')
+    record('$.version',f'validated_schema{schema}_to_canonical_snapshot','data_compat.py:DATA_SCHEMA_VERSION')
     return out

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from storage_fixture import restore_fixture, legacy_bytes, seed
 from unittest.mock import Mock, patch
 
 from calendar_core import Event, Store
@@ -18,7 +19,7 @@ class ReminderEngineTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.path = Path(self.temp.name) / "calendar_data.json"
+        self.path = Path(self.temp.name) / "calendar_data.sqlite3"
         self.store = Store(self.path)
         self.backend = Mock()
         self.engine = ReminderEngine(self.store, self.backend)
@@ -39,10 +40,11 @@ class ReminderEngineTests(unittest.TestCase):
         return next(plan for plan in plans if event is None or plan.event_id == event.id)
 
     def test_old_settings_default_off_no_write(self):
-        other = Store(Path(self.temp.name) / "untouched.json")
+        other = Store(Path(self.temp.name) / "untouched.sqlite3")
         engine = ReminderEngine(other, self.backend)
+        before = other.repository.revision()
         engine.tick(self.now)
-        self.assertFalse(other.data_file.exists())
+        self.assertEqual(other.repository.revision(), before)
         self.backend.send.assert_not_called()
         self.assertFalse(engine.config()["enabled"])
 
@@ -216,7 +218,7 @@ class ReminderEngineTests(unittest.TestCase):
         self.event()
         before = deepcopy(self.store.settings)
         disk = self.path.read_bytes()
-        with patch.object(self.store, "save", side_effect=OSError("synthetic disk failure")):
+        with patch.object(self.store.repository, '_commit', side_effect=OSError("synthetic disk failure")):
             with self.assertRaises(OSError):
                 self.engine.tick(self.now)
         self.backend.send.assert_not_called()
@@ -225,7 +227,7 @@ class ReminderEngineTests(unittest.TestCase):
 
     def test_configuration_failure_rolls_back(self):
         before = deepcopy(self.engine.config())
-        with patch.object(self.store, "save", side_effect=OSError("synthetic")):
+        with patch.object(self.store.repository, '_commit', side_effect=OSError("synthetic")):
             with self.assertRaises(OSError):
                 self.engine.configure({"enabled": False})
         self.assertEqual(self.engine.config(), before)
@@ -245,9 +247,12 @@ class ReminderEngineTests(unittest.TestCase):
     def test_snooze_10_30_60_persists_without_touching_event(self):
         for minutes in (10, 30, 60):
             with self.subTest(minutes=minutes):
+                self.store.load()
                 self.store.events.clear()
-                self.store.settings.pop(STATE_KEY, None)
+                self.store.save_preferences({STATE_KEY: {"version": 1}})
+                self.engine = ReminderEngine(self.store, self.backend)
                 event = self.event()
+                seed(self.store)
                 original = deepcopy(event.__dict__)
                 self.engine.tick(self.now)
                 self.assertTrue(self.engine.snooze(event.id, self.plan().key, minutes, self.now))
@@ -263,8 +268,10 @@ class ReminderEngineTests(unittest.TestCase):
     def test_snooze_canceled_by_completion_deletion_or_date_change(self):
         for change in ("done", "delete", "date"):
             with self.subTest(change=change):
+                self.store.load()
                 self.store.events.clear()
-                self.store.settings.pop(STATE_KEY, None)
+                self.store.save_preferences({STATE_KEY: {"version": 1}})
+                self.engine = ReminderEngine(self.store, self.backend)
                 event = self.event()
                 self.engine.snooze(event.id, self.plan().key, 10, self.now)
                 if change == "done":
@@ -325,17 +332,17 @@ class ReminderEngineTests(unittest.TestCase):
         self.assertIsNone(parse_activation("x" * 3000))
 
     def test_source_frozen_and_data_paths_have_isolated_identities(self):
-        first = notification_identity("app.exe", "data.json", frozen=True)
-        self.assertNotEqual(first, notification_identity("app.exe", "data.json", frozen=False))
+        first = notification_identity("app.exe", "data.sqlite3", frozen=True)
+        self.assertNotEqual(first, notification_identity("app.exe", "data.sqlite3", frozen=False))
         self.assertNotEqual(first, notification_identity("app.exe", "other.json", frozen=True))
 
     def test_backup_roundtrip_includes_rules_and_dispatch_ledger(self):
-        from data_backup import create_backup, read_backup, restore_store
+        from data_backup import create_backup, read_backup
         self.event()
         self.engine.tick(self.now)
         self.engine.acknowledge(self.plan().key, True, self.now)
         target = Path(self.temp.name) / "test.dcalbackup"
-        create_backup(self.path.read_bytes(), target)
+        create_backup(legacy_bytes(self.store), target)
         _manifest, data = read_backup(target)
         payload = json.loads(data)
         self.assertEqual(payload["settings"][CONFIG_KEY], self.store.settings[CONFIG_KEY])
@@ -343,8 +350,9 @@ class ReminderEngineTests(unittest.TestCase):
         expected = deepcopy(self.store.settings[STATE_KEY])
         self.store.settings[CONFIG_KEY] = {"enabled": False}
         self.store.settings[STATE_KEY] = {"version": 1}
-        self.store.save()
-        restore_store(self.store, target, apply=self.engine.invalidate)
+        seed(self.store)
+        self.store = restore_fixture(target)
+        self.engine = ReminderEngine(self.store, self.backend)
         self.assertEqual(self.store.settings[STATE_KEY], expected)
         count = self.backend.send.call_count
         self.engine.tick(self.now)
@@ -399,7 +407,7 @@ class ReminderEngineTests(unittest.TestCase):
     def test_unknown_state_version_refuses_without_rewriting(self):
         self.event()
         self.store.settings[STATE_KEY] = {"version": 999, "future": "keep"}
-        self.store.save()
+        seed(self.store)
         before = self.path.read_bytes()
         with self.assertRaises(ReminderError):
             self.engine.tick(self.now)

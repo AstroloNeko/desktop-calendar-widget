@@ -153,7 +153,8 @@ class OrchestrationTests(unittest.TestCase):
         event.duration_days = 3
         event.snooze_until = '2026-11-16T15:30:00'
         event.end_as_ddl = True
-        self.store.save()
+        from storage_fixture import seed
+        seed(self.store)
         self.select()
         before = asdict(event)
         noisy = dict(title='动物实验', date='2026-11-22', time='10:00', reminder=None, category_id=None,

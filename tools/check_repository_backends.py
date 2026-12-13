@@ -1,4 +1,4 @@
-"""Reproducible isolated JSON/SQLite service benchmark; never uses user data."""
+"""Reproducible isolated SQLite service benchmark; never uses user data."""
 import argparse
 from dataclasses import replace
 from datetime import date
@@ -15,7 +15,6 @@ from desktop_calendar.assistant.calendar_action_gateway import CalendarActionGat
 from calendar_event_service import CalendarEventService
 from calendar_mutation_service import CalendarMutationService
 from event_commands import EventCommandHistory
-from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
 
 
 def measure(function, repeats):
@@ -25,11 +24,10 @@ def measure(function, repeats):
     return round(statistics.median(values),3)
 
 
-def run(count, backend, repeats):
+def run(count, repeats):
     with tempfile.TemporaryDirectory() as folder:
-        path=Path(folder)/('calendar.db' if backend=='sqlite' else 'calendar.json')
-        factory=SqliteCalendarRepository if backend=='sqlite' else None
-        store=Store(path,repository_factory=factory)
+        path=Path(folder)/'calendar.db'
+        store=Store(path)
         history=EventCommandHistory(store)
         events=CalendarEventService(history); mutations=CalendarMutationService(history)
         # Only fixture population uses the prepared repository port. Measurements
@@ -43,9 +41,9 @@ def run(count, backend, repeats):
             date_states={'2026-11-23':'leave','2026-11-24':'holiday'}))
         store.save()
         gateway=CalendarActionGateway(store,history)
-        report={'backend':backend,'events':count,'repeats':repeats}
+        report={'backend':'sqlite','events':count,'repeats':repeats}
         def load():
-            loaded=Store(path,repository_factory=factory)
+            loaded=Store(path)
             assert loaded.load_error is None
             loaded.repository.close()
         report['load_ms']=measure(load,repeats)
@@ -81,5 +79,4 @@ if __name__=='__main__':
     options=parser.parse_args()
     print(json.dumps({'python':sys.version,'executable':sys.executable}))
     for count in options.counts:
-        for backend in ('json','sqlite'):
-            print(json.dumps(run(count,backend,options.repeats)),flush=True)
+        print(json.dumps(run(count,options.repeats)),flush=True)

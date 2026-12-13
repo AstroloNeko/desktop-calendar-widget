@@ -14,7 +14,7 @@ from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRe
 def candidate_from_backup(manager, backup, token):
     manifest, data, backend = read_container(backup)
     if backend == 'json':
-        return candidate_from_legacy_json(manager, data, token)
+        return candidate_from_legacy_json(manager, data, token, format1=True)
     candidate = manager._path('candidate-' + token + '.sqlite3')
     durable_new(candidate, data)
     identity = inspect_database(candidate)
@@ -32,10 +32,10 @@ def read_reviewed_json(source, expected_source_hash):
     return data
 
 
-def candidate_from_legacy_json(manager, data, token):
+def candidate_from_legacy_json(manager, data, token, *, format1=False):
     source = manager._path('restore-input-' + token + '.json')
     durable_new(source, data)
-    report = dry_run_migration(source, manager.root / ('restore-stage-' + token), managed_directory=manager.root)
+    report = dry_run_migration(source, manager.root / ('restore-stage-' + token), managed_directory=manager.root, format1=format1)
     if not report['candidate_ready']:
         raise LifecycleError('legacy_backup_invalid')
     candidate = manager._path('candidate-' + token + '.sqlite3')

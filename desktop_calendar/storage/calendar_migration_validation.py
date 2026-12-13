@@ -244,7 +244,7 @@ def _validate_document(raw,result):
     result._document=raw
 
 
-def validate_source(source):
+def validate_source(source, *, format1=False):
     """Read explicit bytes once; return private plan + public redacted validation report."""
     started=time.perf_counter()
     result=ValidationResult(source={'path':str(Path(source).resolve()),'sha256':None,'json_schema':None})
@@ -254,21 +254,33 @@ def validate_source(source):
             data=stream.read(MAX_SOURCE_BYTES+1)
         result.source.update(size_bytes=stat.st_size,mtime_ns=stat.st_mtime_ns,
                              sha256=hashlib.sha256(data).hexdigest() if len(data)<=MAX_SOURCE_BYTES else None)
+        _validate_bytes(data,result,format1)
+    except OSError:
+        result.issue('source_unreadable','$','无法只读访问指定源文件。')
+    result.elapsed_ms=round((time.perf_counter()-started)*1000,3)
+    return result
+
+
+def validate_format1(data):
+    """Use identical, lossless conversion gates for preview and staged restore."""
+    result = ValidationResult()
+    _validate_bytes(data, result, True)
+    return result
+
+
+def _validate_bytes(data, result, format1):
+    try:
         if len(data)>MAX_SOURCE_BYTES:
             result.issue('source_too_large','$','源文件超过严格预演的32MiB上限；未解析。')
         else:
             raw=_decode(data,result)
-            source_schema=raw.get('version') if isinstance(raw,dict) else None
-            if type(source_schema) is int and source_schema==8:
-                from desktop_calendar.storage.calendar_legacy_migration import convert_schema8
-                raw=convert_schema8(raw,result)
+            source_schema=raw.get('version', 1 if format1 else None) if isinstance(raw,dict) else None
+            if type(source_schema) is int and 1 <= source_schema <= 8 and (format1 or source_schema==8):
+                from desktop_calendar.storage.calendar_legacy_migration import convert_legacy
+                raw=convert_legacy(raw,result,source_schema)
             _validate_document(raw,result)
             result.source['json_schema']=source_schema if type(source_schema) is int else None
             if result.compatibility:
                 result.compatibility['field_mapping_verified']=result.valid
-    except OSError:
-        result.issue('source_unreadable','$','无法只读访问指定源文件。')
     except (UnicodeError,ValueError,RecursionError,TypeError,OverflowError):
         result.issue('malformed_json','$','JSON 编码、结构、数值或嵌套深度无效。')
-    result.elapsed_ms=round((time.perf_counter()-started)*1000,3)
-    return result

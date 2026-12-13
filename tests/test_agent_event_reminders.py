@@ -210,10 +210,10 @@ class AgentEventReminderTests(TestCase):
         self.assertEqual(self.gateway.detail('first')['time'],'12:00')
         self.assertEqual(self.engine.config()['events'],{'first':{'mode':'off'}})
 
-    def test_legacy_config_and_json_joint_write_roundtrip(self):
-        json_store = Store(self.store.data_file.parent/'legacy.json')
-        history = EventCommandHistory(json_store)
-        engine = ReminderEngine(json_store,self.backend)
+    def test_legacy_config_and_sqlite_joint_write_roundtrip(self):
+        reopened_store = Store(self.store.data_file.parent/'legacy.sqlite3')
+        history = EventCommandHistory(reopened_store)
+        engine = ReminderEngine(reopened_store,self.backend)
         old = Event('old','报告','2026-11-27T23:59',event_type='ddl',has_time=False,reminder=None)
         history.upsert(old)
         engine.configure({'enabled':True,'time':'09:00',
@@ -222,7 +222,7 @@ class AgentEventReminderTests(TestCase):
         self.assertEqual(engine.plans['old'].when,datetime(2026,11,24,7))
         command = history.preview_upsert(old,reminder_rule={'mode':'relative','days':5})
         history.commit(command)
-        reopened = Store(json_store.data_file)
+        reopened = Store(reopened_store.data_file)
         self.assertEqual(stored_event_rule(reopened.settings,'old'),{'mode':'relative','days':5})
         self.assertEqual(reopened.event_by_id('old'),old)
         history.undo()

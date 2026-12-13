@@ -188,11 +188,8 @@ class BridgeRuntime(HeadlessRuntime):
                     if self.final_cursor != cursor:
                         raise ValueError('停止服务期间档案已变化，请重新核对')
                     session = self.storage_session
-                    if session.sqlite:
-                        session.store.repository.close()
-                        session.manager._restore_locked(backup, True, True, fingerprint)
-                    else:
-                        session.restore_json(backup, fingerprint)
+                    session.store.repository.close()
+                    session.manager._restore_locked(backup, True, True, fingerprint)
                 except Exception as exc:
                     self.restore_error = exc
         super()._close_repository()
@@ -312,7 +309,7 @@ class BridgeRuntime(HeadlessRuntime):
             row = receipt(key) if receipt else None
             return dict(persistent=bool(receipt), committedRevision=row['committed_revision'] if row else None)
         if method in ('health','subscribe'):
-            return dict(cursor=self.cursor(), storage='sqlite' if self.storage_session.sqlite else 'json',
+            return dict(cursor=self.cursor(), storage='sqlite',
                         authority=self.storage_session.state['state'])
         if method=='releaseHistory':
             from desktop_calendar.updates.release_notes import load_history,release_note_blocks

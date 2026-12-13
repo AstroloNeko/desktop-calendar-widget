@@ -7,7 +7,6 @@ import tempfile
 from unittest import TestCase
 from unittest.mock import patch
 
-import test_calendar_repository_contract as contract
 import test_calendar_runtime as runtime_cases
 from calendar_core import Store, Event, RoutineItem, EventCategory, MutationUncertainError
 from desktop_calendar.storage.calendar_repository import RepositoryConflictError
@@ -19,19 +18,6 @@ from event_commands import EventCommandHistory
 from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
 
 
-class SqliteContractTests(contract.RepositoryContractTests):
-    persistent_revision = True
-
-    def create_store(self, path):
-        return Store(path.with_suffix('.sqlite3'), repository_factory=SqliteCalendarRepository)
-
-    def persist_hook(self):
-        return patch.object(self.repo, '_commit', wraps=self.repo._commit)
-
-    def fail_persist_hook(self):
-        return patch.object(self.repo, '_commit', side_effect=OSError('disk'))
-
-
 class SqliteRuntimeTests(TestCase):
     # Reuse actual A4 business/chat/HTTP tests, with only backend construction changed.
     setUp = runtime_cases.RuntimeTests.setUp
@@ -41,21 +27,10 @@ class SqliteRuntimeTests(TestCase):
         return HeadlessRuntime(self.path.with_suffix('.sqlite3'), protector=self.protection,
             provider=self.provider, repository_factory=SqliteCalendarRepository, **options)
 
-    test_crud_restart = runtime_cases.RuntimeTests.test_event_crud_and_restart
-    test_habit_history = runtime_cases.RuntimeTests.test_habit_rules_history_completion_restart
-    test_mixed_undo = runtime_cases.RuntimeTests.test_mixed_undo
-    test_category_history = runtime_cases.RuntimeTests.test_category_invalidates_history
-    test_snapshot = runtime_cases.RuntimeTests.test_snapshot_detached
-    test_arguments = runtime_cases.RuntimeTests.test_arguments_detached
-    test_stop = runtime_cases.RuntimeTests.test_double_stop_and_reject_new_work
-    test_ai_tools = runtime_cases.RuntimeTests.test_ai_real_tools_multiturn_delete
-    test_http = runtime_cases.RuntimeTests.test_http_auth_and_lifecycle
-    test_bounded_stop = runtime_cases.RuntimeTests.test_llm_does_not_occupy_business_executor_and_stop_is_bounded
-
     def test_no_json_and_closed(self):
         self.create()
         self.runtime.stop()
-        self.assertFalse(self.path.exists())
+        self.assertFalse(self.path.with_suffix(".json").exists())
         self.assertTrue(self.runtime._store.repository._closed)
         with self.assertRaises(RuntimeError): self.runtime._store.repository.read_document()
 
@@ -261,10 +236,6 @@ finally:
         with self.assertRaises(FileExistsError): self.repo.backup_to(target)
         self.assertEqual(target.read_bytes(),b'existing backup')
         self.assertEqual(len(self.open().events),1)
-
-    def test_json_restore_rejected_before_save(self):
-        from data_backup import restore_store, BackupError
-        with self.assertRaises(BackupError): restore_store(self.store,self.path.with_name('missing.backup'))
 
     def test_future_schema_refused_unchanged(self):
         with closing(sqlite3.connect(self.path)) as db: db.execute('PRAGMA user_version=999')
