@@ -2,6 +2,10 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
+## M1.5 交接 · 2026-12-13
+
+产品基线 cde2136。下一写入会话为 Carbon，范围见 [M1.5 本地 Tailwind 验证交接](docs/architecture/m15-carbon-handoff.md)。Astra 仅准备交接，未安装依赖或实施 M1.5。M1.6 留待单独授权。
+
 ## M1.4 · 2026-12-13
 
 M1.3-E 已验收。本轮从 8de0405 接续，清理固定 Repository 工厂传递、失效接口和旧引擎回退分支，明确回执与当前效果分别核验。参见[模块索引](docs/architecture/module-index.md)、[验证与交接](docs/architecture/m1-foundation.md#m14)和[测试指南](docs/testing.md)。
