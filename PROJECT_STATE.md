@@ -2,6 +2,10 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
+## M1.3-D 前置验收 · 2026-12-13
+
+M1.3-C 离线工程验收已通过。基于 30f9e47 完成真实 v0.15.0 隔离安装升级演练，Windows L4 部分通过。[证据与待验项](docs/architecture/m1-foundation.md#m13-d-前置验收)。真实登录、通知注册与投递等仍未验收。保持双引擎，M1.3-D 尚未实施。0.15.1 仅为 build/ 内合成版本，未修改正式版本。
+
 ## M1.3-C · 2026-12-13
 
 M1.3-B 离线验收通过。来源身份 9657a2b、历史执行保护 f63d986，成组恢复与本记录同提交。[离线交接入口和支持范围](docs/architecture/m13-downgrade.md)。仅允许证据齐备的 SQLite 组合交接给指定正式 v0.15.0。JSON 及身份或回执无法证明安全的组合仅做救援，现行双引擎政策不变。

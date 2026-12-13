@@ -148,3 +148,20 @@ A 检查点 6af7d2e。B 的实现、测试和本记录同提交。
 | DesktopCalendarRepair | 18253051 | 835382ae5381945002ebaf7769960e0d0de1cc2da54e1d3923a0c286fb11187b |
 
 M1.2 的 L4 清单及真实 v0.15.0 安装升级链未执行。两项均为 M1.3-D 政策切换的硬性前置条件。
+
+## M1.3-D 前置验收
+
+2026-12-13。M1.3-C 离线工程验收通过。以下记录更新上节的待验状态。仅使用 build/m1l4 下的合成档案和隔离安装，未访问发布服务。源包 v0.15.0 的 SHA-256 为 `b17fa661da8b5a4c244cc232f383521d16a042f7fbd1701ec4ee548bed7eacdf`。由 30f9e47 导出副本，仅在副本中设置演练版本 0.15.1，并指向同一基线的本地前端构建环境。Production 构建含 TypeScript、Vite、原生 DLL 和四个辅助组件。测试 ZIP 在 src/build/phase5/rc-81140ac96221437abfa5148c573fd9b5/release/，SHA-256 为 `2e8012a2ef4a2ff8461c84a580501901c74a8c198c3aba5192a103fe868c210f`，禁止发布。
+
+### v0.15.0 安装演练通过
+
+- cases.py、exercise.py、install.py。使用正式包内 CalendarRuntime.exe 的 PYZ 更新模块，替换网络响应为本地发行信息及文件流，执行新版本识别、下载校验及目标更新器暂存。未通过线上 GitHub Release 或 UI 发起检查。真实目标 Updater 分别覆盖 JSON 和 SQLite 安装。两例限定自动拉起为 Node 模式，随后单独启动 Electron。安装树文件与目标逐一匹配，数据文件摘要未变化，Format 1 / 2 保护备份、完整快照来源证明、目标包摘要和 Runtime 读回通过。SQLite epoch 保持，JSON 未迁移。
+- handoff.ps1 另验 SQLite 完整进程交接。真实旧客户端 PID 27900 可见时启动已暂存的目标 Updater，传入旧进程 PID。仅结束该隔离实例路径和父 PID 匹配的实例保护子进程，触发原有退出逻辑。Updater 等待退出后覆盖并正常自动拉起 PID 16088。新旧均有原生可见窗口、托盘和 quit 记录。见 l4/APPDATA/DesktopCalendar-Web/shell.jsonl。
+- orphan 保留 SQLite 与见证、移开权威文件，旧包预检拒绝且未安装。damaged 与 reinstall 使用测试 Repair 包内的身份检查和暂存逻辑、真实 v0.15.0 发行载荷及其 Updater，分别完成主程序损坏修复与同版重装，逐文件核对并验读保护备份。未操作 Repair 联网 GUI。
+- finish.py 复核上述六组隔离目录，取得互斥及各档案租约，检查合成事项、数据库完整性、适用的备份和升级快照。无本轮残留应用进程。
+
+### Windows L4 部分通过
+
+- windows.mjs、native.py 与 json、sqlite 目录内的 shell.jsonl。仅在隔离 QA 窗口通过本机临时调试端口触发已有控件操作。Modern 和 Slate、Compact 工具窗、双模式切换和置顶开关、隐藏后第二实例唤回相同 HWND、托盘创建、正常退出通过。独立助理获得焦点后 Compact 失焦归位通过。F23 组合冲突被识别，退出后 F22、F23 组合可重新注册。原生 DPI 均为 192，实测渲染倍率 2 和强制 1.25，未验证真实混合 DPI 跨屏。
+- 隔离 APPDATA 下实际 CalendarWindowProbe 启用、读取和停用自启成功，遇到外部占位脚本时拒绝覆盖或删除。没有修改真实自启目录。
+- 尚需单独授权真实通知的 HKCU 和开始菜单临时注册、投递、点击定位及清理。真实登录自启须在允许的隔离 Windows 登录环境验证。另待人工验证托盘菜单直接隐藏及唤回、物理跨屏。未执行注销、重启或系统设置修改。上述 L4 缺口关闭前不切换存储政策。
