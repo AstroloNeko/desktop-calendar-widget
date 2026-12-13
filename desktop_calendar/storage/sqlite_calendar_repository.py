@@ -89,9 +89,6 @@ class SqliteCalendarRepository(StoreRepositoryModel):
         if self._closed: raise RuntimeError('Repository is closed')
         return self._loaded
 
-    def invalidate_snapshots(self):
-        raise RuntimeError('SQLite requires explicit reload; arbitrary generation changes are not supported.')
-
     def close(self):
         # Each transaction owns/closes its connection; no connection crosses threads.
         self._closed = True
@@ -216,6 +213,11 @@ class SqliteCalendarRepository(StoreRepositoryModel):
 
     def _apply(self, changes, *, expected_revision=None, operation_id=None, preferences=None, initial_import=False,
                replace_preferences=True):
+        """Commit rows and receipt together before publishing to the in-memory Store.
+
+        A lost commit response is not permission to retry. Only durable proof
+        can resolve the outcome. Otherwise quarantine this Store until reload.
+        """
         from calendar_core import MutationUncertainError
         store = self.legacy_store
         if store.load_error: raise DataCompatibilityError(store.load_error)

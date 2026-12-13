@@ -235,22 +235,8 @@ class ReminderEngine:
         }}
 
     def _save(self, key, value):
-        write_preference = getattr(self.store.repository, "write_reminder_preference", None)
-        if write_preference is not None:
-            write_preference(key, value)
-            self.revision += 1
-            return
-        missing = key not in self.store.settings
-        previous = self.store.settings.get(key)
-        self.store.settings[key] = deepcopy(value)
-        try:
-            self.store.save()
-        except Exception:
-            if missing:
-                self.store.settings.pop(key, None)
-            else:
-                self.store.settings[key] = previous
-            raise
+        # Publish a new overview revision only after the single-key write succeeds.
+        self.store.repository.write_reminder_preference(key, value)
         self.revision += 1
 
     def configure(self, config):
@@ -310,9 +296,9 @@ class ReminderEngine:
         if normalize_config(stored) != updated:
             raise ReminderError("设置未通过保存前核验。")
         repository = self.store.repository
-        options = {"operation_id":operation_id} if operation_id and callable(getattr(repository, "receipt", None)) else {}
         with self.delivery.configuration_guard():
-            repository.apply_changes({}, preference_updates={CONFIG_KEY:stored, STATE_KEY:state}, **options)
+            repository.apply_changes({}, preference_updates={CONFIG_KEY:stored, STATE_KEY:state},
+                                     operation_id=operation_id or None)
             self.revision += 1
             self.delivery.refresh_configuration(current, updated)
         return proof

@@ -1,7 +1,8 @@
 """Storage authority, initialization, explicit migration and recovery.
 
 Cooperating runtimes hold an exclusive OS lease for their entire lifetime.
-Old executables do not honor this lease: deployment coordination belongs to B3c.
+The installer also coordinates application and update mutexes. A lease alone
+cannot prevent an incompatible historical executable from starting.
 """
 from contextlib import contextmanager, closing
 from datetime import datetime, timezone
@@ -293,6 +294,12 @@ class StorageLifecycle:
             return self._finish(state)
 
     def _select(self):
+        """Select an active SQLite database while holding the profile lease.
+
+        This may finish a staged activation. Installer preflight must instead
+        call update_source(), which can inspect an unmigrated JSON profile
+        without opening a writable Store or publishing a recovery candidate.
+        """
         state=self._read()
         if state['state']=='NOT_STARTED':raise LifecycleError('sqlite_not_active')
         if state['state'] in ('STAGED','ACTIVATING'):state=self._finish(state)
@@ -305,7 +312,7 @@ class StorageLifecycle:
         path=self._path(state['database']);identity=inspect_database(path)
         if identity['calendar_id']!=state['identity']['calendar_id'] or identity['revision']<state['identity']['revision']:
             raise LifecycleError('active_database_identity')
-        return state,path,SqliteCalendarRepository
+        return state, path
 
     def update_source(self):
         """Read-only selection; an installer must never advance recovery."""
@@ -315,7 +322,7 @@ class StorageLifecycle:
             return self.uninitialized_desktop_source(), False
         if state['state'] != 'ACTIVE':
             raise LifecycleError('存储迁移或恢复尚未完成，已拒绝更新。')
-        _, path, _ = self._active_source(state)
+        _, path = self._active_source(state)
         self.validate_desktop_state(state, sqlite=True)
         return path, True
 
@@ -329,7 +336,7 @@ class StorageLifecycle:
     def backup(self,destination):
         from desktop_calendar.storage.calendar_sqlite_backup import create_sqlite_backup
         with self.lease():
-            state,path,factory=self._select()
+            _, path = self._select()
             return create_sqlite_backup(path,destination)
 
     def abandon_preparation(self):
@@ -360,7 +367,7 @@ class StorageLifecycle:
     def _restore_locked(self, backup, authorize_replacement, reminder_replay_reviewed, expected_backup_hash):
         if expected_backup_hash is not None and digest(backup) != expected_backup_hash:
             raise LifecycleError('backup_changed_since_review')
-        previous,path,factory=self._select()
+        previous, path = self._select()
         if not authorize_replacement:raise LifecycleError('restore_requires_explicit_authorization')
         from desktop_calendar.storage.calendar_disaster_recovery import candidate_from_backup
         token=uuid.uuid4().hex
@@ -376,8 +383,8 @@ class StorageLifecycle:
             raise LifecycleError('json_import_requires_explicit_review')
         from desktop_calendar.storage.calendar_disaster_recovery import candidate_from_legacy_json, read_reviewed_json
         with self.lease() as lease:
-            previous,path,factory=self._select()
-            store = Store(path, repository_factory=factory)
+            previous, path = self._select()
+            store = Store(path)
             try:
                 if not empty_calendar(store):
                     raise LifecycleError('json_import_requires_empty_sqlite')
@@ -424,12 +431,12 @@ class StorageLifecycle:
         lease=self.lease();lease.__enter__()
         runtime=None
         try:
-            state,path,factory=self._select()
+            state, path = self._select()
             if (state.get('operation') in ('restore', 'import_json') and options.get('notification_backend') is not None
                     and not acknowledge_reminder_replay):
                 raise LifecycleError('restored_reminder_ledger_requires_review')
             config=AIConfiguration(self.root/('runtime-'+state['epoch']),options.get('protector'))
-            runtime=HeadlessRuntime(path,configuration=config,repository_factory=factory,**options)
+            runtime=HeadlessRuntime(path,configuration=config,**options)
             yield runtime
         finally:
             try:

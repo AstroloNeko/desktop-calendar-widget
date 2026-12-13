@@ -219,3 +219,14 @@ M1.2 的 L4 清单及真实 v0.15.0 安装升级链未执行。两项均为 M1.3
 - seed-downgrade.log 记录 SQLite 成组恢复 8 点中断、旧程序阻止提前打开、真实历史读取器两次重开，Pending 取消、旧会话拒绝、远程任务去重且提醒与简报未重投。历史 JSON 只救援，不自动降级。
 - Node 入口与设置 22 项、前端模型 15 项通过，实际包内脚本另复验 9 项。300 项无窗口 profiling 夹具只用于计算和通信契约。30 次切日零投影请求，6 次编辑零扫描、零整月投影，更新 6 格和 6 次议程。10 次 Flow 点击、窗口缩放与拖宽均零业务查询，释放写偏好一次。16 次拖动移动及取消零 IPC，释放各一次预检、提交、单项补丁，零整月重载。与 L3 并行，时间尾值不作生产延迟对比。
 - 最终完整 L3 从 1,293 到 1,253 项，300.618 秒全通过，零跳过。初轮仍有 JSON 专属夹具，另有一次合成档案快照目录 rename 返回 WinError 5，未修改快照机制或放宽断言。修正夹具后定向 165 项及完整复验均通过，未复现该 Windows 临时错误。重复成员警告来自恶意 ZIP 夹具。产品和工具净减 271 行。真实登录自启、托盘菜单直接操作、物理混合 DPI 跨屏仍待人工验收。
+
+<a id="m14"></a>
+## M1.4 · 维护性优化
+
+2026-12-13，基线 8de0405。M1.3-E 工程验收通过。[模块索引](module-index.md)描述当前入口和运行顺序，历史文档仍按原基线解释。
+
+- 清理 StorageLifecycle 内部选择结果中固定的 SQLite 工厂。启动、备份、导入、恢复与隔离 Runtime 共用现行 Store 默认适配器。保留只读旧档案模型注入和安装预检的 JSON 识别。没有调整权威状态、SQLite Schema、快照格式或降级限制。
+- 删除无调用且始终抛错的 invalidate_snapshots，补齐 Repository 协议中的回执、偏好及目标查询。去掉提醒全量回写和无持久化回执的提交分支。保留旧 Journal 协议判断、结果未知保护及提交后效果核验。运行期只持有一份可写 Store。
+- WindowProbe 成本复核取自 M1.3-E 隔离构建。window_probe.py 的自启操作使用 win_integration.product_autostart，经 dpi_utils 间接加载 tkinter。PYZ 包含 tkinter 与 tkinter.constants。解包目录的 _tkinter.pyd、tcl90.dll、tcl9tk90.dll 共 5,578,539 字节。该数字不能作为 ZIP 可节省体积。本轮未拆分 Helper、未调整独立 Repair 或打包配置。
+- 三项人工验收继续保留，分别为真实登录自启、托盘菜单直接操作及物理混合 DPI 跨屏。未进入后续技术验证。
+- 验证记录位于 build/m14。target.log 中 126 项通过，node.log 中 13 项通过。l3.log 记录完整 L3 共 1,254 项，1,253 通过，1 项报错，无跳过。test_upgrade_snapshot 的 test_same_bytes_replaced_after_review_block_migration 在夹具 replacement.replace(self.source) 处遇到 WinError 5，发生在调用 migrate 之前。未确定文件被拒绝访问的原因。recheck.log 中原快照模块、存储生命周期及 Bridge 共 52 项全部通过，含原报错用例。未修改该用例、未增加自动重试，不把定向复验当作完整 L3 单次全绿。后续若复现，先采集临时路径的文件占用证据。

@@ -319,6 +319,11 @@ class HeadlessRuntime:
             return self._core.http
 
     def stop(self, timeout=10):
+        """Drain producers before closing the Store on its owner thread.
+
+        Keep the executor and lease available if a producer fails to stop.
+        A subsequent shutdown attempt must finish before a replacement opens.
+        """
         with self._stop_lock:
             if self.state == 'stopped':
                 return

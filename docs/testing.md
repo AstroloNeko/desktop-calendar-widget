@@ -35,6 +35,17 @@ py -3 tools/wechat_b2_probe.py
 py -3 tools/wechat_b2_probe.py --isolated-test-queue
 ```
 
+## 共享事务与进程边界
+
+按[模块索引](architecture/module-index.md)选择直接受影响的用例。回执、提醒或生命周期同时变更时，可从以下 L2 组合开始。
+
+```powershell
+py -3 tools/run_tests.py -p test_calendar_task_plan.py -p test_calendar_batch_delete.py -p test_agent_event_reminders.py -p test_reminder_engine.py -p test_bridge_runtime.py -p test_calendar_repository_contract.py
+node --test experiments/windows-shell/test-bridge.js experiments/windows-shell/test-settings.js
+```
+
+新协议操作要分别验证回执和效果。覆盖数据相符但没有该操作回执、已有回执但当前数据不符，以及相同操作 ID 重试。Bridge 返回的 persistent 表示支持持久化查询，committedRevision 为空时不能报告成功。提醒写入失败时，视图版本不能前进。若改动影响存储选择或跨服务共享事务，再运行下节对应套件或 L3。
+
 ## M1.3-E 存储回归与构建
 
 使用独立临时目录中的 SQLite 档案。模型测试使用 tests/storage_fixture.py 准备合成记录，写入失败注入在实际事务提交或回执查询处。历史格式夹具只生成测试输入，禁止用生产数据回写旧 JSON。

@@ -89,9 +89,9 @@ def open_desktop_storage(options=StartupOptions()):
         if (options.isolated_directory is None and state['state'] in ('STAGED','ACTIVATING')
                 and state.get('operation') in ('migration','import_json') and not state.get('upgrade_snapshot')):
             raise LifecycleError('conversion_snapshot_required')
-        state, path, factory = manager._select()
+        state, path = manager._select()
         manager.validate_desktop_state(state, sqlite=True)
-        store = Store(path, repository_factory=factory)
+        store = Store(path)
         if store.load_error:
             raise DataCompatibilityError(store.load_error)
         return DesktopStorageSession(manager, lease, state, store)

@@ -2,6 +2,12 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
+## M1.4 · 2026-12-13
+
+M1.3-E 已验收。本轮从 8de0405 接续，清理固定 Repository 工厂传递、失效接口和旧引擎回退分支，明确回执与当前效果分别核验。参见[模块索引](docs/architecture/module-index.md)、[验证与交接](docs/architecture/m1-foundation.md#m14)和[测试指南](docs/testing.md)。
+
+定向 126 项、Node 13 项通过。完整 L3 共 1,254 项，其中 1,253 通过，1 项在迁移前替换测试文件时报 WinError 5。未改动该夹具，含此用例的 52 项模块复验全部通过。本轮未重打包或执行 L4。真实登录自启、托盘菜单直接操作、物理混合 DPI 跨屏仍待人工验收。保留 WindowProbe 和独立 Repair 的 Tk 依赖。下一工作单元等待授权。
+
 ## M1.3-E · 2026-12-13
 
 基线 4c8a858，M1.3-D 已验收。开发分支已移除 JSON 活跃适配器、会话及替换目标。保留历史资料查看、原件与升级快照、单向迁移、Format 1/2 恢复和安全降级边界。Schema 1–7 的兼容转换仅用于受校验的历史备份救援。现有 SQLite 用户无需迁移。详见 [M1.3-E 测试映射与包内证据](docs/architecture/m1-foundation.md#m13-e)。

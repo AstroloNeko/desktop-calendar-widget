@@ -102,21 +102,22 @@ def deletion_ids(record):
 
 def deletion_outcome(gateway, record, *, commit_returned=None, recovered=False):
     ids = deletion_ids(record)
-    receipt = getattr(gateway.repository, 'receipt', None)
+    """A receipt proves a transaction, not the present absence of its targets.
+
+    Require both the frozen ID set and a fresh database read for verification.
+    Missing rows alone cannot attribute a deletion to this operation.
+    """
     committed = commit_returned
     remaining = None
     verified = None
     try:
-        if receipt and committed is not False:
-            proof = receipt(record['operation_id'])
+        if committed is not False:
+            proof = gateway.repository.receipt(record['operation_id'])
             committed = True if proof and proof['changed'] else None
             if committed:
                 affected = json.loads(proof['affected_ids']).get('events',[])
                 remaining = sorted(gateway.repository.existing_event_ids(ids))
                 verified = not remaining and set(affected) == set(ids)
-        elif committed:
-            remaining = [i for i in ids if gateway.store.event_by_id(i) is not None]
-            verified = not remaining
     except (OSError, sqlite3.Error, ValueError):
         # A readable commit receipt can outlive a failed read of the affected rows.
         pass
@@ -206,20 +207,10 @@ def execute(gateway, journal, kind, record, owner, command, expected=None, color
 
 def recovered(gateway, record, expected):
     """New SQLite plans need both the durable transaction receipt and its effects."""
-    receipt = getattr(gateway.repository, 'receipt', None)
-    if record.get('execution_protocol'):
-        if receipt:
-            if not receipt(record['operation_id']):
-                return False
-        else:
-            # On legacy storage, a fresh host-allocated create ID is identifiable.
-            # A matching update alone cannot prove which request applied it.
-            preview = record.get('preview', {})
-            creating = (record.get('operation') == 'batch_create_events'
-                        or preview.get('creation') or (preview and preview.get('object_type') != 'event_batch'
-                                                      and preview.get('before') is None))
-            if not creating:
-                return False
+    # Older journal entries predate execution_protocol. Keep their existing
+    # observation path, but never infer a modern commit from matching data alone.
+    if record.get('execution_protocol') and not gateway.repository.receipt(record['operation_id']):
+        return False
     colors = record.get('expected_colors')
     if colors is not None:
         return observe(gateway, expected, colors, record.get('expected_reminder_rules')) is not None

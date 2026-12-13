@@ -682,9 +682,9 @@ class Store:
         self.events = originals
 
     def _commit_fields(self, *, operation_id=None, preference_updates=None, **candidates) -> bool:
-        """Legacy algorithm bridge to the single repository transaction boundary."""
+        """Keep domain edits, related preferences and the operation ID in one commit."""
         options = {"preference_updates": preference_updates} if preference_updates else {}
-        if operation_id and callable(getattr(self.repository, "receipt", None)):
+        if operation_id:
             options["operation_id"] = operation_id
         return self.repository.apply_changes(candidates, **options).changed
 

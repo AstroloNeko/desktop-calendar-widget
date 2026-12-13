@@ -11,6 +11,18 @@ class TaskPlanTests(TestCase):
     setUp=fixture.ChatTests.setUp
     send=fixture.ChatTests.send
 
+    def test_recovery_requires_receipt_and_matching_effect_for_protocol_records(self):
+        from desktop_calendar.assistant.operation_engine import recovered
+        event = Event('proof-target', 'Original', '2026-11-20T09:00')
+        expected = [asdict(event)]
+        record = dict(execution_protocol=1, operation_id='proof-test', operation='batch_create_events')
+        self.store.repository.apply_changes({'events': [*self.store.events, event]},
+                                            operation_id=record['operation_id'])
+        self.assertTrue(recovered(self.gateway, record, expected))
+        self.assertFalse(recovered(self.gateway, dict(record, operation_id='other'), expected))
+        self.assertFalse(recovered(self.gateway, record, [dict(expected[0], title='Different')]))
+        self.assertTrue(recovered(self.gateway, {}, expected))
+
     def create(self, request='batch-create-request'):
         self.service.auto_execute=True
         items=[dict(title='WB实验',date=f'2026-11-{day}') for day in (15,16,17)]

@@ -3,7 +3,10 @@
 ## M1 基础架构
 
 - [x] M1.1 依赖冻结和边界解耦，M1.2 退役 Tk 主前端，保留独立 Repair。见[实施记录](docs/architecture/m1-foundation.md#m12)。
-- [ ] 后续维护评估 WindowProbe 经 win_integration、dpi_utils 间接引入 Tk 的成本。存储收口尚未启动，需另行授权。
+- [x] M1.3-A–E 已验收。SQLite 唯一活动存储，保留历史档案救援和升级保护。见[存储退役记录](docs/architecture/m1-foundation.md#m13-e)。
+- [x] M1.4 清理遗留运行分支并更新[模块索引](docs/architecture/module-index.md)和[交接记录](docs/architecture/m1-foundation.md#m14)。
+- [ ] 真实登录自启、托盘菜单直接操作、物理混合 DPI 跨屏仍待人工验收。
+- [ ] WindowProbe 的间接 Tk 依赖已评估。是否拆分另行决定，保留独立 Tk Repair。后续技术验证须单独授权。
 
 ## v0.15.0 · GO（2026-12-12）
 
@@ -24,9 +27,9 @@ v0.14.1 规划日历图片与可视化。设置中心整合暂缓。本轮范围
 
 后续版本的性能技术债包括全局模式打开延迟、全局窗口缩放、右栏拖宽和更深层的 Tk 渲染开销。PySide6 及其他 GUI 框架留待单独评估。v0.14.0 保留已经验收的 PERF-001 优化。
 
-## M1.3-D 正式客户端存储政策
+## M1.3 正式客户端存储政策
 
-开发分支的正式客户端仅以 SQLite 运行。在业务服务启动前识别历史 JSON，用户可确认安全迁移或退出。保留完整快照、迁移保护副本、旧 JSON 导入、Format 1 备份恢复及异常 SQLite 禁止回退。已发布的 v0.15.0 保留 JSON / SQLite 两条活动路径。物理代码清理另行评估。
+开发分支的正式客户端仅以 SQLite 运行。在业务服务启动前识别历史 JSON，用户可确认安全迁移或退出。保留完整快照、迁移保护副本、旧 JSON 导入、Format 1 备份恢复及异常 SQLite 禁止回退。已发布的 v0.15.0 保留 JSON / SQLite 两条活动路径。开发分支在 M1.3-E 移除了 JSON 活跃适配器。
 
 ## Electron Phase 5 后续性能债务
 

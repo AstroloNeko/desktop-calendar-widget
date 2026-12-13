@@ -1,11 +1,11 @@
-"""Habit, category and calendar-rule application transactions (JSON adapter).
+"""Habit, category and calendar-rule application transactions.
 
 No UI callbacks: results describe committed changes, never refresh success.
 Habit edits retain the existing mixed Event/Habit history. Deletes/completions
 remain non-undoable; category changes invalidate that history after saving.
 """
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import timedelta
 
 from calendar_event_service import CalendarEventService, OperationContext
 from calendar_event_service import EventOperationError

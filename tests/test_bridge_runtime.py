@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 import urllib.request
 
-from calendar_core import Event, Store
+from calendar_core import Event
 from desktop_calendar.bridge_chat import operation_card
 from calendar_executor import SerialExecutor
 from desktop_calendar.bridge_runtime import BridgeRuntime
@@ -95,6 +95,8 @@ class BridgeTests(unittest.TestCase):
                 runtime.request('create', params)
         self.assertEqual(self.changes, [])
         self.assertEqual(runtime.cursor(), params['cursor'])
+        self.assertEqual(runtime.request('receipt', dict(operation=params['operation'])),
+                         dict(persistent=True, committedRevision=None))
         with patch.object(runtime, 'notify', side_effect=RuntimeError('view unavailable')) as notify:
             with self.assertRaisesRegex(RuntimeError, 'view unavailable'):
                 runtime.request('create', params)

@@ -1,6 +1,4 @@
-from copy import deepcopy
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -114,10 +112,15 @@ class LifecycleTests(unittest.TestCase):
         with self.assertRaises(LifecycleError):read_container(path)
     def test_backup_credentials_refused(self):
         from calendar_core import Store
-        from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
-        self.manager.migrate();state,path,factory=self.manager._select()
-        store=Store(path,repository_factory=factory)
-        store.settings['api_key']='synthetic-secret';store.save();store.repository.close()
+        self.manager.migrate()
+        with self.manager.lease():
+            _, path = self.manager._select()
+            store = Store(path)
+            try:
+                store.settings['api_key'] = 'synthetic-secret'
+                store.save()
+            finally:
+                store.repository.close()
         with self.assertRaisesRegex(LifecycleError,'credential'):self.manager.backup(self.root/'secret.dcalbackup')
         self.assertFalse((self.root/'secret.dcalbackup').exists())
     def test_legacy_backup_restore(self):

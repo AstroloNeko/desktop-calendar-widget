@@ -4,7 +4,7 @@
 
 - Electron is the only main client. `experiments/windows-shell/product-main.js` and `product_backend.py` are the product entry points. Keep the independent Tk Repair, shared Windows helpers and `desktop_calendar/reminders/`.
 - `calendar_core.py` owns the calendar model and rules. `calendar_event_service.py` and `calendar_mutation_service.py` are application service boundaries. `event_commands.py` coordinates event history and Undo. `calendar_runtime.py` composes the same services for headless use.
-- `desktop_calendar/storage/` owns the Repository contract, SQLite and legacy JSON implementations, and storage authority, migration and recovery. `desktop_storage_startup.py` selects the desktop startup path. `desktop_backup.py` connects backups and restore to that boundary.
+- `desktop_calendar/storage/` owns the writable SQLite Repository, storage authority, read-only legacy JSON inspection, migration and recovery. `desktop_storage_startup.py` selects the desktop startup path. `desktop_backup.py` connects backups and restore to that boundary.
 - `desktop_calendar/assistant/` owns Calendar Agent orchestration, the LLM provider, Operation Plan, Pending and the separate ChatJournal. `calendar_chat_http.py` within that package exposes the local HTTP API. The `desktop_calendar/remote_*.py` modules connect the desktop Worker to the cloud and handle QQ and WeChat channels through the runtime.
 - `tests/` contains offline unittest coverage. Windows acceptance scripts in `tools/windows_tests/` and selected `tools/check_*.py` scripts cover native acceptance. `build_release.ps1`, `build_native_notifications.ps1`, `updater.py` and `repair_launcher.py` are Windows build and update entry points.
 
@@ -27,7 +27,7 @@
 ## Architecture and data safety
 
 - Keep business rules in Calendar Core and Application Services. GUI, Agent, HTTP and Remote Worker are adapters to those boundaries. Keep rendering and theme tokens out of business logic.
-- SQLite is the default for new profiles. Use the storage lifecycle for legacy JSON compatibility and explicit upgrade. An activated SQLite profile must never silently revert to JSON.
+- SQLite is the only active calendar store on this branch. Use the storage lifecycle for legacy JSON compatibility and explicit upgrade. See the [module index](docs/architecture/module-index.md) and [M1 safety invariants](docs/architecture/m1-foundation.md#m1-数据安全硬性验收条件). An activated SQLite profile must never silently revert to JSON.
 - Write through the Repository and its transaction boundaries. Keep committed state, operation receipts and Undo consistent. Schema changes require deliberate approval and compatibility review.
 - Use synthetic fixtures for destructive tests. Require explicit consent for migration, overwrite or deletion of user data. Preserve unrelated preferences and the separate AI journal and remote bindings.
 

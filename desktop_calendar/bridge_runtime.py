@@ -179,6 +179,12 @@ class BridgeRuntime(HeadlessRuntime):
         super().stop(timeout)
 
     def _close_repository(self):
+        """Run on the serial executor after producers drain, still under lease.
+
+        Compare the final cursor before closing the adapter. The session keeps
+        the lease through replacement, including journal retirement. Return any
+        restore error to the caller only after the normal shutdown path runs.
+        """
         if self.storage_session is not None and hasattr(self,'_store'):
             self.final_cursor = self.cursor()
             if self._reviewed_restore is not None:
@@ -304,10 +310,9 @@ class BridgeRuntime(HeadlessRuntime):
             if not re.fullmatch(r'[a-zA-Z0-9_-]{8,64}', p['operation']):
                 raise ValueError('操作标识无效')
             key = 'bridge:' + str(self.cursor()['epoch']) + ':' + p['operation']
-            receipt = getattr(self._store.repository, 'receipt', None)
         if method == 'receipt':
-            row = receipt(key) if receipt else None
-            return dict(persistent=bool(receipt), committedRevision=row['committed_revision'] if row else None)
+            row = self._store.repository.receipt(key)
+            return dict(persistent=True, committedRevision=row['committed_revision'] if row else None)
         if method in ('health','subscribe'):
             return dict(cursor=self.cursor(), storage='sqlite',
                         authority=self.storage_session.state['state'])
@@ -498,7 +503,7 @@ class BridgeRuntime(HeadlessRuntime):
             raise ChatError('stale_snapshot', '会话或版本已变化，请重新查询')
         if method == 'previewSchedule':
             return bridge_editor.command(self,method,p)
-        if receipt and receipt(key):
+        if self._store.repository.receipt(key):
             raise ChatError('already_committed', '操作已有回执，请重新查询')
         self._operation = p['operation']
         if method == 'redo':

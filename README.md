@@ -183,6 +183,8 @@
 
 ## 源码运行、构建与测试
 
+开发分支的正式入口、模块职责、持久化顺序和历史兼容边界见[模块索引](docs/architecture/module-index.md)。
+
 ### Windows x64 主客户端
 
 日常使用请完整解压正式发行包，并在独立安装目录启动 DesktopCalendar.exe。旧 Tk 主客户端及其源码启动器已退役。独立 Repair 仍使用 Tkinter。
