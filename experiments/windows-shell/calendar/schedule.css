@@ -1,0 +1,1268 @@
+/* ==========================================================================
+   Desktop Calendar — Schedule Views (M2-B: Monthly Flow & Global Timeline)
+   Consumes tokens.css variables across all 4 Solid quadrants:
+     - Modern Light / Modern Dark
+     - Slate Light  / Slate Dark
+   Zero backdrop-filter. Preserves all DOM, drag, resize & ARIA contracts.
+   ========================================================================== */
+
+/* ==========================================================================
+   View 2: Monthly Flow (.flow)
+   ========================================================================== */
+.flow,
+.workspace .work-center > section.flow {
+  --_flow-border-mix: var(--block-border-mix);
+  --_flow-border-base: var(--border-subtle);
+  --_flow-hover-border-mix: calc(var(--block-border-mix) + 18%);
+  --_flow-hover-border-base: var(--border-control);
+  --_flow-done-border: var(--border-subtle);
+  --_flow-ddl-wash: linear-gradient(180deg, color-mix(in srgb, var(--ddl-bg) 48%, transparent) 0%, color-mix(in srgb, var(--ddl-bg) 18%, transparent) 100%);
+  --_flow-ddl-dot: none;
+  --_flow-ddl-num: var(--ddl-fg);
+
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 8px 10px;
+  background: var(--surface-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme="slate"] .flow,
+:is([data-theme="slate"].workspace, [data-theme="slate"] .workspace) .work-center > section.flow {
+  --_flow-border-mix: calc(var(--block-border-mix) * 0.72);
+  --_flow-border-base: transparent;
+  --_flow-hover-border-mix: calc(var(--block-border-mix) + 12%);
+  --_flow-hover-border-base: transparent;
+  --_flow-done-border: transparent;
+  --_flow-ddl-wash: linear-gradient(180deg, color-mix(in srgb, var(--ddl-bg) 42%, transparent) 0%, transparent 46%);
+  --_flow-ddl-dot: inline-block;
+  --_flow-ddl-num: var(--text-primary);
+}
+
+.flow-weekdays,
+.workspace .work-center section.flow .flow-weekdays {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  height: 28px;
+  background: var(--surface-canvas-dim);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.flow-weekdays span,
+.workspace .work-center section.flow .flow-weekdays span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-secondary);
+  border-right: 1px solid var(--border-grid);
+  user-select: none;
+}
+
+.flow-weekdays span:last-child,
+.workspace .work-center section.flow .flow-weekdays span:last-child {
+  border-right: 0;
+}
+
+.flow-weekdays span[data-weekend="true"],
+.workspace .work-center section.flow .flow-weekdays span[data-weekend="true"] {
+  background: var(--bg-weekend-col);
+  color: var(--weekend-fg);
+}
+
+.flow-weeks,
+.workspace .work-center section.flow .flow-weeks {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-canvas);
+}
+
+/* Dynamic 4 / 5 / 6-week rows: 5-week fits 720p cleanly; 6-week scrolls smoothly without clipping lanes */
+.flow-week,
+.workspace .work-center section.flow .flow-week {
+  flex: 1 0 112px;
+  min-height: 112px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: 24px repeat(3, 20px) minmax(18px, 1fr);
+  grid-auto-rows: 20px;
+  gap: 2px 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border-grid);
+  position: relative;
+}
+
+.flow-week:last-child,
+.workspace .work-center section.flow .flow-week:last-child {
+  border-bottom: 0;
+}
+
+/* Day backdrop cells */
+.flow-date,
+.workspace .work-center section.flow .flow-date {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 4px 6px 3px;
+  margin: 0;
+  border: 0;
+  border-right: 1px solid var(--border-grid);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+.flow-date:nth-of-type(7),
+.workspace .work-center section.flow .flow-date:nth-of-type(7) {
+  border-right: 0;
+}
+
+.flow-date[data-weekend="true"],
+.workspace .work-center section.flow .flow-date[data-weekend="true"] {
+  background-color: var(--bg-weekend-col);
+}
+
+.flow-date[data-rest="true"],
+.workspace .work-center section.flow .flow-date[data-rest="true"] {
+  background-color: var(--status-leave-bg);
+}
+
+.flow-date[data-outside="true"],
+.workspace .work-center section.flow .flow-date[data-outside="true"] {
+  background-color: var(--bg-outside-col);
+  color: var(--text-outside);
+}
+
+/* DDL day cell: inset border on Modern (--ddl-day-cell-shadow) vs clean highlight on Slate */
+.flow-date[data-ddl-day="true"],
+.workspace .work-center section.flow .flow-date[data-ddl-day="true"] {
+  background-image: var(--_flow-ddl-wash);
+  box-shadow: var(--ddl-day-cell-shadow);
+}
+
+.flow-date[data-ddl-day="true"] .flow-date-left::after,
+.workspace .work-center section.flow .flow-date[data-ddl-day="true"] .flow-date-left::after {
+  content: "";
+  display: var(--_flow-ddl-dot);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ddl-ring);
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+/* Today cell: top 2px --accent border + soft accent tint */
+.flow-date[data-today="true"],
+.workspace .work-center section.flow .flow-date[data-today="true"] {
+  background-color: var(--bg-today-col);
+}
+
+.flow-date[data-today="true"]::before,
+.workspace .work-center section.flow .flow-date[data-today="true"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.flow-date[aria-pressed="true"],
+.workspace .work-center section.flow .flow-date[aria-pressed="true"] {
+  background-color: var(--state-selected);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.flow-date:hover:not(:disabled):not([aria-pressed="true"]),
+.workspace .work-center section.flow .flow-date:hover:not(:disabled):not([aria-pressed="true"]) {
+  background-color: var(--state-hover);
+  border-color: var(--border-grid);
+}
+
+.flow-date:focus-visible,
+.workspace .work-center section.flow .flow-date:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* Date cell header & badges */
+.flow-date-head,
+.workspace .work-center section.flow .flow-date-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  min-height: 19px;
+}
+
+.flow-date-left,
+.workspace .work-center section.flow .flow-date-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.flow-day-num,
+.workspace .work-center section.flow .flow-day-num {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 3px;
+  border-radius: var(--radius-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.flow-date[data-weekend="true"]:not([data-outside="true"]):not([data-today="true"]) .flow-day-num,
+.workspace .work-center section.flow .flow-date[data-weekend="true"]:not([data-outside="true"]):not([data-today="true"]) .flow-day-num {
+  color: var(--weekend-fg);
+}
+
+.flow-date[data-ddl-day="true"]:not([data-outside="true"]):not([data-today="true"]) .flow-day-num,
+.workspace .work-center section.flow .flow-date[data-ddl-day="true"]:not([data-outside="true"]):not([data-today="true"]) .flow-day-num {
+  color: var(--_flow-ddl-num);
+  font-weight: 650;
+}
+
+[data-theme="slate"] .flow-date[data-weekend="true"][data-ddl-day="true"]:not([data-outside="true"]):not([data-today="true"]) .flow-day-num,
+:is([data-theme="slate"].workspace, [data-theme="slate"] .workspace) .work-center section.flow .flow-date[data-weekend="true"][data-ddl-day="true"]:not([data-outside="true"]):not([data-today="true"]) .flow-day-num {
+  color: var(--weekend-fg);
+}
+
+.flow-date[data-outside="true"] .flow-day-num,
+.workspace .work-center section.flow .flow-date[data-outside="true"] .flow-day-num {
+  color: var(--text-outside);
+  font-weight: 500;
+}
+
+/* Unified accent Today pill ("5 今天") */
+.flow-today-pill,
+.workspace .work-center section.flow .flow-today-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+  color: var(--text-on-accent);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.flow-date[data-today="true"] .flow-day-num,
+.workspace .work-center section.flow .flow-date[data-today="true"] .flow-day-num {
+  min-width: auto;
+  height: auto;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 650;
+}
+
+.flow-today-tag,
+.workspace .work-center section.flow .flow-today-tag {
+  font-size: var(--text-2xs);
+  font-weight: 650;
+  color: inherit;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.flow-day-tag,
+.workspace .work-center section.flow .flow-day-tag {
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 48px;
+}
+
+.flow-date[data-rest="true"] .flow-day-tag,
+.workspace .work-center section.flow .flow-date[data-rest="true"] .flow-day-tag {
+  color: var(--status-leave-fg);
+}
+
+.flow-hidden-badge,
+.workspace .work-center section.flow .flow-hidden-badge {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 5px;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--surface-secondary) 78%, transparent);
+  color: var(--text-secondary);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.flow-date .flow-hidden-badge.risk,
+.workspace .work-center section.flow .flow-date .flow-hidden-badge.risk {
+  background: var(--ddl-bg);
+  border: 1px solid var(--ddl-border);
+  color: var(--ddl-fg);
+}
+
+/* Elevated .flow-block cards */
+.flow-block,
+.workspace .work-center section.flow .flow-block {
+  position: relative;
+  z-index: 2;
+  align-self: center;
+  height: 20px;
+  margin: 0 3px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--item-color, var(--accent)) var(--_flow-border-mix), var(--_flow-border-base));
+  border-left: 3px solid var(--item-color, var(--accent));
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--item-color, var(--accent)) var(--block-tint-mix), var(--surface-canvas));
+  box-shadow: var(--shadow-card);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1;
+  text-align: left;
+  overflow: hidden;
+  cursor: grab;
+  transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard), opacity var(--dur-fast) var(--ease-standard);
+}
+
+.flow-block:hover:not(:disabled):not([data-preview]),
+.workspace .work-center section.flow .flow-block:hover:not(:disabled):not([data-preview]) {
+  background: color-mix(in srgb, var(--item-color, var(--accent)) calc(var(--block-tint-mix) + 8%), var(--surface-canvas));
+  border-color: color-mix(in srgb, var(--item-color, var(--accent)) var(--_flow-hover-border-mix), var(--_flow-hover-border-base));
+  border-left-color: var(--item-color, var(--accent));
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--shadow) 60%, transparent);
+}
+
+.flow-block:active:not(:disabled),
+.workspace .work-center section.flow .flow-block:active:not(:disabled) {
+  cursor: grabbing;
+}
+
+.flow-block:focus-visible,
+.workspace .work-center section.flow .flow-block:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+  z-index: 4;
+}
+
+.flow-block[aria-pressed="true"],
+.workspace .work-center section.flow .flow-block[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--item-color, var(--accent)) calc(var(--block-tint-mix) + 10%), var(--surface-canvas));
+  border-color: var(--accent);
+  border-left-color: var(--item-color, var(--accent));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), var(--shadow-card);
+  z-index: 3;
+}
+
+.flow-block[data-done="true"],
+.workspace .work-center section.flow .flow-block[data-done="true"] {
+  opacity: 0.68;
+  background: var(--surface-card-done);
+  border-color: var(--_flow-done-border);
+  border-left-color: var(--dot-done);
+  box-shadow: none;
+}
+
+.flow-block[data-done="true"] .flow-block-title,
+.workspace .work-center section.flow .flow-block[data-done="true"] .flow-block-title {
+  color: var(--text-done);
+  text-decoration: line-through;
+}
+
+.flow-block[data-done="true"] .flow-ddl-mark,
+.flow-block[data-done="true"] .flow-cont-pill,
+.workspace .work-center section.flow .flow-block[data-done="true"] .flow-ddl-mark,
+.workspace .work-center section.flow .flow-block[data-done="true"] .flow-cont-pill {
+  color: var(--text-done);
+}
+
+.flow-block[data-multiple],
+.workspace .work-center section.flow .flow-block[data-multiple] {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  z-index: 4;
+}
+
+.flow-block[data-before="true"],
+.workspace .work-center section.flow .flow-block[data-before="true"] {
+  border-top-left-radius: 2px;
+  border-bottom-left-radius: 2px;
+}
+
+.flow-block[data-after="true"],
+.workspace .work-center section.flow .flow-block[data-after="true"] {
+  border-top-right-radius: 2px;
+  border-bottom-right-radius: 2px;
+}
+
+.flow-block-title,
+.workspace .work-center section.flow .flow-block-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-ddl-mark,
+.workspace .work-center section.flow .flow-ddl-mark {
+  flex: 0 0 auto;
+  font-size: 9.5px;
+  line-height: 1;
+  color: var(--ddl-fg);
+}
+
+.flow-cont-pill,
+.workspace .work-center section.flow .flow-cont-pill {
+  flex: 0 0 auto;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--item-color, var(--accent)) 16%, var(--surface-canvas-dim));
+  border: 1px solid color-mix(in srgb, var(--item-color, var(--accent)) 22%, var(--border-subtle));
+  color: var(--text-secondary);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* Resize edge cursor cues matching management.tsx 6px boundary threshold */
+.flow-resize-edge,
+.workspace .work-center section.flow .flow-resize-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+  z-index: 3;
+}
+
+.flow-resize-edge.is-start,
+.workspace .work-center section.flow .flow-resize-edge.is-start {
+  left: -3px;
+}
+
+.flow-resize-edge.is-end,
+.workspace .work-center section.flow .flow-resize-edge.is-end {
+  right: -1px;
+}
+
+.flow-resize-edge::after,
+.workspace .work-center section.flow .flow-resize-edge::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+
+.flow-resize-edge.is-start::after,
+.workspace .work-center section.flow .flow-resize-edge.is-start::after {
+  left: 2px;
+}
+
+.flow-resize-edge.is-end::after,
+.workspace .work-center section.flow .flow-resize-edge.is-end::after {
+  right: 2px;
+}
+
+.flow-block:hover .flow-resize-edge:hover::after,
+.workspace .work-center section.flow .flow-block:hover .flow-resize-edge:hover::after {
+  opacity: 0.9;
+}
+
+/* Drag preview border & floating badge tooltip */
+.flow-block[data-preview],
+.workspace .work-center section.flow .flow-block[data-preview] {
+  overflow: visible;
+  z-index: 8;
+  border-style: dashed;
+  border-color: var(--accent);
+  border-left-style: solid;
+  border-left-color: var(--item-color, var(--accent));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), var(--shadow-popover);
+  opacity: 0.94;
+  cursor: grabbing;
+}
+
+.flow-block[data-preview]::after,
+.workspace .work-center section.flow .flow-block[data-preview]::after {
+  content: " → " attr(data-preview);
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--accent-border);
+  background: var(--surface-popover);
+  color: var(--accent-text);
+  font-size: var(--text-2xs);
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+  z-index: 20;
+}
+
+.flow-block[data-preview="移出区域"]::after,
+.workspace .work-center section.flow .flow-block[data-preview="移出区域"]::after {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.flow-week[data-preview],
+.workspace .work-center section.flow .flow-week[data-preview] {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.flow-week[data-preview]::after,
+.workspace .work-center section.flow .flow-week[data-preview]::after {
+  content: "排期至 " attr(data-preview);
+  position: absolute;
+  bottom: 5px;
+  right: 8px;
+  z-index: 12;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--accent-border);
+  background: var(--surface-popover);
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   View 3: Global Timeline (.axis-scroll / .axis)
+   ========================================================================== */
+.axis-scroll,
+.workspace .work-center > section.axis-scroll {
+  --_seg-bg-mix: 100%;
+  --_seg-bg-base: transparent;
+  --_seg-bg-hover-mix: 100%;
+  --_seg-border-mix: 74%;
+  --_seg-border-base: #000000 18%;
+  --_seg-hover-border-mix: 56%;
+  --_seg-hover-border-base: #000000 32%;
+  --_seg-fg-light: #ffffff;
+  --_seg-fg-dark: #161822;
+  --_seg-done-mix: 100%;
+  --_seg-done-base: transparent;
+  --_seg-done-border-mix: 60%;
+  --_seg-done-border-base: var(--border-subtle);
+  --_seg-done-fg-light: #ffffff;
+  --_seg-done-fg-dark: #161822;
+  --_seg-done-opacity: 0.54;
+  --_badge-urgent-bg: var(--urgent-bg);
+  --_badge-urgent-border: var(--urgent-border);
+  --_badge-urgent-size: 14px;
+  --_badge-urgent-size-sm: 12px;
+  --_badge-urgent-font: 9.5px;
+  --_badge-urgent-font-sm: 8.5px;
+  --_badge-ddl-bg: var(--ddl-bg);
+  --_badge-ddl-border: var(--ddl-border);
+  --_badge-ddl-fg: var(--ddl-fg);
+  --_badge-ddl-size: 14px;
+  --_badge-ddl-size-sm: 12px;
+  --_badge-ddl-font: 9px;
+  --_badge-ddl-font-sm: 8.5px;
+
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 8px 10px 0;
+  background: var(--surface-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-color-mode="dark"] .axis-scroll,
+:is([data-color-mode="dark"].workspace, [data-color-mode="dark"] .workspace) .work-center > section.axis-scroll {
+  --_seg-border-mix: 76%;
+  --_seg-border-base: #ffffff 20%;
+  --_seg-hover-border-mix: 70%;
+  --_seg-hover-border-base: #ffffff 34%;
+}
+
+[data-theme="slate"] .axis-scroll,
+:is([data-theme="slate"].workspace, [data-theme="slate"] .workspace) .work-center > section.axis-scroll {
+  --_seg-bg-mix: 20%;
+  --_seg-bg-base: var(--surface-canvas);
+  --_seg-bg-hover-mix: 30%;
+  --_seg-border-mix: 36%;
+  --_seg-border-base: transparent;
+  --_seg-hover-border-mix: 56%;
+  --_seg-hover-border-base: transparent;
+  --_seg-fg-light: var(--text-primary);
+  --_seg-fg-dark: var(--text-primary);
+  --_seg-done-mix: 0%;
+  --_seg-done-base: var(--surface-card-done);
+  --_seg-done-border-mix: 0%;
+  --_seg-done-border-base: var(--border-subtle);
+  --_seg-done-fg-light: var(--text-done);
+  --_seg-done-fg-dark: var(--text-done);
+  --_seg-done-opacity: 0.84;
+  --_badge-urgent-bg: transparent;
+  --_badge-urgent-border: transparent;
+  --_badge-urgent-size: auto;
+  --_badge-urgent-size-sm: auto;
+  --_badge-urgent-font: 11px;
+  --_badge-urgent-font-sm: 10px;
+  --_badge-ddl-bg: transparent;
+  --_badge-ddl-border: transparent;
+  --_badge-ddl-fg: var(--ddl-ring);
+  --_badge-ddl-size: auto;
+  --_badge-ddl-size-sm: auto;
+  --_badge-ddl-font: 11px;
+  --_badge-ddl-font-sm: 10px;
+}
+
+[data-theme="slate"][data-color-mode="dark"] .axis-scroll,
+:is([data-theme="slate"][data-color-mode="dark"].workspace, [data-theme="slate"][data-color-mode="dark"] .workspace) .work-center > section.axis-scroll {
+  --_seg-bg-mix: 26%;
+  --_seg-bg-hover-mix: 36%;
+  --_seg-border-mix: 46%;
+  --_seg-hover-border-mix: 64%;
+}
+
+.axis,
+.workspace .work-center section.axis-scroll .axis {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 200px repeat(var(--days), minmax(34px, 1fr));
+  grid-template-rows: 46px;
+  grid-auto-rows: 44px;
+  gap: 0;
+  min-width: 100%;
+  width: max-content;
+  position: relative;
+}
+
+.axis-row,
+.workspace .work-center section.axis-scroll .axis-row {
+  display: contents;
+}
+
+.axis-corner,
+.workspace .work-center section.axis-scroll .axis-corner {
+  grid-column: 1;
+  grid-row: 1;
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: calc(var(--z-sticky, 10) + 2);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 0 12px;
+  background: var(--surface-canvas-dim);
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  box-shadow: 2px 0 6px -2px color-mix(in srgb, var(--shadow) 30%, transparent);
+}
+
+.axis-corner strong,
+.workspace .work-center section.axis-scroll .axis-corner strong {
+  font-size: var(--text-sm);
+  font-weight: 650;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.axis-corner small,
+.workspace .work-center section.axis-scroll .axis-corner small {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  line-height: 1.2;
+}
+
+/* Sticky day header cells */
+.axis-day,
+.workspace .work-center section.axis-scroll .axis-day {
+  position: sticky;
+  top: 0;
+  z-index: calc(var(--z-sticky, 10) + 1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 2px;
+  margin: 0;
+  border: 0;
+  border-right: 1px solid var(--border-grid);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: var(--surface-canvas-dim);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+
+.axis-day[data-weekend="true"],
+.workspace .work-center section.axis-scroll .axis-day[data-weekend="true"] {
+  background: var(--bg-weekend-col);
+}
+
+.axis-day[data-rest="true"],
+.workspace .work-center section.axis-scroll .axis-day[data-rest="true"] {
+  background: var(--status-leave-bg);
+}
+
+.axis-day[data-today="true"],
+.workspace .work-center section.axis-scroll .axis-day[data-today="true"] {
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface-canvas-dim));
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.axis-day[aria-pressed="true"],
+.workspace .work-center section.axis-scroll .axis-day[aria-pressed="true"] {
+  background: var(--state-selected);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.axis-day[data-today="true"][aria-pressed="true"],
+.workspace .work-center section.axis-scroll .axis-day[data-today="true"][aria-pressed="true"] {
+  box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent);
+}
+
+.axis-day:hover:not(:disabled):not([aria-pressed="true"]),
+.workspace .work-center section.axis-scroll .axis-day:hover:not(:disabled):not([aria-pressed="true"]) {
+  background: var(--state-hover);
+  border-color: var(--border-grid);
+}
+
+.axis-day:focus-visible,
+.workspace .work-center section.axis-scroll .axis-day:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.axis-day-num,
+.workspace .work-center section.axis-scroll .axis-day-num {
+  min-width: 22px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.axis-day[data-weekend="true"]:not([data-today="true"]) .axis-day-num,
+.workspace .work-center section.axis-scroll .axis-day[data-weekend="true"]:not([data-today="true"]) .axis-day-num {
+  color: var(--weekend-fg);
+}
+
+.axis-day[data-today="true"] .axis-day-num,
+.workspace .work-center section.axis-scroll .axis-day[data-today="true"] .axis-day-num {
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-weight: 650;
+}
+
+.axis-day-sub,
+.workspace .work-center section.axis-scroll .axis-day-sub {
+  max-width: 100%;
+  font-size: 9.5px;
+  line-height: 1.1;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.axis-day[data-weekend="true"] .axis-day-sub,
+.workspace .work-center section.axis-scroll .axis-day[data-weekend="true"] .axis-day-sub {
+  color: color-mix(in srgb, var(--weekend-fg) 80%, var(--text-muted));
+}
+
+.axis-day[data-rest="true"] .axis-day-sub,
+.workspace .work-center section.axis-scroll .axis-day[data-rest="true"] .axis-day-sub {
+  color: var(--status-leave-fg);
+}
+
+.axis-day[data-today="true"] .axis-day-sub,
+.workspace .work-center section.axis-scroll .axis-day[data-today="true"] .axis-day-sub {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* Full-column backdrop tracks */
+.axis-col-bg,
+.workspace .work-center section.axis-scroll .axis-col-bg {
+  position: relative;
+  z-index: 0;
+  pointer-events: none;
+  border-right: 1px solid var(--border-grid);
+  background-image: linear-gradient(to bottom, transparent 43px, var(--border-grid) 43px);
+  background-size: 100% 44px;
+}
+
+.axis-col-bg[data-weekend="true"],
+.workspace .work-center section.axis-scroll .axis-col-bg[data-weekend="true"] {
+  background-color: var(--bg-weekend-col);
+}
+
+.axis-col-bg[data-rest="true"],
+.workspace .work-center section.axis-scroll .axis-col-bg[data-rest="true"] {
+  background-color: var(--status-leave-bg);
+}
+
+.axis-col-bg[data-today="true"],
+.workspace .work-center section.axis-scroll .axis-col-bg[data-today="true"] {
+  background-color: var(--bg-today-col);
+}
+
+.axis-col-bg[data-selected="true"],
+.workspace .work-center section.axis-scroll .axis-col-bg[data-selected="true"] {
+  background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.axis-col-bg[data-today="true"][data-selected="true"],
+.workspace .work-center section.axis-scroll .axis-col-bg[data-today="true"][data-selected="true"] {
+  background-color: color-mix(in srgb, var(--accent) 11%, var(--bg-today-col));
+}
+
+/* Sticky 200px left event name rail */
+button.axis-name,
+.workspace .work-center section.axis-scroll button.axis-name {
+  position: sticky;
+  left: 0;
+  z-index: var(--z-sticky, 10);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 5px 10px 5px 14px;
+  margin: 0;
+  border: 0;
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-grid);
+  border-radius: 0;
+  background: var(--surface-panel);
+  box-shadow: 2px 0 6px -2px color-mix(in srgb, var(--shadow) 30%, transparent);
+  color: var(--text-primary);
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+
+button.axis-name::before,
+.workspace .work-center section.axis-scroll button.axis-name::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--item-color, var(--accent));
+}
+
+button.axis-name:hover:not(:disabled),
+.workspace .work-center section.axis-scroll button.axis-name:hover:not(:disabled) {
+  background: var(--state-hover);
+  border-color: var(--border-subtle);
+}
+
+button.axis-name[aria-pressed="true"],
+.workspace .work-center section.axis-scroll button.axis-name[aria-pressed="true"] {
+  background: var(--state-selected);
+}
+
+button.axis-name[data-multiple],
+.workspace .work-center section.axis-scroll button.axis-name[data-multiple] {
+  background: var(--state-selected);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+button.axis-name:focus-visible,
+.workspace .work-center section.axis-scroll button.axis-name:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+button.axis-name[data-done="true"]::before,
+.workspace .work-center section.axis-scroll button.axis-name[data-done="true"]::before {
+  background: var(--dot-done);
+}
+
+button.axis-name[data-done="true"] .axis-title,
+.workspace .work-center section.axis-scroll button.axis-name[data-done="true"] .axis-title {
+  color: var(--text-done);
+  text-decoration: line-through;
+}
+
+button.axis-name[data-done="true"] .axis-meta,
+.workspace .work-center section.axis-scroll button.axis-name[data-done="true"] .axis-meta {
+  color: var(--text-disabled);
+}
+
+.axis-title,
+.workspace .work-center section.axis-scroll .axis-title {
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1.25;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.axis-meta,
+.workspace .work-center section.axis-scroll .axis-meta {
+  font-size: var(--text-2xs);
+  line-height: 1.15;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Pill-shaped Timeline segments */
+.axis-segment,
+.workspace .work-center section.axis-scroll .axis-segment {
+  position: relative;
+  z-index: 2;
+  align-self: center;
+  height: 22px;
+  margin: 0 3px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--item-color, var(--accent)) var(--_seg-border-mix), var(--_seg-border-base));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--item-color, var(--accent)) var(--_seg-bg-mix), var(--_seg-bg-base));
+  box-shadow: var(--shadow-card);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  font-weight: 550;
+  line-height: 1;
+  cursor: grab;
+  transition: transform var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), opacity var(--dur-fast) var(--ease-standard);
+}
+
+.axis-segment[data-start="false"],
+.workspace .work-center section.axis-scroll .axis-segment[data-start="false"] {
+  border-top-left-radius: var(--radius-xs);
+  border-bottom-left-radius: var(--radius-xs);
+}
+
+.axis-segment[data-end="false"],
+.workspace .work-center section.axis-scroll .axis-segment[data-end="false"] {
+  border-top-right-radius: var(--radius-xs);
+  border-bottom-right-radius: var(--radius-xs);
+}
+
+.axis-segment[data-span="single"],
+.workspace .work-center section.axis-scroll .axis-segment[data-span="single"] {
+  justify-content: center;
+  padding: 0 3px;
+  gap: 2px;
+}
+
+.axis-segment[data-ink="light"],
+.workspace .work-center section.axis-scroll .axis-segment[data-ink="light"] {
+  color: var(--_seg-fg-light);
+}
+
+.axis-segment[data-ink="dark"],
+.workspace .work-center section.axis-scroll .axis-segment[data-ink="dark"] {
+  color: var(--_seg-fg-dark);
+}
+
+/* Hover lift */
+.axis-segment:hover:not(:disabled):not([data-preview]),
+.workspace .work-center section.axis-scroll .axis-segment:hover:not(:disabled):not([data-preview]) {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--item-color, var(--accent)) var(--_seg-bg-hover-mix), var(--_seg-bg-base));
+  border-color: color-mix(in srgb, var(--item-color, var(--accent)) var(--_seg-hover-border-mix), var(--_seg-hover-border-base));
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--shadow) 70%, transparent);
+}
+
+.axis-segment:active:not(:disabled),
+.workspace .work-center section.axis-scroll .axis-segment:active:not(:disabled) {
+  transform: none;
+  cursor: grabbing;
+}
+
+.axis-segment:focus-visible,
+.workspace .work-center section.axis-scroll .axis-segment:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  z-index: 4;
+}
+
+/* Selection & Multi-select ring */
+.axis-segment[aria-pressed="true"],
+.workspace .work-center section.axis-scroll .axis-segment[aria-pressed="true"] {
+  outline: none;
+  box-shadow: 0 0 0 1.5px var(--surface-canvas), 0 0 0 3px var(--accent);
+  z-index: 4;
+}
+
+/* Done segment */
+.axis-segment[data-done="true"],
+.workspace .work-center section.axis-scroll .axis-segment[data-done="true"] {
+  background: color-mix(in srgb, var(--item-color, var(--accent)) var(--_seg-done-mix), var(--_seg-done-base));
+  border-color: color-mix(in srgb, var(--item-color, var(--accent)) var(--_seg-done-border-mix), var(--_seg-done-border-base));
+  opacity: var(--_seg-done-opacity);
+  box-shadow: none;
+}
+
+.axis-segment[data-done="true"][data-ink="light"],
+.workspace .work-center section.axis-scroll .axis-segment[data-done="true"][data-ink="light"] {
+  color: var(--_seg-done-fg-light);
+}
+
+.axis-segment[data-done="true"][data-ink="dark"],
+.workspace .work-center section.axis-scroll .axis-segment[data-done="true"][data-ink="dark"] {
+  color: var(--_seg-done-fg-dark);
+}
+
+.axis-segment[data-done="true"] .axis-seg-label,
+.workspace .work-center section.axis-scroll .axis-segment[data-done="true"] .axis-seg-label {
+  text-decoration: line-through;
+}
+
+.axis-segment[data-multiple],
+.workspace .work-center section.axis-scroll .axis-segment[data-multiple] {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 22%, transparent);
+  z-index: 5;
+}
+
+.axis-seg-label,
+.workspace .work-center section.axis-scroll .axis-seg-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+/* Urgent ! badge & DDL diamond mark */
+.axis-urgent,
+.workspace .work-center section.axis-scroll .axis-urgent {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--_badge-urgent-size);
+  height: var(--_badge-urgent-size);
+  padding: 0 2px;
+  border-radius: var(--radius-pill);
+  background: var(--_badge-urgent-bg);
+  border: 1px solid var(--_badge-urgent-border);
+  color: var(--urgent-fg);
+  font-size: var(--_badge-urgent-font);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.axis-ddl,
+.workspace .work-center section.axis-scroll .axis-ddl {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--_badge-ddl-size);
+  height: var(--_badge-ddl-size);
+  padding: 0 2px;
+  border-radius: var(--radius-pill);
+  background: var(--_badge-ddl-bg);
+  border: 1px solid var(--_badge-ddl-border);
+  color: var(--_badge-ddl-fg);
+  font-size: var(--_badge-ddl-font);
+  line-height: 1;
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+
+.axis-segment[data-span="single"] .axis-urgent,
+.workspace .work-center section.axis-scroll .axis-segment[data-span="single"] .axis-urgent {
+  width: var(--_badge-urgent-size-sm);
+  height: var(--_badge-urgent-size-sm);
+  font-size: var(--_badge-urgent-font-sm);
+}
+
+.axis-segment[data-span="single"] .axis-ddl,
+.workspace .work-center section.axis-scroll .axis-segment[data-span="single"] .axis-ddl {
+  width: var(--_badge-ddl-size-sm);
+  height: var(--_badge-ddl-size-sm);
+  font-size: var(--_badge-ddl-font-sm);
+}
+
+/* Resize edge handles for Timeline segments */
+.axis-resize-edge,
+.workspace .work-center section.axis-scroll .axis-resize-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  cursor: ew-resize;
+  z-index: 3;
+}
+
+.axis-resize-edge.is-start,
+.workspace .work-center section.axis-scroll .axis-resize-edge.is-start {
+  left: -1px;
+}
+
+.axis-resize-edge.is-end,
+.workspace .work-center section.axis-scroll .axis-resize-edge.is-end {
+  right: -1px;
+}
+
+/* Drag preview feedback on Timeline segments */
+.axis-segment[data-preview],
+.workspace .work-center section.axis-scroll .axis-segment[data-preview] {
+  overflow: visible;
+  z-index: 14;
+  border-style: dashed;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--accent), var(--shadow-popover);
+  opacity: 0.94;
+  transform: none;
+  cursor: grabbing;
+}
+
+.axis-segment[data-preview]::after,
+.workspace .work-center section.axis-scroll .axis-segment[data-preview]::after {
+  content: " → " attr(data-preview);
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--accent-border);
+  background: var(--surface-popover);
+  color: var(--accent-text);
+  font-size: var(--text-2xs);
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+  z-index: 20;
+}
+
+.axis-segment[data-preview="移出区域"]::after,
+.workspace .work-center section.axis-scroll .axis-segment[data-preview="移出区域"]::after {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+/* Clean empty state inside Timeline */
+.axis-empty,
+.workspace .work-center section.axis-scroll .axis-empty {
+  flex: 1 1 auto;
+  position: sticky;
+  left: 0;
+  width: 100%;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 40px 20px;
+  text-align: center;
+  background: var(--surface-canvas);
+}
+
+.axis-empty p,
+.workspace .work-center section.axis-scroll .axis-empty p {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.axis-empty small,
+.workspace .work-center section.axis-scroll .axis-empty small {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}

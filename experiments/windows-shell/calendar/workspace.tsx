@@ -8,7 +8,7 @@ import {categoryFilter,type Item,type Mode,type Schedule,type Settings,type Work
 import {useCalendarKeys} from './shortcuts'
 import {CommandPanel} from './command-panel'
 import {SettingsEntry} from './settings-entry'
-import {WindowMenu} from './compact'
+import {WindowMenu,useWindowLayer} from './compact'
 import {settingsClient,useResolvedAppearance} from './settings-client'
 import {
   CalendarGridIcon,
@@ -21,10 +21,12 @@ import {
   FilterIcon,
   FlowLayoutIcon,
   HabitIcon,
+  MaximizeIcon,
   MinimizeIcon,
   PinIcon,
   PlusIcon,
   RedoIcon,
+  RestoreIcon,
   SearchIcon,
   SidebarLeftIcon,
   SidebarRightIcon,
@@ -35,7 +37,6 @@ import {
 import './workspace.css'
 
 const names:Record<Mode,string>={calendar:'月历',flow:'月度排期',timeline:'时间轴'}
-const subtitles:Record<Mode,string>={calendar:'月历视图',flow:'月度排期',timeline:'全局时间轴'}
 const WEEKDAY_SHORT=['周日','周一','周二','周三','周四','周五','周六']
 const empty:Row[]=[]
 const api=window.bridge as WorkspaceAPI
@@ -67,10 +68,12 @@ export default function Workspace(){
   const [catOpen,setCatOpen]=useState(true)
   const [settingsOpen,setSettingsOpen]=useState(false)
   const [message,msg]=useState(''),[retry,again]=useReducer(n=>n+1,0)
+  const layer=useWindowLayer()
   const [pinned,pin]=useState(false)
   const [currentDay,setCurrentDay]=useState(today)
   const layout=useRef<HTMLDivElement>(null), drag=useRef<AbortController|null>(null)
   const catDropRef=useRef<HTMLDetailsElement>(null)
+  const monthInputRef=useRef<HTMLInputElement>(null)
   const m=view.month
   useEffect(()=>{
     view.mount()
@@ -94,7 +97,7 @@ export default function Workspace(){
     }}).catch(e=>{if(active)msg(String(e))})
     return ()=>{active=false}
   },[session,retry,view.settingsVersion])
-  useEffect(()=>window.compactShell?.onLayer(s=>pin(s.pinned)),[])
+  useEffect(()=>{pin(layer.pinned)},[layer])
   useEffect(()=>{
     const closeOutside=(e:MouseEvent)=>{
       if(catDropRef.current?.open&&e.target instanceof Node&&!catDropRef.current.contains(e.target))catDropRef.current.open=false
@@ -204,6 +207,7 @@ export default function Workspace(){
     setSettingsOpen(true)
   },[date])
   const {prefs,theme,colorMode}=useResolvedAppearance(settings?.theme)
+  useEffect(()=>{if(prefs)pin(Boolean(prefs.global_pinned))},[prefs?.global_pinned])
   useCalendarKeys(prefs,date,navigate,move,()=>management.open('event'),management.runHistory)
   useEffect(()=>{
     if(!('disconnect' in window.bridge))document.title='桌面月历 · 全局工作台'
@@ -244,6 +248,24 @@ export default function Workspace(){
         <span className="cat-check" aria-hidden="true">{isCatChecked(null)&&<CheckIcon size={12}/>}</span>
       </button>
     </div>
+    <div className="cat-divider" role="separator" aria-hidden="true"/>
+    <div className="cat-ddl-wrap">
+      <button
+        type="button"
+        className="cat-ddl-btn"
+        disabled={!m}
+        onClick={()=>{
+          if(closeOnManage&&catDropRef.current)catDropRef.current.open=false
+          window.dispatchEvent(new Event('calendar-ddl'))
+        }}
+      >
+        <span className="cat-ddl-label">
+          <span className="ddl-diamond" aria-hidden="true">◆</span>
+          <span>全部 DDL</span>
+        </span>
+        <ChevronRightIcon size={12} className="cat-ddl-arrow"/>
+      </button>
+    </div>
     <div className="cat-footer">
       <button
         type="button"
@@ -259,91 +281,66 @@ export default function Workspace(){
     </div>
   </>
 
+  const openMonthPicker=()=>{
+    const el=monthInputRef.current
+    if(!el)return
+    try{(el as HTMLInputElement & {showPicker?:()=>void}).showPicker?.()}catch{}
+    el.focus()
+  }
+
   return <main ref={management.root} {...management.handlers} data-color-mode={colorMode} data-material="solid" className="workspace" data-theme={theme}>
     <header className="work-header">
       <div className="header-left">
-        <div className="header-title-group">
-          <h1 className="tabular-nums">{monthHeading}</h1>
-          <span className="work-subtitle">{subtitles[mode]}</span>
+        <button
+          type="button"
+          className="hdr-icon-btn cat-toggle-btn"
+          aria-expanded={catOpen}
+          aria-label={catOpen?'收起分类栏':'展开分类栏'}
+          title={catOpen?'收起分类栏':'展开分类栏'}
+          onClick={()=>setCatOpen(v=>!v)}
+        ><SidebarLeftIcon size={15}/></button>
+        <details ref={catDropRef} className="cat-dropdown">
+          <summary className="hdr-btn cat-drop-summary" aria-label="工作分类筛选">
+            <FilterIcon size={12}/>
+            <span>分类{filters!==null?` (${activeCatCount})`:''}</span>
+            <ChevronDownIcon size={11}/>
+          </summary>
+          <div className="cat-dropdown-pop">
+            <div className="cat-header">
+              <span>工作分类</span>
+              <span className="cat-header-meta tabular-nums">{filters===null?'全部':`${activeCatCount}/${allCatIds.length}`}</span>
+            </div>
+            {renderCategoryItems(true)}
+          </div>
+        </details>
+        <div className="month-trigger">
+          <button
+            type="button"
+            className="month-trigger-btn"
+            aria-label={`选择月份，当前 ${monthHeading}`}
+            title="切换月份"
+            onClick={openMonthPicker}
+          >
+            <h1 className="tabular-nums">{monthHeading}</h1>
+            <ChevronDownIcon size={13} className="month-trigger-chevron"/>
+          </button>
+          <input
+            ref={monthInputRef}
+            className="month-picker tabular-nums"
+            aria-label="月份"
+            type="month"
+            value={month}
+            onChange={e=>e.target.value&&navigate(e.target.value+'-01')}
+          />
         </div>
         <div className="nav-cluster" role="group" aria-label="月份导航">
           <button type="button" className="nav-icon-btn" aria-label="上月" title="上个月" onClick={()=>move(-1)}><ChevronLeftIcon size={14}/></button>
           <button type="button" className="nav-today-btn" title="回到今天" onClick={()=>navigate(today())}>今</button>
           <button type="button" className="nav-icon-btn" aria-label="下月" title="下个月" onClick={()=>move(1)}><ChevronRightIcon size={14}/></button>
         </div>
-        <input className="month-picker tabular-nums" aria-label="月份" type="month" value={month} onChange={e=>e.target.value&&navigate(e.target.value+'-01')}/>
-      </div>
-      <nav className="header-actions" aria-label="工作台操作">
-        <button type="button" className="btn-primary" disabled={!canEdit} onClick={()=>management.open('event')}><PlusIcon size={13}/>完整新增</button>
-        <button type="button" className="hdr-btn" disabled={!canEdit} onClick={()=>management.open('routines')}><HabitIcon size={13}/>习惯清单</button>
-        <button
-          type="button"
-          className="hdr-btn btn-pin"
-          aria-pressed={pinned}
-          title={pinned?'取消窗口置顶':'窗口置顶'}
-          onClick={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(String(e)))}
-        ><PinIcon size={13}/>置顶</button>
-        <span className="hdr-sep" aria-hidden="true"/>
-        <WindowMenu
-          mode="global"
-          summaryClassName="win-icon-btn"
-          theme={theme}
-          layer={{pinned,autoLower:false}}
-          canEdit={canEdit}
-          changeTheme={()=>void settingsClient.quick({theme:theme==='modern'?'slate':'modern'}).catch(e=>msg(String(e)))}
-          onOpenSettings={openSettings}
-          pin={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(String(e)))}
-          opacity={()=>void settingsClient.quick({opacity:prefs?.opacity===.92?1:.92}).catch(e=>msg(String(e)))}
-          onCategories={()=>management.open('categories')}
-          onUndo={()=>void management.runHistory('undo')}
-          onRedo={()=>void management.runHistory('redo')}
-        />
-        <button type="button" className="win-icon-btn" title="返回 Compact" aria-label="返回 Compact" onClick={()=>window.compactShell?.act('switch')}>
-          <CompactWindowIcon size={14}/>
-        </button>
-        <button type="button" className="win-icon-btn" title="隐藏" aria-label="隐藏" onClick={()=>window.compactShell?.act('hide')}>
-          <MinimizeIcon size={14}/>
-        </button>
-      </nav>
-    </header>
-    <SettingsEntry date={date} open={settingsOpen} onOpenChange={setSettingsOpen} renderTrigger={()=>null}/>
-
-    {management.overlay}
-
-    <div className="work-subbar">
-      <div className="subbar-left">
-        <button
-          type="button"
-          className="sub-icon-btn cat-toggle-btn"
-          aria-expanded={catOpen}
-          aria-label={catOpen?'收起分类栏':'展开分类栏'}
-          title={catOpen?'收起分类栏':'展开分类栏'}
-          onClick={()=>setCatOpen(v=>!v)}
-        ><SidebarLeftIcon size={14}/></button>
-        <details ref={catDropRef} className="cat-dropdown">
-          <summary className="sub-btn">
-            <FilterIcon size={12}/>
-            <span>分类{filters!==null?` (${activeCatCount})`:''}</span>
-            <ChevronDownIcon size={11}/>
-          </summary>
-          <div className="cat-dropdown-pop">
-            {renderCategoryItems(true)}
-          </div>
-        </details>
-        <span className="work-stats tabular-nums">
-          {mode!=='calendar'
-            ? (schedule
-              ? `本月 ${schedule.total} 项工作 · ${schedule.unfinished} 项未完成 · ${schedule.deadlines} 个 DDL`
-              : (view.error||message||'正在读取排期…'))
-            : `${shortCnDate(date)} · ${weekdayCn(date)} · 当日 ${rows.length} 项`}
-        </span>
-        <div className="history-group" role="group" aria-label="历史操作">
-          <button type="button" className="sub-icon-btn" disabled={!canEdit} title="撤销 (Ctrl+Z)" aria-label="撤销" onClick={()=>void management.runHistory('undo')}><UndoIcon size={13}/></button>
-          <button type="button" className="sub-icon-btn" disabled={!canEdit} title="重做 (Ctrl+Y)" aria-label="重做" onClick={()=>void management.runHistory('redo')}><RedoIcon size={13}/></button>
-        </div>
       </div>
 
-      <div className="subbar-right">
+      <div className="header-center">
         <div className="view-switch" role="group" aria-label="视图切换">
           {(['calendar','flow','timeline'] as Mode[]).map(k=><button
             type="button"
@@ -357,86 +354,153 @@ export default function Workspace(){
             {names[k]}
           </button>)}
         </div>
-        <CommandPanel
-          cursor={m?.cursor}
-          activate={r=>{
-            if(r.kind==='event'||r.kind==='date'){navigate(r.date);if(r.kind==='event'){select(r.id);locate(r.id);open(true);management.open('event',r.id)}}
-            else if(r.id==='new'||r.id==='categories')management.open(r.id==='new'?'event':'categories')
-            else if(r.id==='flow'||r.id==='timeline')changeMode(r.id)
-            else if(r.id==='today')navigate(today())
-          }}
-          renderTrigger={openGroup=>(
-            <button type="button" className="sub-btn" onClick={()=>openGroup('search')}>
-              <SearchIcon size={13}/>搜索 / 命令
-            </button>
-          )}
-        />
+        <div className="cmd-search-wrap">
+          <CommandPanel
+            cursor={m?.cursor}
+            activate={r=>{
+              if(r.kind==='event'||r.kind==='date'){navigate(r.date);if(r.kind==='event'){select(r.id);locate(r.id);open(true);management.open('event',r.id)}}
+              else if(r.id==='new'||r.id==='categories')management.open(r.id==='new'?'event':'categories')
+              else if(r.id==='flow'||r.id==='timeline')changeMode(r.id)
+              else if(r.id==='today')navigate(today())
+            }}
+            renderTrigger={openGroup=>(
+              <button type="button" className="cmd-search-btn" onClick={()=>openGroup('search')}>
+                <SearchIcon size={13}/>搜索 / 命令
+              </button>
+            )}
+          />
+          <kbd className="cmd-kbd" aria-hidden="true">Ctrl+K</kbd>
+        </div>
+      </div>
+
+      <nav className="header-actions" aria-label="工作台操作">
+        <button type="button" className="btn-primary" disabled={!canEdit} onClick={()=>management.open('event')}><PlusIcon size={13}/>完整新增</button>
+        <button type="button" className="hdr-btn" disabled={!canEdit} aria-label="习惯清单" title="习惯清单" onClick={()=>management.open('routines')}><HabitIcon size={13}/><span>习惯清单</span></button>
         <button
           type="button"
-          className="sub-btn"
+          className="hdr-btn btn-pin"
+          aria-pressed={pinned}
+          aria-label={pinned?'取消窗口置顶':'窗口置顶'}
+          title={pinned?'取消窗口置顶':'窗口置顶'}
+          onClick={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(String(e)))}
+        ><PinIcon size={13}/><span>置顶</span></button>
+        <div className="history-group" role="group" aria-label="历史操作">
+          <button type="button" className="hdr-icon-btn" disabled={!canEdit} title="撤销 (Ctrl+Z)" aria-label="撤销" onClick={()=>void management.runHistory('undo')}><UndoIcon size={14}/></button>
+          <button type="button" className="hdr-icon-btn" disabled={!canEdit} title="重做 (Ctrl+Y)" aria-label="重做" onClick={()=>void management.runHistory('redo')}><RedoIcon size={14}/></button>
+        </div>
+        <button
+          type="button"
+          className="hdr-icon-btn side-toggle-btn"
           aria-expanded={opened}
+          aria-label={opened?'收起右栏':'展开右栏'}
+          title={opened?'收起右栏':'展开右栏'}
           onClick={()=>{open(!opened);saveSidebar(width,!opened)}}
-        >
-          <SidebarRightIcon size={13}/>{opened?'收起右栏':'展开右栏'}
+        ><SidebarRightIcon size={15}/></button>
+        <span className="hdr-sep" aria-hidden="true"/>
+        <WindowMenu
+          mode="global"
+          summaryClassName="win-icon-btn"
+          theme={theme}
+          layer={{...layer,pinned}}
+          canEdit={canEdit}
+          changeTheme={()=>void settingsClient.quick({theme:theme==='modern'?'slate':'modern'}).catch(e=>msg(String(e)))}
+          onOpenSettings={openSettings}
+          pin={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(String(e)))}
+          opacity={()=>void settingsClient.quick({opacity:prefs?.opacity===.92?1:.92}).catch(e=>msg(String(e)))}
+          onCategories={()=>management.open('categories')}
+          onUndo={()=>void management.runHistory('undo')}
+          onRedo={()=>void management.runHistory('redo')}
+        />
+        <button type="button" className="win-icon-btn" title="返回 Compact" aria-label="返回 Compact" onClick={()=>window.compactShell?.act('switch')}>
+          <CompactWindowIcon size={14}/>
         </button>
-      </div>
-    </div>
+        <button
+          type="button"
+          className="win-icon-btn"
+          title={layer.maximized?'还原':'最大化'}
+          aria-label={layer.maximized?'还原':'最大化'}
+          aria-pressed={Boolean(layer.maximized)}
+          onClick={()=>window.compactShell?.act('maximize')}
+        >
+          {layer.maximized?<RestoreIcon size={14}/>:<MaximizeIcon size={14}/>}
+        </button>
+        <button type="button" className="win-icon-btn" title="隐藏" aria-label="隐藏" onClick={()=>window.compactShell?.act('hide')}>
+          <MinimizeIcon size={14}/>
+        </button>
+      </nav>
+    </header>
+    <SettingsEntry date={date} open={settingsOpen} onOpenChange={setSettingsOpen} renderTrigger={()=>null}/>
 
-    {management.selectedIds.length>0&&<div className="batch-bar" role="region" aria-label="批量操作">
-      <div className="batch-bar-info">
-        <span className="batch-pill tabular-nums">已选 {management.selectedIds.length} 项</span>
-        <span className="batch-hint">Ctrl+单击增减 · Shift+单击连选 · Esc 取消选择</span>
-      </div>
-      <div className="batch-bar-actions">
-        <button type="button" className="btn-primary-sm" onClick={()=>management.open('batch','new',management.selectedIds)}>批量操作</button>
-        <button type="button" className="btn-quiet-sm" onClick={management.clearSelection}>取消选择</button>
-      </div>
-    </div>}
+    {management.overlay}
 
     <div className={'work-layout'+(catOpen?' with-cat':'')+(opened?' with-side':'')} ref={layout} style={{'--side':width+'px'} as CSSProperties}>
-      {catOpen&&<aside className="cat-sidebar" aria-label="事项分类">
+      {catOpen&&<aside className="cat-sidebar" aria-label="工作分类">
         <div className="cat-header">
-          <span>事项分类</span>
-          <button type="button" className="cat-collapse-btn" title="收起分类栏" aria-label="收起分类栏" onClick={()=>setCatOpen(false)}>
-            <ChevronLeftIcon size={13}/>
-          </button>
+          <span>工作分类</span>
+          <span className="cat-header-meta tabular-nums">{filters===null?'全部':`${activeCatCount}/${allCatIds.length}`}</span>
         </div>
         {renderCategoryItems(false)}
       </aside>}
 
-      <section className="work-center">
-        {mode==='calendar'&&<div className="grid">
-          {['周一','周二','周三','周四','周五','周六','周日'].map((x,idx)=><label key={x} data-weekend={idx>=5?'true':undefined}>{x}</label>)}
-          {m?.dates.map((d,n)=>{
-            const cell=visible(m.cells[n])
-            return <Day
-              key={d}
-              date={d}
-              dayIndex={n}
-              state={m.dayStates[n]}
-              showHolidays={prefs?.show_holidays}
-              selected={date===d}
-              current={d===currentDay}
-              outside={!d.startsWith(month)}
-              rows={cell}
-              deadline={filters?filteredDeadline(cell,n):m.deadlines[n]}
-              onSelect={choose}
-            />
-          })}
-        </div>}
-        {mode!=='calendar'&&!schedule&&<div className="work-loading"><p>{view.error||message||'正在读取排期…'}</p></div>}
-        {mode==='flow'&&schedule?.weeks&&<Flow data={schedule} month={month} today={currentDay} selected={selected} date={date} choose={choose} pick={pick}/>}
-        {mode==='timeline'&&schedule?.rows&&<>
-          <Timeline data={schedule} today={currentDay} selected={selected} date={date} choose={choose} pick={pick}/>
-          <footer className="axis-pager">
-            <span className="axis-pager-info tabular-nums">第 {(schedule.page??0)+1} / {Math.max(1,Math.ceil(schedule.total/32))} 页 · 共 {schedule.total} 项</span>
-            <div className="axis-pager-btns">
-              <button type="button" className="btn-quiet-sm" disabled={!schedule.page} onClick={()=>{locate('');setPage((schedule.page??0)-1)}}>上一页</button>
-              <button type="button" className="btn-quiet-sm" disabled={((schedule.page??0)+1)*32>=schedule.total} onClick={()=>{locate('');setPage((schedule.page??0)+1)}}>下一页</button>
-            </div>
-          </footer>
-        </>}
-      </section>
+      <div className="work-main">
+        <section className="work-center">
+          {mode==='calendar'&&<div className="grid">
+            {['周一','周二','周三','周四','周五','周六','周日'].map((x,idx)=><label key={x} data-weekend={idx>=5?'true':undefined}>{x}</label>)}
+            {m?.dates.map((d,n)=>{
+              const cell=visible(m.cells[n])
+              return <Day
+                key={d}
+                date={d}
+                dayIndex={n}
+                state={m.dayStates[n]}
+                showHolidays={prefs?.show_holidays}
+                selected={date===d}
+                current={d===currentDay}
+                outside={!d.startsWith(month)}
+                rows={cell}
+                deadline={filters?filteredDeadline(cell,n):m.deadlines[n]}
+                onSelect={choose}
+              />
+            })}
+          </div>}
+          {mode!=='calendar'&&!schedule&&<div className="work-loading"><p>{view.error||message||'正在读取排期…'}</p></div>}
+          {mode==='flow'&&schedule?.weeks&&<Flow data={schedule} month={month} today={currentDay} selected={selected} date={date} choose={choose} pick={pick}/>}
+          {mode==='timeline'&&schedule?.rows&&<>
+            <Timeline data={schedule} today={currentDay} selected={selected} date={date} choose={choose} pick={pick}/>
+            <footer className="axis-pager">
+              <span className="axis-pager-info tabular-nums">第 {(schedule.page??0)+1} / {Math.max(1,Math.ceil(schedule.total/32))} 页 · 共 {schedule.total} 项</span>
+              <div className="axis-pager-btns">
+                <button type="button" className="btn-quiet-sm" disabled={!schedule.page} onClick={()=>{locate('');setPage((schedule.page??0)-1)}}>上一页</button>
+                <button type="button" className="btn-quiet-sm" disabled={((schedule.page??0)+1)*32>=schedule.total} onClick={()=>{locate('');setPage((schedule.page??0)+1)}}>下一页</button>
+              </div>
+            </footer>
+          </>}
+        </section>
+
+        <footer className={'work-statusbar'+(view.error||message?' has-alert':'')} role="status" aria-live="polite">
+          <div className="statusbar-left">
+            {management.selectedIds.length>0
+              ? <div className="batch-bar" role="region" aria-label="批量操作">
+                  <span className="batch-pill tabular-nums">已选 {management.selectedIds.length} 项</span>
+                  <button type="button" className="btn-primary-sm" onClick={()=>management.open('batch','new',management.selectedIds)}>批量操作</button>
+                  <button type="button" className="btn-quiet-sm" onClick={management.clearSelection}>取消选择</button>
+                </div>
+              : (view.error||message)
+                ? <div className="statusbar-alert">
+                    <span className="status-msg">{view.error||message}</span>
+                    <button type="button" className="btn-quiet-sm" onClick={()=>{msg('');again()}}>刷新 / 重连</button>
+                  </div>
+                : <span className="status-tip">Ctrl+单击多选 · Shift+单击连选 · Esc 取消 · 双击编辑 · 右键菜单</span>}
+          </div>
+          <span className="work-stats tabular-nums">
+            {mode!=='calendar'
+              ? (schedule
+                ? `本月 ${schedule.total} 项工作 · ${schedule.unfinished} 项未完成 · ${schedule.deadlines} 个 DDL`
+                : (view.error||message?`${shortCnDate(date)} · ${weekdayCn(date)}`:'正在读取排期…'))
+              : `${shortCnDate(date)} · ${weekdayCn(date)} · 当日 ${rows.length} 项`}
+          </span>
+        </footer>
+      </div>
 
       {opened&&<aside className="work-side">
         <button
@@ -521,14 +585,5 @@ export default function Workspace(){
             </>}
       </aside>}
     </div>
-
-    <footer className={'work-statusbar'+(view.error||message?' has-alert':'')} role="status" aria-live="polite">
-      {view.error||message
-        ? <>
-            <span className="status-msg">{view.error||message}</span>
-            <button type="button" className="btn-quiet-sm" onClick={()=>{msg('');again()}}>刷新 / 重连</button>
-          </>
-        : <span className="status-tip">Ctrl+单击多选 · Shift+单击连选 · Esc 取消选择 · 双击事项编辑 · 右键打开菜单</span>}
-    </footer>
   </main>
 }

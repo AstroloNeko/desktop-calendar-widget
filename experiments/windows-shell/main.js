@@ -63,6 +63,15 @@ function setWindowBgIfChanged(win, bg) {
   win.setBackgroundColor(bg)
 }
 
+function layerPayload(target) {
+  const g = wins.get('global')
+  return {
+    pinned: pinned.has(target),
+    autoLower,
+    maximized: target === 'global' && Boolean(g && !g.isDestroyed() && g.isMaximized?.()),
+  }
+}
+
 function syncWindowBackgrounds(state = resolveWindowAppearance()) {
   for (const win of wins.values()) setWindowBgIfChanged(win, state.backgroundColor)
   backendPanel?.syncWindowBackgrounds?.(state.backgroundColor)
@@ -194,7 +203,7 @@ const shellSettings={
       if(win.isAlwaysOnTop()!==pin)win.setAlwaysOnTop(pin)
       if(Math.abs(win.getOpacity()-prefs.opacity)>.005)win.setOpacity(prefs.opacity)
       if(target==='compact'&&compactClient)resizeCompact(win,Boolean(prefs.agenda_open))
-      win.webContents.send('lab-layer',{pinned:pin,autoLower})
+      win.webContents.send('lab-layer',layerPayload(target))
     }
   }
 }
@@ -292,7 +301,7 @@ function changeLayer(action) {
     if (closing || win.isDestroyed()) return
     win.setAlwaysOnTop(pinned.has(target))
     if (mode === target && win.isVisible() && win.isFocused()) win.moveTop()
-    win.webContents.send('lab-layer', { pinned: pinned.has(target), autoLower })
+    win.webContents.send('lab-layer', layerPayload(target))
   })
   sample(win, target === 'compact' && !win.isFocused() ? 'desktop' : 'snapshot', action)
 }
@@ -422,6 +431,7 @@ async function start() {
         if (calendar && ['show','hide','minimize','restore'].includes(event))
           win.webContents.send('lab-active',win.isVisible()&&!win.isMinimized())
         if (calendar && (event==='moved'||event==='resized')) {
+          if (!compact && win.isMaximized?.()) return
           clearTimeout(geometryTimer)
           geometryTimer=setTimeout(()=>sample(win,'snapshot','geometry-settled'),200)
           return
@@ -437,6 +447,15 @@ async function start() {
           }, 700)
         }
       })
+    }
+    if (!compact && calendar) {
+      for (const event of ['maximize', 'unmaximize']) {
+        win.on(event, () => {
+          if (!ready || closing || win.isDestroyed()) return
+          win.webContents.send('lab-layer', layerPayload('global'))
+          log('window-event', { eventName: event, window: target, focused: win.isFocused() })
+        })
+      }
     }
     if (calendar) {
       backendPanel ??= require('./bridge-panel').bridgePanel(root,undefined,agentFixture,shellSettings)
@@ -465,7 +484,7 @@ async function start() {
   screen.on('display-metrics-changed', () => recover('display-metrics'))
   if (compactClient) resizeCompact(wins.get('compact'), appearance?.agenda_open !== false)
   ready = true
-  if (compactClient) wins.get('compact').webContents.send('lab-layer',{pinned:pinned.has('compact'),autoLower})
+  if (compactClient) wins.get('compact').webContents.send('lab-layer',layerPayload('compact'))
   show('compact')
   if (!product && process.argv.includes('--calendar')) openCalendar()
 }
@@ -496,7 +515,13 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
     if(product && ['calendar','backend','snapshot','hotkey'].includes(action))return
     switch (action) {
       case 'layer-state':
-        win.webContents.send('lab-layer',{pinned:pinned.has(mode),autoLower});break
+        win.webContents.send('lab-layer',layerPayload(mode));break
+      case 'maximize': {
+        if (mode !== 'global' || !win || win.isDestroyed()) break
+        if (win.isMaximized?.()) win.unmaximize?.()
+        else win.maximize?.()
+        break
+      }
       case 'expand-agenda':
       case 'collapse-agenda': {
         if (!compactClient || mode!=='compact')break

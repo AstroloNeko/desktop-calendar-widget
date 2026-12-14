@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react
 import type {CompactInfo,DeadlineGroup} from './model'
 import {ChevronDownIcon,MoreHorizontalIcon} from './icons'
 
-export interface Layer {pinned:boolean;autoLower:boolean}
+export interface Layer {pinned:boolean;autoLower:boolean;maximized?:boolean}
 declare global {
   interface Window {
     compactShell?:{act(action:string):void;onLayer(listener:(s:Layer)=>void):()=>void}

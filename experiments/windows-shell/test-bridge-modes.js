@@ -234,3 +234,25 @@ test('independent settings and chat windows defer show until ready-to-show and r
   cWin.emit('ready-to-show')
   assert.equal(cWin.shown,0)
 })
+
+test('preload compactShell allows maximize only for --global-client',()=>{
+  for(const flag of ['--compact-client','--global-client']){
+    const sent=[], worlds={}
+    const electron={
+      app:{isPackaged:true},
+      ipcRenderer:Object.assign(new EventEmitter(),{send:(ch,a)=>sent.push([ch,a])}),
+      contextBridge:{exposeInMainWorld:(name,value)=>{worlds[name]=value}}
+    }
+    vm.runInNewContext(read('bridge-preload.js'),{
+      process:{argv:['--calendar-product',flag]},
+      require:id=>id==='electron'?electron:require(id)
+    })
+    worlds.compactShell.act('maximize')
+    worlds.compactShell.act('hide')
+    if(flag==='--global-client'){
+      assert.deepEqual(sent,[['lab-action','maximize'],['lab-action','hide']])
+    }else{
+      assert.deepEqual(sent,[['lab-action','hide']])
+    }
+  }
+})

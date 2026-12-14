@@ -1,6 +1,7 @@
 import {memo} from 'react'
 import type {CSSProperties} from 'react'
 import type {Item,Schedule,Week} from './workspace-model'
+import './schedule.css'
 
 const WEEKDAYS=['周一','周二','周三','周四','周五','周六','周日']
 const WEEKDAY_BY_DOW=['周日','周一','周二','周三','周四','周五','周六']
@@ -14,7 +15,7 @@ function contrastInk(hex:string):'light'|'dark'{
     return c<=0.03928?c/12.92:((c+0.055)/1.055)**2.4
   })
   const luminance=0.2126*r+0.7152*g+0.0722*b
-  return luminance>0.56?'dark':'light'
+  return luminance>0.21?'dark':'light'
 }
 
 function dayWeekday(isoDate:string){
@@ -56,7 +57,7 @@ const FlowWeek=memo(function FlowWeek({week,dayLabels,month,today,selected,date,
       const rawLabel=dayLabels[day]??''
       const specialLabel=rawLabel&&rawLabel!=='工作日'&&rawLabel!=='休息日'?rawLabel:''
       const isRest=!weekend&&(rawLabel==='休息日'||rawLabel==='请假'||rawLabel==='放假')
-      const dayText=i===0&&outside?`${Number(day.slice(5,7))}/${Number(day.slice(-2))}`:String(Number(day.slice(-2)))
+      const dayText=(i===0&&outside)||day.endsWith('-01')?`${Number(day.slice(5,7))}/${Number(day.slice(-2))}`:String(Number(day.slice(-2)))
       const hasDdl=ddlDays.has(day)
       const hiddenCount=week.hidden[i]
       const isRisk=week.risk.includes(day)
@@ -72,41 +73,51 @@ const FlowWeek=memo(function FlowWeek({week,dayLabels,month,today,selected,date,
         data-ddl-day={hasDdl?'true':undefined}
         className="flow-date"
         aria-pressed={date===day}
+        aria-current={isToday?'date':undefined}
         title={day+(rawLabel?' · '+rawLabel:'')}
         style={{gridColumn:i+1,gridRow:'1 / -1'}}
         onClick={()=>choose(day)}
       >
         <span className="flow-date-head">
           <span className="flow-date-left">
-            <span className="flow-day-num">{dayText}</span>
-            {isToday&&<span className="flow-today-tag">今天</span>}
+            {isToday
+              ? <span className="flow-today-pill"><span className="flow-day-num">{dayText}</span><span className="flow-today-tag">今天</span></span>
+              : <span className="flow-day-num">{dayText}</span>}
           </span>
           {specialLabel&&<span className="flow-day-tag">{specialLabel}</span>}
         </span>
         {hiddenCount>0&&<small className={'flow-hidden-badge'+(isRisk?' risk':'')}>+{hiddenCount} 更多</small>}
       </button>
     })}
-    {week.blocks.map(b=><button
-      type="button"
-      key={b.item.id+b.start}
-      data-done={b.item.done}
-      data-record={b.item.id}
-      data-entity="event"
-      data-schedule="flow"
-      data-start={b.start===b.item.start}
-      data-end={week.days[b.right]===b.item.end}
-      data-before={b.before?'true':undefined}
-      data-after={b.after?'true':undefined}
-      className="flow-block"
-      aria-pressed={b.item.id===selected}
-      style={{gridColumn:(b.left+1)+' / '+(b.right+2),gridRow:b.lane+2,'--item-color':b.item.color} as CSSProperties}
-      title={b.item.title+(b.ddl?' · DDL '+b.ddl:'')}
-      onClick={()=>pick(b.item,b.start)}
-    >
-      <span className="flow-block-title">{b.before?'↳ ':''}{b.item.title}</span>
-      {b.ddl&&<span className="flow-ddl-mark" aria-label="截止日">◆</span>}
-      {b.after&&<span className="flow-cont-pill">续›</span>}
-    </button>)}
+    {week.blocks.map(b=>{
+      const spanCols=b.right-b.left+1
+      const isStart=b.start===b.item.start
+      const isEnd=week.days[b.right]===b.item.end
+      return <button
+        type="button"
+        key={b.item.id+b.start}
+        data-done={b.item.done}
+        data-record={b.item.id}
+        data-entity="event"
+        data-schedule="flow"
+        data-start={isStart}
+        data-end={isEnd}
+        data-before={b.before?'true':undefined}
+        data-after={b.after?'true':undefined}
+        className="flow-block"
+        aria-pressed={b.item.id===selected}
+        style={{gridColumn:(b.left+1)+' / '+(b.right+2),gridRow:b.lane+2,'--item-color':b.item.color} as CSSProperties}
+        title={b.item.title+(b.ddl?' · DDL '+b.ddl:'')}
+        onClick={()=>pick(b.item,b.start)}
+      >
+        {isStart&&<span className="flow-resize-edge is-start" aria-hidden="true"/>}
+        {b.before&&<span className="flow-cont-pill flow-cont-before" aria-label="接上周">{spanCols>=2?'↳ 接上周':'↳'}</span>}
+        <span className="flow-block-title">{b.item.title}</span>
+        {b.ddl&&<span className="flow-ddl-mark" aria-label="截止日">◆</span>}
+        {b.after&&<span className="flow-cont-pill flow-cont-after" aria-label="跨周延续">{spanCols>=2?'跨周 ›':'续›'}</span>}
+        {isEnd&&<span className="flow-resize-edge is-end" aria-hidden="true"/>}
+      </button>
+    })}
   </div>
 })
 
@@ -133,7 +144,8 @@ export const Flow=memo(function Flow({data,month,today,selected,date,choose,pick
 })
 
 export const Timeline=memo(function Timeline({data,today,selected,date,choose,pick}:Props){
-  const col=(d:string)=>Number(d.slice(-2))+1
+  const dayIndex=new Map(data.days.map((d,idx)=>[d,idx]))
+  const col=(d:string)=>(dayIndex.get(d)??(Number(d.slice(-2))-1))+2
   const rowCount=data.rows?.length??0
   const dayMeta=data.days.map(day=>{
     const info=dayWeekday(day)
@@ -158,6 +170,7 @@ export const Timeline=memo(function Timeline({data,today,selected,date,choose,pi
         data-rest={d.isRest?'true':undefined}
         className="axis-day"
         aria-pressed={d.day===date}
+        aria-current={d.isToday?'date':undefined}
         style={{gridColumn:idx+2,gridRow:1}}
         onClick={()=>choose(d.day)}
         title={d.day+' '+d.subLabel+(d.rawLabel&&d.rawLabel!==d.subLabel?' · '+d.rawLabel:'')}
@@ -193,16 +206,20 @@ export const Timeline=memo(function Timeline({data,today,selected,date,choose,pi
             <small className="axis-meta tabular-nums">{itemMetaLine(item)}</small>
           </button>
           {item.segments.map(([start,end])=>{
-            const spanDays=Number(end.slice(-2))-Number(start.slice(-2))+1
+            const startIdx=dayIndex.get(start)??(Number(start.slice(-2))-1)
+            const endIdx=dayIndex.get(end)??(Number(end.slice(-2))-1)
+            const spanDays=Math.max(1,endIdx-startIdx+1)
             const hasDdl=Boolean(item.ddl&&start<=item.ddl&&item.ddl<=end)
+            const isStart=start===item.start
+            const isEnd=end===item.end
             return <button
               type="button"
               data-done={item.done}
               data-record={item.id}
               data-entity="event"
               data-schedule="timeline"
-              data-start={start===item.start}
-              data-end={end===item.end}
+              data-start={isStart}
+              data-end={isEnd}
               data-ink={ink}
               data-span={spanDays>=2?'wide':'single'}
               className="axis-segment"
@@ -213,9 +230,11 @@ export const Timeline=memo(function Timeline({data,today,selected,date,choose,pi
               style={{gridRow:i+2,gridColumn:col(start)+' / '+(col(end)+1),'--item-color':item.color} as CSSProperties}
               onClick={()=>pick(item,start)}
             >
+              {isStart&&<span className="axis-resize-edge is-start" aria-hidden="true"/>}
               {item.kind==='urgent'&&<span className="axis-urgent" aria-label="紧急">!</span>}
               {spanDays>=2&&<span className="axis-seg-label">{item.title}</span>}
               {hasDdl&&<span className="axis-ddl" aria-label="截止日">◆</span>}
+              {isEnd&&<span className="axis-resize-edge is-end" aria-hidden="true"/>}
             </button>
           })}
         </div>

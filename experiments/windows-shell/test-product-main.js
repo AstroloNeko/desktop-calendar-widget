@@ -145,6 +145,7 @@ test('Main syncs nativeTheme, Solid window backgrounds, system mode, and cleans 
     isFocused(){return false}
     show(){}
     showInactive(){}
+    focus(){}
     hide(){}
     hookWindowMessage(){}
     getNativeWindowHandle(){return Buffer.alloc(8,1)}
@@ -253,4 +254,105 @@ test('Main syncs nativeTheme, Solid window backgrounds, system mode, and cleans 
   await new Promise(r=>setImmediate(r))
   app.emit('before-quit',{preventDefault(){}})
   assert.equal(nativeTheme.listenerCount('updated'),0)
+})
+
+test('Global maximize/restore toggles safely, blocks Compact/untrusted senders, and preserves normal bounds',async()=>{
+  const ipcHandlers=new Map(), created=[]
+  let quitBounds=null
+  const app=Object.assign(new EventEmitter(),{
+    isPackaged:true,setName(){},setPath(){},setAppUserModelId(){},requestSingleInstanceLock:()=>true,
+    isReady:()=>true,whenReady:()=>new Promise(()=>{}),quit(){}
+  })
+  class Tray extends EventEmitter{setContextMenu(){}destroy(){}}
+  class MockWindow extends EventEmitter{
+    constructor(opts){
+      super()
+      this.opts=opts
+      this.maximized=false
+      this.layerMsgs=[]
+      this.bounds={x:100,y:80,width:1100,height:720}
+      this.webContents={mainFrame:{url:'app://calendar'},setWindowOpenHandler(){},on(){},
+        send:(ch,d)=>{if(ch==='lab-layer')this.layerMsgs.push(d)}}
+      created.push(this)
+    }
+    loadFile(){return Promise.resolve()}
+    setAlwaysOnTop(){}
+    isAlwaysOnTop(){return false}
+    setOpacity(){}
+    getOpacity(){return 1}
+    setBackgroundColor(){}
+    setResizable(){}
+    setBounds(){}
+    getBounds(){return this.bounds}
+    getNormalBounds(){return {x:100,y:80,width:1100,height:720}}
+    getSize(){return [1100,720]}
+    isVisible(){return true}
+    isMinimized(){return false}
+    isFocused(){return true}
+    isMaximized(){return this.maximized}
+    maximize(){this.maximized=true;this.bounds={x:0,y:0,width:1920,height:1040};this.emit('maximize')}
+    unmaximize(){this.maximized=false;this.bounds={x:100,y:80,width:1100,height:720};this.emit('unmaximize')}
+    show(){}
+    showInactive(){}
+    focus(){}
+    hide(){}
+    hookWindowMessage(){}
+    getNativeWindowHandle(){return Buffer.alloc(8,1)}
+    isDestroyed(){return false}
+  }
+  const initialPrefs={theme:'modern',appearance_mode:'light',window_mode:'desktop',opacity:1,
+    agenda_open:true,show_holidays:true,global_pinned:false,assistant_hotkey:'',global_view_hotkey:'',keyboard_hotkeys:{}}
+  const mockPanel={prepareProduct:async()=>initialPrefs,attachCompact(){},attachGlobal(){},
+    syncWindowBackgrounds(){},publishSystemColorMode(){},running:true,
+    stop:async b=>{quitBounds=b;mockPanel.running=false}}
+  const nativeTheme=Object.assign(new EventEmitter(),{themeSource:'light',shouldUseDarkColors:false})
+  const electron={app,BrowserWindow:MockWindow,Tray,Menu:{buildFromTemplate:i=>i},nativeTheme,
+    nativeImage:{createFromPath:()=>({})},powerMonitor:new EventEmitter(),
+    globalShortcut:{unregisterAll(){}},
+    ipcMain:{on:(ch,fn)=>ipcHandlers.set(ch,fn),handle(){}},
+    screen:Object.assign(new EventEmitter(),{getAllDisplays:()=>[{workArea:{x:0,y:0,width:1920,height:1080}}],
+      getDisplayMatching:()=>({id:1,scaleFactor:1,workArea:{x:0,y:0,width:1920,height:1080}}),dipToScreenPoint:p=>p})}
+  const modules={
+    electron,'./package.json':{main:'product-main.js'},
+    'node:path':path,'node:os':{release:()=>'10.0.22631'},
+    'node:fs':{mkdirSync(){},existsSync:()=>false,readFileSync:()=>'{}',writeFileSync(){},appendFileSync(){}},
+    'node:child_process':{execFile:(_f,_a,_o,cb)=>{cb?.(null,'{}','');return {kill(){}}},spawn:()=>Object.assign(new EventEmitter(),{unref(){}})},
+    './shortcut-bindings':{shortcutBindings:()=>({prepare:()=>({commit(){}}),current:()=>({})})},
+    './tray-badge':{createTrayBadgeController:()=>({initialIcon(){},attachTray(){}})},
+    './instance-guard':{reserveApplication:async()=>()=>{}},
+    './bridge-panel':{bridgePanel:(_r,_c,_a,ss)=>{ss.seedAppearance(initialPrefs);return mockPanel}}
+  }
+  const dir=path.resolve(process.env.RC_BRIDGE_TEST_DIR || __dirname)
+  const ctx=vm.createContext({__dirname:dir,require:id=>modules[id],
+    process:{platform:'win32',pid:123,execPath:path.resolve('DesktopCalendar.exe'),versions:{electron:'45.5.0'},
+      resourcesPath:'resources',argv:['--compact'],env:{APPDATA:'synthetic'}},clearTimeout,setTimeout,setImmediate,Buffer})
+  vm.runInContext(readFileSync(path.join(dir,'main.js'),'utf8'),ctx)
+  await vm.runInContext('start()',ctx)
+  const [compactWin,globalWin]=created
+  const onAction=ipcHandlers.get('lab-action')
+
+  // Reject maximize in Compact mode
+  onAction({sender:compactWin.webContents,senderFrame:compactWin.webContents.mainFrame},'maximize')
+  assert.equal(compactWin.isMaximized(),false)
+
+  // Switch to Global & verify authorized maximize / restore & untrusted frame rejection
+  onAction({sender:compactWin.webContents,senderFrame:compactWin.webContents.mainFrame},'switch')
+  onAction({sender:globalWin.webContents,senderFrame:{url:'https://evil.example'}},'maximize')
+  assert.equal(globalWin.isMaximized(),false)
+
+  onAction({sender:globalWin.webContents,senderFrame:globalWin.webContents.mainFrame},'maximize')
+  assert.equal(globalWin.isMaximized(),true)
+  assert.deepEqual(JSON.parse(JSON.stringify(globalWin.layerMsgs.at(-1))),{pinned:false,autoLower:true,maximized:true})
+
+  onAction({sender:globalWin.webContents,senderFrame:globalWin.webContents.mainFrame},'maximize')
+  assert.equal(globalWin.isMaximized(),false)
+  assert.deepEqual(JSON.parse(JSON.stringify(globalWin.layerMsgs.at(-1))),{pinned:false,autoLower:true,maximized:false})
+
+  onAction({sender:globalWin.webContents,senderFrame:globalWin.webContents.mainFrame},'maximize')
+  assert.equal(globalWin.isMaximized(),true)
+
+  // Saving bounds while maximized preserves normalBounds (1100x720) rather than full-screen size
+  app.emit('before-quit',{preventDefault(){}})
+  await new Promise(r=>setImmediate(r))
+  assert.deepEqual(JSON.parse(JSON.stringify(quitBounds.global)),{x:100,y:80,width:1100,height:720})
 })

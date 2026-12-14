@@ -10,6 +10,8 @@
   --color-shell: var(--bg-window);
   --color-header: var(--surface-header);
   --color-panel: var(--surface-panel);
+  --color-canvas: var(--surface-canvas);
+  --color-canvas-dim: var(--surface-canvas-dim);
   --color-card: var(--surface-card);
   --color-card-hover: var(--surface-card-hover);
   --color-secondary: var(--surface-secondary);

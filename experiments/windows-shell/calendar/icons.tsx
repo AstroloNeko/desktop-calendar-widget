@@ -260,3 +260,42 @@ export const KeyboardIcon = (p: IconProps) => (
     <path d="M4.5 6.8h.5M7 6.8h.5M9.5 6.8h.5M11.5 6.8h.5M5.2 9.4h5.6" />
   </Svg>
 )
+
+export const MaximizeIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="3" width="10" height="10" rx="1.4" />
+  </Svg>
+)
+
+export const RestoreIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="5" width="8" height="8" rx="1.2" />
+    <path d="M5.2 5V3.9a.9.9 0 0 1 .9-.9h6a.9.9 0 0 1 .9.9v6a.9.9 0 0 1-.9.9H11" />
+  </Svg>
+)
+
+export const LayersIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8 2.6L13.5 5.6 8 8.6 2.5 5.6 8 2.6z" />
+    <path d="M3 8.4L8 11.1 13 8.4M3 10.9L8 13.6 13 10.9" />
+  </Svg>
+)
+
+export const ClockIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="8" cy="8" r="5.5" />
+    <path d="M8 4.8v3.4l2.3 1.4" />
+  </Svg>
+)
+
+export const BoltIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8.8 2.2L4.2 8.8h3.6L7.2 13.8l4.6-6.6H8.2l.6-5z" />
+  </Svg>
+)
+
+export const ListChecksIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2.8 4.8l1.2 1.2 2-2.2M8 4.8h5.2M2.8 8.6l1.2 1.2 2-2.2M8 8.6h5.2M8 12.2h5.2" />
+  </Svg>
+)

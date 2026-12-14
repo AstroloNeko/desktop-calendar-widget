@@ -135,9 +135,10 @@ if (process.argv.some(arg=>arg==='--compact-client'||arg==='--global-client')) {
       return ()=>ipcRenderer.removeListener('lab-active',fn)
     }
   })
+  const isGlobalClient = process.argv.includes('--global-client')
   contextBridge.exposeInMainWorld('compactShell', {
     act(action) {
-      if (['chat','switch','pin','auto-lower','opacity','hide',...(lab ? ['backend'] : []),'quit','expand-agenda','collapse-agenda'].includes(action)) ipcRenderer.send('lab-action',action)
+      if (['chat','switch','pin','auto-lower','opacity','hide',...(isGlobalClient?['maximize']:[]),...(lab ? ['backend'] : []),'quit','expand-agenda','collapse-agenda'].includes(action)) ipcRenderer.send('lab-action',action)
     },
     onLayer(callback) {
       const fn=(_event,state)=>callback(state)

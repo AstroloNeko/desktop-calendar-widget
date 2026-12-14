@@ -16,7 +16,11 @@
   --bg-window: #f3f1ec;
   --surface-header: #f6f4ef;
   --surface-panel: #faf9f6;
+  --surface-canvas: #ffffff;
+  --surface-canvas-dim: #faf9f6;
   --surface-card: #ffffff;
+  --block-tint-mix: 13%;
+  --block-border-mix: 34%;
   --surface-card-hover: #faf9fc;
   --surface-card-done: #f3f1ec;
   --surface-secondary: #ece9e2;
@@ -155,7 +159,11 @@
   --bg-window: #f1f5f9;
   --surface-header: #f4f7fa;
   --surface-panel: #f8fafc;
+  --surface-canvas: #ffffff;
+  --surface-canvas-dim: #f4f7fa;
   --surface-card: #ffffff;
+  --block-tint-mix: 12%;
+  --block-border-mix: 32%;
   --surface-card-hover: #f8fafc;
   --surface-card-done: #f1f5f9;
   --surface-secondary: #e9eef5;
@@ -259,7 +267,11 @@
   --bg-window: #1e1d1a;
   --surface-header: #1e1d1a;
   --surface-panel: #211f1c;
+  --surface-canvas: #262420;
+  --surface-canvas-dim: #211f1c;
   --surface-card: #262420;
+  --block-tint-mix: 18%;
+  --block-border-mix: 40%;
   --surface-card-hover: #2d2a25;
   --surface-card-done: #211f1c;
   --surface-secondary: #322f2a;
@@ -362,7 +374,11 @@
   --bg-window: #141c2b;
   --surface-header: #141c2b;
   --surface-panel: #161e2e;
+  --surface-canvas: #192233;
+  --surface-canvas-dim: #161e2e;
   --surface-card: #192233;
+  --block-tint-mix: 18%;
+  --block-border-mix: 40%;
   --surface-card-hover: #212d42;
   --surface-card-done: #161e2e;
   --surface-secondary: #283548;

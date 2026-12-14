@@ -27,9 +27,11 @@ export function CommandPanel({cursor,activate,shortcut='Ctrl+K',renderTrigger}:{
       if(shortcut.split(', ').includes(combo)){event.preventDefault();open('search')}
     }
     const command=()=>open('search')
+    const openDdl=()=>open('ddl')
     window.addEventListener('calendar-search',command)
+    window.addEventListener('calendar-ddl',openDdl)
     if(!window.calendarSettings)window.addEventListener('keydown',key)
-    return ()=>{window.removeEventListener('calendar-search',command);window.removeEventListener('keydown',key)}
+    return ()=>{window.removeEventListener('calendar-search',command);window.removeEventListener('calendar-ddl',openDdl);window.removeEventListener('keydown',key)}
   },[shortcut])
 
   useEffect(()=>{
