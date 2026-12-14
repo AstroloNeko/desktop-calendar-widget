@@ -292,6 +292,14 @@ test('headless Chrome verifies 4-quadrant Solid tokens, WCAG contrast, and Windo
     {theme: 'slate', mode: 'dark', accent: '#4f46e5', accentText: '#93a4ff', scheme: 'dark'},
   ]
 
+  const waitTransitions = async () => {
+    await evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(async () => {
+      const anims = document.getAnimations();
+      if (anims.length) await Promise.allSettled(anims.map(a => a.finished));
+      requestAnimationFrame(() => resolve(true));
+    })))`)
+  }
+
   const hoverElement = async selector => {
     const pos = await evaluate(`(() => {
       const el = document.querySelector(${JSON.stringify(selector)});
@@ -300,13 +308,15 @@ test('headless Chrome verifies 4-quadrant Solid tokens, WCAG contrast, and Windo
       return {x: r.left + r.width / 2, y: r.top + r.height / 2};
     })()`)
     await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: pos.x, y: pos.y})
-    await pause(140)
+    await pause(50)
+    await waitTransitions()
     const styles = await evaluate(`(() => {
       const s = getComputedStyle(document.querySelector(${JSON.stringify(selector)}));
       return {bg: s.backgroundColor, color: s.color};
     })()`)
     await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: 1, y: 1})
-    await pause(140)
+    await pause(50)
+    await waitTransitions()
     return styles
   }
 
@@ -341,7 +351,8 @@ test('headless Chrome verifies 4-quadrant Solid tokens, WCAG contrast, and Windo
       m.dataset.material = 'solid';
       return true;
     })()`)
-    await pause(150)
+    await pause(50)
+    await waitTransitions()
 
     const base = await evaluate(`(() => {
       const m = document.querySelector('main');
