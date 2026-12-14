@@ -2,6 +2,23 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
+## M2-D / M2 内部 Alpha 收口 · 2026-12-14（Pending Acceptance）
+
+**M2-D 与 M2 内部 Alpha 离线工程验收全部通过，待真实 Windows 桌面 L4 最终人工验收（Pending Acceptance）**。详细清单、截图索引、完整测试数据及检查点序列见 [M2-ALPHA-ACCEPTANCE.md](docs/development/M2-ALPHA-ACCEPTANCE.md)。
+
+Neon 在 `7d475cd` 基线上完成 M2-D 全部剩余存量界面重构、跨界面一致性治理（D5）与全量 L3 / 前端 / 性能防退化收口验证（D6）。严格保留用户 `.gitignore` 修改、正式版本 `v0.15.0`、SQLite Schema v1 与 12 条数据安全不变量，零 M3 特性与 Frosted 启用，零新增依赖、未推送或发布。分阶段备份保存在 `build/m2-d-backup/`，视觉验证产物保存在 `build/m2-d/`（41 张 PNG / 43 项审计指标）。
+
+- **并行分工与统一集成（单工作树互斥写入）**：调度 `editor-management-engineer`（`editor.tsx`/`editor.css`/`management.tsx`）、`settings-center-engineer`（`settings.tsx`/`settings.css`/`settings-entry.tsx`）、`ai-assistant-engineer`（`chat.tsx`/`chat.css`）、`command-panel-engineer`（`command-panel.tsx`/独立 `command-panel.css`）及只读 `M2-D Read-Only QA Auditor`；共享代币/图标、D5 全量一致性修补与全部 Git 检查点（`f9ac516`、`2cb3c6f`、`79c8033`、`d8bb9d5`、`b75f527`、`8f8f1ce`、本 D6 提交）由 Neon 主控统一落实与核验。
+- **M2-D1–D4 重构范围**：完成事项/习惯/分类/批量编辑器与 `.record-menu` 右键菜单、八选项卡设置中心与动态 Token 主题预览卡、Global AI 侧栏与独立 AI 窗口（含置底固定操作按钮与 20 条有界分页）、Ctrl+K 搜索 / 未来 7 天 / 全部 DDL 面板四级徽章与键盘焦点归位；在 `tokens.css` 补充四象限高对比实心危险操作代币与暗色原生控件继承规则。
+- **D5 QA 与视觉闭环**：修复 AI `OperationPlan` 多候选项叠压裁剪、设置预览外置切换实时同步、`681×640` / `280px` 侧栏分页横溢、CommandPanel `week`/`ddl` 选项卡方向键 `↑↓ + Enter` 激活失效、Slate Dark 危险卡片头背景覆盖、只读失效控件态、切换会话残留回执及 `tailwind.test.mjs` 过渡竞态（未放宽任何断言）。
+- **冻结基线（`8f8f1ce`）全量离线验证（全绿）**：
+  - `npm.cmd run build`（44 模块，559 ms）与 `vite build --mode product`（43 模块，658 ms）均通过；
+  - 前端单测（`model`/`day`/`editor-client`/`chat-client`/`settings-delivery`/`tailwind.test.mjs`）**20/20 通过**（10.52 s）；
+  - `bench.mjs`（`--compact`/`--global`/`--editor`/`--settings`/`--chat` 100）**5/5 全部通过**（零投影退化/零隐藏监听泄漏）；
+  - Node Main/Preload（`test-product-main.js` + `test-bridge-modes.js`）**15/15 通过**；Node Bridge/Settings（`test-settings.js` + `test-bridge.js`）**13/13 通过**；
+  - Python 全量 L3（`py -3 tools/run_tests.py --all`）**1260/1260 通过（OK）**（271.842 s，0 失败、0 跳过）；
+  - 无头视觉审计（`build/m2-d/visual-metrics.json`）**43/43 项 0 水平溢出、0 按钮裁切、表面对比度 14.06–17.06**。
+
 ## M2-B / M2-C · 2026-12-14（真实桌面联合人工验收 · GO）
 
 **用户真实 Windows 桌面联合人工验收（M2-A2 + M2-B + M2-C）已全部通过，未发现阻断问题，正式标记为 GO**，工程检查点 `7d475cd2626f774e11f43bf8b3ee281be9da87c5`，已授权进入 M2-D 剩余界面重构与内部 Alpha 收口。

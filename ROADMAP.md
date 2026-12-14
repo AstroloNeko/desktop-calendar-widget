@@ -1,5 +1,18 @@
 # Desktop Calendar 路线图
 
+## M2 Next-Gen UI（内部 Alpha · Pending Acceptance）
+
+在 `v0.15.0` / M1 架构基线上完成前端下一代视觉体系与全存量界面重构（当前等待真实 Windows 桌面最终 L4 人工验收；尚未进入 M3，亦未开放 Frosted）。详见 [M2 内部 Alpha 验收记录](docs/development/M2-ALPHA-ACCEPTANCE.md)。
+
+- [x] M2-A1 统一四套 Solid Design Tokens（Modern / Slate × Light / Dark）、Tailwind v4 语义映射与 `WindowMenu` 契约。
+- [x] M2-A2 `appearance_mode`（浅色 / 深色 / 跟随系统）持久化、Electron 原生背景同步、启动预读防闪白与隐藏重挂恢复。
+- [x] M2-B Global 工作台、Flow / Timeline 排期视图、分类筛选、「全部 DDL」命令入口与安全最大化/还原控制（真实桌面 **GO**）。
+- [x] M2-C Compact 桌面挂件与正交三档布局密度（紧凑 372 / 默认 420 / 宽松 460 DIP）、老用户平滑迁移与 DPI 保护（真实桌面 **GO**）。
+- [x] M2-D1–D5 事项/习惯/分类/批量编辑器、八选项卡设置中心、Global 与独立 AI 助理、Ctrl+K 命令面板重构及全量一致性闭环（离线全绿）。
+- [x] M2-D6 冻结源码全量 Python L3（1260/1260 OK）、前端全测与 5 项性能基准通过。
+- [ ] M2 内部 Alpha 真实 Windows 桌面 L4 最终人工验收（**Pending Acceptance**）。
+- [ ] M3 增量功能与 Frosted 正式材质评估（尚未授权开始）。
+
 ## M1 基础架构
 
 M1.1–M1.6 已完成阶段工作。[目录归档](docs/development/CLEAN-002-REPORT.md)与[磁盘清理](docs/development/CLEAN-003-REPORT.md)已收尾。Neon 从[项目状态及开发版入口](PROJECT_STATE.md)接手。M2 尚未开始，需另行授权。
