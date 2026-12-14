@@ -12,6 +12,7 @@ import './compact.css'
 import {QuickAddBar} from './quick-add'
 import type {QuickCategory} from './quick-add-model'
 import {Deadlines,IconButton,WindowMenu,useCompactInfo,useWindowLayer} from './compact'
+import {WeatherCapsule} from './weather-capsule'
 import {
   CheckCircleIcon,
   CheckIcon,
@@ -192,6 +193,7 @@ function App(){
           <IconButton className="today-btn" label="回到今天" onClick={()=>go(now)}>今</IconButton>
           <IconButton className="icon-btn" label="下个月" onClick={()=>move(1)}><ChevronRightIcon size={14}/></IconButton>
         </div>}
+        {compact&&<WeatherCapsule variant="compact"/>}
       </div>
       <nav aria-label="月历操作">
         {compact ? <>

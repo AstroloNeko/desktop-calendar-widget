@@ -39,6 +39,7 @@ import {QuickAddBar} from './quick-add'
 import {MemoNoteIcon} from './icons'
 import {getSharedMemoController} from './memo-client'
 import {QuickMemoPanel} from './memo-panel'
+import {WeatherCapsule} from './weather-capsule'
 
 const names:Record<Mode,string>={calendar:'月历',flow:'月度排期',timeline:'时间轴'}
 const WEEKDAY_SHORT=['周日','周一','周二','周三','周四','周五','周六']
@@ -398,6 +399,7 @@ export default function Workspace(){
           <button type="button" className="nav-today-btn" title="回到今天" onClick={()=>navigate(today())}>今</button>
           <button type="button" className="nav-icon-btn" aria-label="下月" title="下个月" onClick={()=>move(1)}><ChevronRightIcon size={14}/></button>
         </div>
+        <WeatherCapsule variant="global"/>
       </div>
 
       <div className="header-center">

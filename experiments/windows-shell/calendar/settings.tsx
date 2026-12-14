@@ -10,6 +10,7 @@ import {
   type SettingsState,
 } from './settings-client'
 import './settings.css'
+import {WeatherSettingsCard} from './weather-settings'
 import {
   AlertTriangleIcon,
   BellIcon,
@@ -669,6 +670,8 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                         </div>
                       </section>
                     </div>
+
+                    <WeatherSettingsCard standalone={standalone}/>
                   </div>
 
                   <div className="settings-section-stack" hidden={tab!=='快捷键'}>

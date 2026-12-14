@@ -2,6 +2,14 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
+## M3.3-B 天气胶囊与设置中心界面 · 2026-12-15（Pending Acceptance）
+
+Neon 从 Astra 检查点 `efad1bf` 接管前端实施完成 M3.3-B，未修改 Python、SQLite、Electron Main、Bridge/Preload、类型契约 `weather-api.ts`、正式版本号 `v0.15.0` 或用户原有 `.gitignore`。新增 [weather-client.ts](experiments/windows-shell/calendar/weather-client.ts)、[weather-capsule.tsx](experiments/windows-shell/calendar/weather-capsule.tsx)、[weather-settings.tsx](experiments/windows-shell/calendar/weather-settings.tsx)、[weather.css](experiments/windows-shell/calendar/weather.css) 与 [weather-client.test.mjs](experiments/windows-shell/calendar/weather-client.test.mjs)，并接入 [app.tsx](experiments/windows-shell/calendar/app.tsx)、[workspace.tsx](experiments/windows-shell/calendar/workspace.tsx) 与 [settings.tsx](experiments/windows-shell/calendar/settings.tsx)。
+
+严格复用 `window.calendarWeather`：默认关闭、不读取设备位置、首次启用先展示隐私说明、IME 安全城市搜索（2s 冷却与候选令牌选择，不提交经纬度）、Open-Meteo (CC BY 4.0) 与 GeoNames 纯文本可复制归属说明、先订阅 `onChanged` 再读状态、冷启动 `due` 延迟 3s 触发刷新、单 `retryAfter` 定时器调度与零延迟防循环，以及离线/关闭/未就绪时静默隐藏并回收空间，确保日历交互与关闭期间零多余定时器/监听器/IPC。
+
+离线定向验证全部通过：TypeScript 检查、Vite Production 构建（`--mode product`，53 modules）、前端单测 33/33（含 M3.3-B 天气客户端与 SSR 5 组）、`tailwind.test.mjs` 3/3、Electron/Bridge Node 32/32（`bridge-modes` 10、`product-main` 7、`settings` 7、`bridge` 8）、`bench.mjs` `--compact`/`--global`/`--settings` 100（日历零退化）及无头 Chrome 视觉与溢出校验（截图与指标见 [visual-metrics.json](build/m3-3b/visual-metrics.json)，涵盖 Modern/Slate × Light/Dark、Compact `372/420/460 DIP`、Global `1280/1100/1040/800` 响应式与设置页多状态）。未跑 Python L3 与真实联网桌面验收，标记为 **Pending Acceptance**，待用户人工验收。
+
 ## M3.3-A 天气服务与 Bridge · 2026-12-15（定向离线验证完成）
 
 用户将主工作区从 Neon 移交 Astra，基线 `9365967`。新增 [天气服务](desktop_calendar/weather.py)、受控 Bridge 及 [TypeScript 契约](experiments/windows-shell/calendar/weather-api.ts)。默认关闭，用户主动搜索并确认城市。SQLite v1 普通偏好保存城市和授权世代，天气缓存独立于档案。无新增依赖。M3.4 智能排期延期至 v1.0.x。
