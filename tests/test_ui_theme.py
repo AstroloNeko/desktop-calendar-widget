@@ -4,9 +4,13 @@ from desktop_preferences import (
     ACTIVE_THEME_NAMES,
     APPEARANCE_MODES,
     ARCHIVED_THEME_FALLBACKS,
+    COMPACT_DENSITIES,
     DEFAULT_APPEARANCE_MODE,
+    DEFAULT_COMPACT_DENSITY,
     DEFAULT_THEME_NAME,
+    LEGACY_COMPACT_DENSITY,
     normalize_appearance_mode,
+    normalize_compact_density,
     normalize_stored_theme_name,
 )
 from desktop_calendar.ui.ui_theme import ACTIVE_THEMES, THEMES, get_theme, normalize_theme_name
@@ -123,6 +127,57 @@ class ThemeRegistryTests(unittest.TestCase):
                         reopened.repository.close()
             finally:
                 store.repository.close()
+
+    def test_compact_density_normalization_and_corrupted_fallback(self):
+        from contextlib import closing
+        import sqlite3
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from calendar_core import Store
+        from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
+
+        self.assertEqual(COMPACT_DENSITIES, ("compact", "standard", "spacious"))
+        self.assertEqual(DEFAULT_COMPACT_DENSITY, "standard")
+        self.assertEqual(LEGACY_COMPACT_DENSITY, "compact")
+        for density in COMPACT_DENSITIES:
+            self.assertEqual(normalize_compact_density(density), density)
+        for invalid in ("wide", "420", "", None, [], 460):
+            self.assertEqual(normalize_compact_density(invalid), "compact")
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "density.sqlite3"
+            store = Store(path, repository_factory=SqliteCalendarRepository)
+            try:
+                self.assertEqual(store.settings["compact_density"], "compact")
+                with closing(sqlite3.connect(path)) as db:
+                    with db:
+                        keys = {row[0] for row in db.execute("SELECT key FROM preferences")}
+                        self.assertNotIn("compact_density", keys)
+                        cal_id = db.execute("SELECT id FROM calendars").fetchone()[0]
+                        db.execute(
+                            "INSERT OR REPLACE INTO preferences(calendar_id, scope, key, value_json) VALUES (?, ?, ?, ?)",
+                            (cal_id, "device", "compact_density", '"bogus"'),
+                        )
+            finally:
+                store.repository.close()
+
+            reopened = Store(path, repository_factory=SqliteCalendarRepository)
+            try:
+                self.assertEqual(reopened.settings["compact_density"], "compact")
+                with closing(sqlite3.connect(path)) as db:
+                    raw_val = db.execute(
+                        "SELECT value_json FROM preferences WHERE key='compact_density'"
+                    ).fetchone()[0]
+                self.assertEqual(raw_val, '"bogus"')
+                for density in ("standard", "spacious", "compact"):
+                    reopened.save_preferences({"compact_density": density})
+                    again = Store(path, repository_factory=SqliteCalendarRepository)
+                    try:
+                        self.assertEqual(again.settings["compact_density"], density)
+                    finally:
+                        again.repository.close()
+            finally:
+                reopened.repository.close()
 
 
 if __name__ == "__main__":

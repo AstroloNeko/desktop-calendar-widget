@@ -141,23 +141,36 @@ test('preload live appearance mirror survives unmounted React and cleans system 
     contextBridge:{exposeInMainWorld:(name,value)=>{worlds[name]=value}}
   }
   const worlds={}
+  const doc={documentElement:{dataset:{}}}
   const ctx={
-    process:{argv:['--calendar-product','--compact-client','--initial-theme=modern','--initial-appearance-mode=system','--initial-color-mode=light','--initial-system-mode=light']},
+    document:doc,
+    process:{argv:['--calendar-product','--compact-client','--initial-theme=modern','--initial-appearance-mode=system','--initial-color-mode=light','--initial-system-mode=light','--initial-compact-density=standard']},
     require:id=>id==='electron'?electron:require(id)
   }
   vm.runInNewContext(read('bridge-preload.js'),ctx)
   assert.deepEqual(JSON.parse(JSON.stringify(worlds.calendarSettings.currentAppearanceHint())),{
-    theme:'modern',appearance_mode:'system',color_mode:'light'
+    theme:'modern',appearance_mode:'system',color_mode:'light',compact_density:'standard'
   })
+  assert.equal(doc.documentElement.dataset.density,'standard')
   assert.equal(worlds.calendarSettings.systemColorMode(),'light')
 
-  // Simulate hidden window (0 React subscribers) receiving OS & theme updates
+  // Simulate hidden window (0 React subscribers) receiving OS & theme/density updates
   electron.ipcRenderer.emit('system-color-mode',{},'dark')
-  electron.ipcRenderer.emit('appearance-change',{}, {theme:'slate',appearance_mode:'system'})
+  electron.ipcRenderer.emit('appearance-change',{}, {theme:'slate',appearance_mode:'system',compact_density:'spacious'})
   assert.deepEqual(JSON.parse(JSON.stringify(worlds.calendarSettings.currentAppearanceHint())),{
-    theme:'slate',appearance_mode:'system',color_mode:'dark'
+    theme:'slate',appearance_mode:'system',color_mode:'dark',compact_density:'spacious'
   })
+  assert.equal(doc.documentElement.dataset.density,'spacious')
   assert.equal(worlds.calendarSettings.systemColorMode(),'dark')
+
+  // Global client must NOT attach data-density to root documentElement
+  const globalDoc={documentElement:{dataset:{}}}
+  vm.runInNewContext(read('bridge-preload.js'),{
+    document:globalDoc,
+    process:{argv:['--calendar-product','--global-client','--initial-theme=modern','--initial-appearance-mode=light','--initial-color-mode=light','--initial-system-mode=light','--initial-compact-density=spacious']},
+    require:id=>id==='electron'?({app:{isPackaged:true},ipcRenderer:new EventEmitter(),contextBridge:{exposeInMainWorld(){}}}):require(id)
+  })
+  assert.equal(globalDoc.documentElement.dataset.density,undefined)
 
   // Subscribe & unsubscribe verifies cleanup drops callbacks cleanly
   const seen=[]

@@ -1916,3 +1916,329 @@
   background: var(--surface-header);
   border-top-color: var(--border-grid);
 }
+
+/* ==========================================================================
+   Compact 3-Tier Layout Density (M2-C: Spacious 460 / Standard 420 / Compact 372 DIP)
+   Shared tokens & components; adjusts spacing, typography & truncation only (no CSS zoom/scale).
+   ========================================================================== */
+
+/* Standard Tier — 420 DIP default for new installs */
+.compact[data-density="standard"] > header {
+  padding: 0 10px;
+  gap: 5px;
+}
+
+.compact[data-density="standard"] .header-left {
+  gap: 6px;
+}
+
+.compact[data-density="standard"] h1 {
+  font-size: 14px;
+}
+
+.compact[data-density="standard"] .layer-pill {
+  padding: 0 7px;
+}
+
+.compact[data-density="standard"] .layout {
+  gap: 7px;
+  padding: 4px 10px 8px;
+}
+
+.compact[data-density="standard"] .compact-hero {
+  padding: 8px 10px;
+  gap: 8px;
+}
+
+.compact[data-density="standard"] .hero-date {
+  font-size: 16.5px;
+}
+
+.compact[data-density="standard"] .hero-ddl-pill {
+  padding: 0 9px;
+  gap: 5px;
+  max-width: 174px;
+}
+
+.compact[data-density="standard"] .hero-ddl-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.compact[data-density="standard"] .compact-calendar-card {
+  padding: 8px 9px;
+}
+
+.compact[data-density="standard"] .compact-weekdays {
+  gap: 3px;
+  margin-bottom: 4px;
+}
+
+.compact[data-density="standard"] .grid {
+  gap: 3px 4px;
+}
+
+.compact[data-density="standard"] form.quick-add {
+  padding: 0 4px 0 9px;
+  gap: 5px;
+}
+
+.compact[data-density="standard"] .agenda-header {
+  padding: 6px 9px;
+}
+
+.compact[data-density="standard"] .compact-agenda-card[data-open="true"] .agenda-header {
+  padding: 6px 9px;
+}
+
+.compact[data-density="standard"] .deadlines-pinned {
+  padding: 6px 10px 7px;
+}
+
+.compact[data-density="standard"] .deadlines-regular {
+  padding: 6px 10px;
+}
+
+.compact[data-density="standard"] .agenda article {
+  padding: 7px 10px;
+  gap: 8px;
+}
+
+.compact[data-density="standard"] .compact-dock {
+  padding: 0 10px;
+  gap: 4px;
+}
+
+.compact[data-density="standard"] .dock-link,
+.compact[data-density="standard"] .dock-search,
+.compact[data-density="standard"] .dock-settings {
+  padding: 0 6px;
+}
+
+/* Compact Tier — 372 DIP classic tight density (preserved migration default) */
+.compact[data-density="compact"] > header {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 8px;
+  gap: 4px;
+}
+
+.compact[data-density="compact"] .header-left {
+  gap: 5px;
+}
+
+.compact[data-density="compact"] h1 {
+  font-size: 13.5px;
+}
+
+.compact[data-density="compact"] .nav-cluster {
+  padding: 1.5px;
+}
+
+.compact[data-density="compact"] .nav-cluster button {
+  padding: 0 3px;
+}
+
+.compact[data-density="compact"] .nav-cluster .today-btn {
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.compact[data-density="compact"] .layer-pill {
+  height: 24px;
+  padding: 0 6px;
+  gap: 3px;
+  font-size: 11px;
+}
+
+.compact[data-density="compact"] .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+
+.compact[data-density="compact"] .layout {
+  gap: 6px;
+  padding: 3px 8px 6px;
+}
+
+.compact[data-density="compact"] .compact-hero {
+  padding: 7px 9px;
+  gap: 6px;
+}
+
+.compact[data-density="compact"] .hero-date-row {
+  gap: 5px;
+}
+
+.compact[data-density="compact"] .hero-date {
+  font-size: 15.5px;
+}
+
+.compact[data-density="compact"] .hero-weekday {
+  font-size: 11.5px;
+}
+
+.compact[data-density="compact"] .hero-today-tag,
+.compact[data-density="compact"] .hero-today-btn {
+  height: 17px;
+  padding: 0 5px;
+  font-size: 10px;
+}
+
+.compact[data-density="compact"] .hero-summary {
+  font-size: 11px;
+}
+
+.compact[data-density="compact"] .hero-ddl-pill {
+  height: 28px;
+  padding: 0 7px;
+  gap: 4px;
+  font-size: 11px;
+  max-width: 148px;
+}
+
+.compact[data-density="compact"] .hero-ddl-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.compact[data-density="compact"] .compact-calendar-card {
+  padding: 7px 6px;
+}
+
+.compact[data-density="compact"] .compact-weekdays {
+  gap: 2px;
+  margin-bottom: 4px;
+}
+
+.compact[data-density="compact"] .grid {
+  gap: 2px 3px;
+}
+
+.compact[data-density="compact"] .day {
+  height: 36px;
+  min-height: 36px;
+  padding: 3px 1px 2px;
+  gap: 1.5px;
+}
+
+.compact[data-density="compact"] .day-num strong {
+  font-size: 12px;
+}
+
+.compact[data-density="compact"] .day-label {
+  font-size: 8.5px;
+}
+
+.compact[data-density="compact"] .day-dots {
+  gap: 2px;
+}
+
+.compact[data-density="compact"] .day-dot {
+  width: 4px;
+  height: 4px;
+}
+
+.compact[data-density="compact"] form.quick-add {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 4px 0 8px;
+  gap: 4px;
+}
+
+.compact[data-density="compact"] form.quick-add > input {
+  font-size: 12px;
+}
+
+.compact[data-density="compact"] .quick-options summary {
+  height: 24px;
+  padding: 0 6px;
+  gap: 3px;
+  font-size: 11px;
+}
+
+.compact[data-density="compact"] .quick-submit {
+  width: 26px;
+  height: 26px;
+}
+
+.compact[data-density="compact"] .agenda-header,
+.compact[data-density="compact"] .compact-agenda-card[data-open="true"] .agenda-header {
+  padding: 6px 8px;
+  gap: 4px;
+}
+
+.compact[data-density="compact"] .agenda-toggle {
+  gap: 4px;
+  padding: 0 4px 0 2px;
+}
+
+.compact[data-density="compact"] .agenda-date {
+  font-size: 13px;
+}
+
+.compact[data-density="compact"] .agenda-count {
+  padding: 1px 5px;
+  font-size: 11px;
+}
+
+.compact[data-density="compact"] .btn-quiet,
+.compact[data-density="compact"] .btn-batch {
+  height: 23px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.compact[data-density="compact"] .btn-accent-icon {
+  width: 23px;
+  height: 23px;
+}
+
+.compact[data-density="compact"] .deadlines-pinned,
+.compact[data-density="compact"] .deadlines-regular {
+  padding: 6px 8px;
+}
+
+.compact[data-density="compact"] .deadline-row {
+  padding: 2px 4px;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.compact[data-density="compact"] .agenda article {
+  padding: 6px 8px;
+  gap: 7px;
+}
+
+.compact[data-density="compact"] .compact-dock {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 8px;
+  gap: 4px;
+}
+
+.compact[data-density="compact"] .dock-links {
+  gap: 2px;
+}
+
+.compact[data-density="compact"] .dock-tools {
+  gap: 2px;
+}
+
+.compact[data-density="compact"] .dock-link,
+.compact[data-density="compact"] .dock-search,
+.compact[data-density="compact"] .dock-settings {
+  padding: 0 5px;
+  font-size: 11.5px;
+  gap: 3px;
+}
+
+.compact[data-density="compact"] .dock-search-extra,
+.compact[data-density="compact"] .dock-kbd {
+  display: none;
+}
+
+.compact[data-density="compact"]:has(> footer.system-footer) .day {
+  height: 34px;
+  min-height: 34px;
+}

@@ -157,6 +157,8 @@ class StorageLifecycle:
         try:
             if not empty_calendar(store):
                 raise LifecycleError('invalid_initial_database')
+            from desktop_preferences import DEFAULT_COMPACT_DENSITY
+            store.repository.seed_initial_preferences({'compact_density': DEFAULT_COMPACT_DENSITY})
         finally:
             store.repository.close()
         state.update(state='STAGED', database_hash=digest(candidate), identity=inspect_database(candidate))

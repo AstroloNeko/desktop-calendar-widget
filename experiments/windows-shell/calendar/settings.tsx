@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type ComponentType} from 'react'
-import {normalizeAppearanceMode,normalizeTheme,settingsClient as client,type SettingsState,type Fields} from './settings-client'
+import {normalizeAppearanceMode,normalizeCompactDensity,normalizeTheme,settingsClient as client,type SettingsState,type Fields} from './settings-client'
 import './settings.css'
 import {
   BellIcon,
@@ -82,6 +82,7 @@ const localLabels:Record<string,string>={
 const OPTION_ITEMS:Record<string,[string,string][]>={
   theme:[['modern','现代 Modern'],['slate','岩灰 Slate']],
   appearance_mode:[['light','浅色'],['dark','深色'],['system','跟随系统']],
+  compact_density:[['compact','紧凑（372 DIP）'],['standard','默认（420 DIP）'],['spacious','宽松（460 DIP）']],
   opacity:[['1','100%（不透明）'],['0.97','97%（微透）'],['0.92','92%（轻透）']],
   window_mode:[['desktop','桌面层（自动沉底）'],['pinned','始终置顶']],
   general_days:[['0','当天（0 天）'],['1','提前 1 天'],['3','提前 3 天']],
@@ -505,6 +506,17 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                             onChange={e=>applyAppearanceNow({appearance_mode:e.target.value})}
                           >
                             {OPTION_ITEMS.appearance_mode.map(([val,text])=><option key={val} value={val}>{text}</option>)}
+                          </select>
+                        </label>
+                        <label className="setting-row">
+                          <span className="setting-label">紧凑窗口密度</span>
+                          <select
+                            className="setting-select"
+                            name="compact_density"
+                            value={normalizeCompactDensity(v.appearance.compact_density)}
+                            onChange={e=>applyAppearanceNow({compact_density:e.target.value})}
+                          >
+                            {OPTION_ITEMS.compact_density.map(([val,text])=><option key={val} value={val}>{text}</option>)}
                           </select>
                         </label>
                         <label className="setting-row">

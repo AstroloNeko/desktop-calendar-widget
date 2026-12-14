@@ -67,7 +67,7 @@ function App(){
   const compact=Boolean(window.compactShell)
   const layer=useWindowLayer()
   const {info,error:infoError}=useCompactInfo(view.ddlVersion,Boolean(m))
-  const {prefs,theme,colorMode}=useResolvedAppearance(info?.theme)
+  const {prefs,theme,colorMode,compactDensity}=useResolvedAppearance(info?.theme)
   const agendaOpen=!compact||(prefs?.agenda_open??info?.agendaOpen??true)
 
   useEffect(()=>{
@@ -187,7 +187,7 @@ function App(){
     window.dispatchEvent(new Event('calendar-ddl'))
   }
 
-  return <main ref={management.root} {...management.handlers} data-color-mode={colorMode} data-material="solid" className={compact?'compact':''} data-theme={theme} onKeyDown={e=>{
+  return <main ref={management.root} {...management.handlers} data-color-mode={colorMode} data-material="solid" data-density={compact?compactDensity:undefined} className={compact?'compact':''} data-theme={theme} onKeyDown={e=>{
     if(!window.calendarSettings && compact && !(e.target instanceof Element && e.target.closest('dialog,input,textarea,select')) && ['PageUp','PageDown'].includes(e.key)){
       e.preventDefault();move(e.key==='PageUp'?-1:1)
     }
@@ -460,7 +460,7 @@ function App(){
           <div className="dock-tools">
             <button type="button" className="dock-search" title="搜索与命令 (Ctrl+K)" aria-label="搜索 / 命令" onClick={()=>openGroup('search')}>
               <SearchIcon size={12}/>
-              <span className="dock-search-label">搜索 / 命令</span>
+              <span className="dock-search-label">搜索<span className="dock-search-extra"> / 命令</span></span>
               <kbd className="dock-kbd tabular-nums">Ctrl+K</kbd>
             </button>
             <SettingsEntry

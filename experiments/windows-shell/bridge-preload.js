@@ -23,16 +23,19 @@ if(agent.standalone){
   agent.onSession=f=>{listener=f;if(target)f(target);return ()=>{listener=undefined}}
 }
 contextBridge.exposeInMainWorld('calendarAgent',agent)
+const isCompactClient = process.argv.includes('--compact-client')
 const readArg=(prefix)=>process.argv.find(arg=>arg.startsWith(prefix))?.slice(prefix.length)
 const normTheme=v=>v==='slate'||v==='gemini_reviewing'?'slate':'modern'
 const normMode=v=>v==='dark'||v==='system'?v:'light'
 const normColor=v=>v==='dark'?'dark':'light'
+const normDensity=v=>(v==='compact'||v==='standard'||v==='spacious')?v:'compact'
 let currentSystemColor=normColor(readArg('--initial-system-mode='))
 const hasAppearanceHint=process.argv.some(arg=>arg.startsWith('--initial-theme='))
 let liveHint=hasAppearanceHint?{
   theme:normTheme(readArg('--initial-theme=')),
   appearance_mode:normMode(readArg('--initial-appearance-mode=')),
-  color_mode:normColor(readArg('--initial-color-mode='))
+  color_mode:normColor(readArg('--initial-color-mode=')),
+  compact_density:normDensity(readArg('--initial-compact-density='))
 }:null
 function applyHintToRoot(){
   if(!liveHint||typeof document==='undefined')return
@@ -42,6 +45,7 @@ function applyHintToRoot(){
     root.dataset.theme=liveHint.theme
     root.dataset.colorMode=liveHint.color_mode
     root.dataset.material='solid'
+    if(isCompactClient)root.dataset.density=liveHint.compact_density
   }
   if(document.documentElement)apply()
   else if(typeof window!=='undefined')window.addEventListener('DOMContentLoaded',apply,{once:true})
@@ -63,7 +67,8 @@ ipcRenderer.on('appearance-change',(_event,prefs)=>{
   liveHint={
     theme:normTheme(prefs.theme),
     appearance_mode:mode,
-    color_mode:mode==='system'?currentSystemColor:mode
+    color_mode:mode==='system'?currentSystemColor:mode,
+    compact_density:normDensity(prefs.compact_density)
   }
   applyHintToRoot()
 })

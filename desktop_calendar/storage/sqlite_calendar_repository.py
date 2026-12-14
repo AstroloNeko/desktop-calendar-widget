@@ -171,6 +171,27 @@ class SqliteCalendarRepository(StoreRepositoryModel):
         except sqlite3.Error as exc:
             raise OSError('SQLite 偏好设置保存失败：' + str(exc)) from exc
 
+    def seed_initial_preferences(self, preferences):
+        """Seed fresh-install defaults into an untouched revision-0 database without advancing revision."""
+        with closing(self._connect()) as db:
+            db.execute('BEGIN IMMEDIATE')
+            try:
+                actual = self._revision(db)
+                tables = (*COLUMNS, 'date_states', 'preferences', 'reminder_delivery_state', 'operation_receipts')
+                if actual.generation != 0 or any(db.execute(f'SELECT 1 FROM {table} LIMIT 1').fetchone() for table in tables):
+                    raise RepositoryConflictError('初始偏好仅允许写入全新空数据库。')
+                for key, val in preferences.items():
+                    db.execute(
+                        'INSERT INTO preferences VALUES(?,?,?,?)',
+                        (actual.session, preference_scope(key), key, encoded(val)),
+                    )
+                self._commit(db)
+            except BaseException:
+                if db.in_transaction:
+                    db.rollback()
+                raise
+        self.legacy_store.settings.update(deepcopy(dict(preferences)))
+
     def apply_changes(self, changes, *, expected_revision=None, operation_id=None, preference_updates=None):
         try:
             return self._apply(changes, expected_revision=expected_revision, operation_id=operation_id,

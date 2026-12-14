@@ -2,13 +2,15 @@ import {useEffect,useLayoutEffect,useState} from 'react'
 
 export type AppearanceMode='light'|'dark'|'system'
 export type ColorMode='light'|'dark'
+export type CompactDensity='compact'|'standard'|'spacious'
 export interface AppearanceHint {
   theme:'modern'|'slate'
   appearance_mode:AppearanceMode
   color_mode:ColorMode
+  compact_density?:CompactDensity
 }
 export interface Appearance {
-  keyboard_hotkeys:Record<string,string>;theme:string;appearance_mode:AppearanceMode;opacity:number;agenda_open:boolean;show_holidays:boolean;window_mode:string;global_pinned:boolean
+  keyboard_hotkeys:Record<string,string>;theme:string;appearance_mode:AppearanceMode;compact_density:CompactDensity;opacity:number;agenda_open:boolean;show_holidays:boolean;window_mode:string;global_pinned:boolean
   global_view_hotkey:string;assistant_hotkey:string
 }
 export type Fields=Record<string,string|boolean|number>
@@ -94,6 +96,10 @@ export function normalizeAppearanceMode(mode?:string):AppearanceMode{
   return mode==='dark'||mode==='system'?mode:'light'
 }
 
+export function normalizeCompactDensity(value?:string):CompactDensity{
+  return value==='compact'||value==='standard'||value==='spacious'?value:'compact'
+}
+
 export function resolveColorMode(mode:AppearanceMode,systemDark:boolean):ColorMode{
   return mode==='system'?(systemDark?'dark':'light'):mode
 }
@@ -175,6 +181,7 @@ export function useResolvedAppearance(fallbackTheme?:string){
   const hint=typeof window!=='undefined'?window.calendarSettings?.currentAppearanceHint?.():null
   const theme=normalizeTheme(prefs?.theme??hint?.theme??fallbackTheme)
   const appearanceMode=normalizeAppearanceMode(prefs?.appearance_mode??hint?.appearance_mode)
+  const compactDensity=normalizeCompactDensity(prefs?.compact_density??hint?.compact_density)
   const hasSystemBridge=typeof window!=='undefined'&&Boolean(window.calendarSettings?.systemColorMode||(typeof window.matchMedia==='function'))
   const colorMode=prefs
     ? resolveColorMode(appearanceMode,systemDark)
@@ -184,5 +191,5 @@ export function useResolvedAppearance(fallbackTheme?:string){
   useLayoutEffect(()=>{
     applyRootAppearance(theme,colorMode)
   },[theme,colorMode])
-  return {prefs,theme,appearanceMode,colorMode,systemDark}
+  return {prefs,theme,appearanceMode,colorMode,systemDark,compactDensity}
 }

@@ -77,13 +77,13 @@ test('tray visibility, inactive restore, global focus and shutdown order',async(
 test('Compact clamps to a small negative-coordinate display and re-locks the size',()=>{
   const {ctx,run}=shell()
   const sizes=[]
-  ctx.win={isDestroyed:()=>false,getBounds:()=>({x:-200,y:300,width:460,height:560}),getSize:()=>[460,560],getPosition:()=>[-200,300],
+  ctx.win={isDestroyed:()=>false,getBounds:()=>({x:-200,y:300,width:372,height:560}),getSize:()=>[372,560],getPosition:()=>[-200,300],
     setResizable:b=>sizes.push(b),setBounds:b=>sizes.push({...b})}
   run('resizeCompact(win,true)')
-  assert.deepEqual(sizes,[true,{x:-460,y:0,width:460,height:620},false])
+  assert.deepEqual(sizes,[true,{x:-372,y:0,width:372,height:620},false])
   sizes.length=0
   run('resizeCompact(win,false)')
-  assert.deepEqual(sizes,[true,{x:-460,y:60,width:460,height:560},false])
+  assert.deepEqual(sizes,[true,{x:-372,y:60,width:372,height:560},false])
 })
 
 test('only successful staged updater spawn requests exit',async()=>{
@@ -358,4 +358,117 @@ test('Global maximize/restore toggles safely, blocks Compact/untrusted senders, 
   app.emit('before-quit',{preventDefault(){}})
   await new Promise(r=>setImmediate(r))
   assert.deepEqual(JSON.parse(JSON.stringify(quitBounds.global)),{x:100,y:80,width:1100,height:720})
+})
+
+test('Compact 3-tier densities update width immediately with edge anchoring, workArea clamping, and no property side effects',async()=>{
+  const calls=[],created=[]
+  const app=Object.assign(new EventEmitter(),{
+    isPackaged:true,setName(){},setPath(){},setAppUserModelId(){},requestSingleInstanceLock:()=>true,
+    isReady:()=>true,whenReady:()=>new Promise(()=>{}),quit(){}
+  })
+  class Tray extends EventEmitter{setContextMenu(){}destroy(){}}
+  class MockWindow extends EventEmitter{
+    constructor(opts){
+      super()
+      this.opts=opts
+      this.bounds={x:opts.x??0,y:opts.y??0,width:opts.width,height:opts.height}
+      this.resizableState=opts.resizable
+      this.resizeLog=[]
+      this.boundsLog=[]
+      this.topLog=[]
+      this.opacityLog=[]
+      this.posCalls=[]
+      this.alwaysOnTop=false
+      this.opacity=1
+      this.webContents={mainFrame:{url:'app://calendar'},setWindowOpenHandler(){},on(){},send(ch,d){calls.push({ch,d})}}
+      created.push(this)
+    }
+    loadFile(){return Promise.resolve()}
+    setAlwaysOnTop(v){this.alwaysOnTop=v;this.topLog.push(v)}
+    isAlwaysOnTop(){return this.alwaysOnTop}
+    setOpacity(v){this.opacity=v;this.opacityLog.push(v)}
+    getOpacity(){return this.opacity}
+    setBackgroundColor(){}
+    setPosition(x,y){this.posCalls.push([x,y])}
+    setResizable(v){this.resizableState=v;this.resizeLog.push(v)}
+    setBounds(b){this.bounds={...b};this.boundsLog.push({...b})}
+    getBounds(){return {...this.bounds}}
+    getSize(){return [this.bounds.width,this.bounds.height]}
+    isVisible(){return true}
+    isMinimized(){return false}
+    isFocused(){return false}
+    show(){}
+    showInactive(){}
+    focus(){}
+    hide(){}
+    hookWindowMessage(){}
+    getNativeWindowHandle(){return Buffer.alloc(8,1)}
+    isDestroyed(){return false}
+  }
+  const initialPrefs={theme:'modern',appearance_mode:'light',compact_density:'standard',window_mode:'desktop',opacity:1,
+    agenda_open:true,show_holidays:true,global_pinned:false,assistant_hotkey:'',global_view_hotkey:'',keyboard_hotkeys:{}}
+  let shellRef
+  const mockPanel={prepareProduct:async()=>{shellRef.seedAppearance(initialPrefs);return initialPrefs},
+    attachCompact(){},attachGlobal(){},syncWindowBackgrounds(){},publishSystemColorMode(){},running:false}
+  const nativeTheme=Object.assign(new EventEmitter(),{themeSource:'light',shouldUseDarkColors:false})
+  let activeArea={x:0,y:0,width:1920,height:1080}
+  const electron={app,BrowserWindow:MockWindow,Tray,Menu:{buildFromTemplate:i=>i},nativeTheme,
+    nativeImage:{createFromPath:()=>({})},powerMonitor:new EventEmitter(),globalShortcut:{unregisterAll(){}},
+    ipcMain:{on(){},handle(){}},
+    screen:Object.assign(new EventEmitter(),{getAllDisplays:()=>[{workArea:activeArea}],
+      getDisplayMatching:()=>({id:1,scaleFactor:2,workArea:activeArea}),
+      getDisplayNearestPoint:()=>({id:1,scaleFactor:2,workArea:activeArea}),dipToScreenPoint:p=>p})}
+  const modules={
+    electron,'./package.json':{main:'product-main.js'},
+    'node:path':path,'node:os':{release:()=>'10.0.22631'},
+    'node:fs':{mkdirSync(){},existsSync:()=>false,readFileSync:()=>'{}',writeFileSync(){},appendFileSync(){}},
+    'node:child_process':{execFile:(_f,_a,_o,cb)=>{cb?.(null,'{}','');return {kill(){}}},spawn:()=>Object.assign(new EventEmitter(),{unref(){}})},
+    './shortcut-bindings':{shortcutBindings:()=>({prepare:()=>({commit(){}}),current:()=>({})})},
+    './tray-badge':{createTrayBadgeController:()=>({initialIcon(){},attachTray(){}})},
+    './instance-guard':{reserveApplication:async()=>()=>{}},
+    './bridge-panel':{bridgePanel:(_r,_c,_a,ss)=>{shellRef=ss;return mockPanel}}
+  }
+  const dir=path.resolve(process.env.RC_BRIDGE_TEST_DIR || __dirname)
+  const ctx=vm.createContext({__dirname:dir,require:id=>modules[id],
+    process:{platform:'win32',pid:123,execPath:path.resolve('DesktopCalendar.exe'),versions:{electron:'45.5.0'},
+      resourcesPath:'resources',argv:['--compact'],env:{APPDATA:'synthetic'}},clearTimeout,setTimeout,setImmediate,Buffer})
+  vm.runInContext(readFileSync(path.join(dir,'main.js'),'utf8'),ctx)
+  await vm.runInContext('start()',ctx)
+  const [compactWin]=created
+  assert.equal(compactWin.opts.width,420)
+  assert.equal(compactWin.opts.minWidth,372)
+  assert.equal(compactWin.opts.resizable,false)
+  assert.ok(compactWin.opts.webPreferences.additionalArguments.includes('--initial-compact-density=standard'))
+
+  // 1. Right-edge anchoring (1920px wide, 16px right margin: x=1532, width=372)
+  compactWin.bounds={x:1532,y:120,width:372,height:756}
+  compactWin.resizeLog.length=0;compactWin.boundsLog.length=0;compactWin.topLog.length=0;compactWin.opacityLog.length=0
+  shellRef.apply({...initialPrefs,compact_density:'standard'})
+  assert.deepEqual(compactWin.boundsLog,[{x:1484,y:120,width:420,height:756}])
+  shellRef.apply({...initialPrefs,compact_density:'spacious'})
+  assert.deepEqual(compactWin.boundsLog.at(-1),{x:1444,y:120,width:460,height:756})
+  shellRef.apply({...initialPrefs,compact_density:'compact'})
+  assert.deepEqual(compactWin.boundsLog.at(-1),{x:1532,y:120,width:372,height:756})
+  assert.deepEqual(compactWin.resizeLog,[true,false,true,false,true,false])
+  assert.equal(compactWin.resizableState,false)
+  assert.deepEqual(compactWin.posCalls,[])
+  assert.deepEqual(compactWin.topLog,[])
+  assert.deepEqual(compactWin.opacityLog,[])
+
+  // 2. Left-edge anchoring (x=20, width=372 keeps left edge x=20 across standard -> spacious -> compact)
+  compactWin.bounds={x:20,y:80,width:372,height:756}
+  compactWin.boundsLog.length=0
+  shellRef.apply({...initialPrefs,compact_density:'standard'})
+  assert.deepEqual(compactWin.boundsLog,[{x:20,y:80,width:420,height:756}])
+  shellRef.apply({...initialPrefs,compact_density:'spacious'})
+  assert.deepEqual(compactWin.boundsLog.at(-1),{x:20,y:80,width:460,height:756})
+  shellRef.apply({...initialPrefs,compact_density:'compact'})
+  assert.deepEqual(compactWin.boundsLog.at(-1),{x:20,y:80,width:372,height:756})
+
+  // 3. WorkArea clamp near negative narrow display boundary (-480..0)
+  activeArea={x:-480,y:0,width:480,height:620}
+  compactWin.bounds={x:-80,y:40,width:372,height:560}
+  compactWin.boundsLog.length=0
+  shellRef.apply({...initialPrefs,compact_density:'spacious',agenda_open:false})
+  assert.deepEqual(compactWin.boundsLog,[{x:-460,y:40,width:460,height:560}])
 })

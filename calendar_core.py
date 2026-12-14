@@ -13,7 +13,9 @@ from holiday_data import is_workday as system_is_workday
 from desktop_preferences import (
     DEFAULT_APPEARANCE_MODE,
     DEFAULT_THEME_NAME,
+    LEGACY_COMPACT_DENSITY,
     normalize_appearance_mode,
+    normalize_compact_density,
     normalize_stored_theme_name,
 )
 from habit_schedule import habit_scheduled_on, normalize_schedule, rule_on, preserve_schedule_history
@@ -391,6 +393,7 @@ class DDLListGroups:
 DEFAULT_SETTINGS = {
     "theme": DEFAULT_THEME_NAME,
     "appearance_mode": DEFAULT_APPEARANCE_MODE,
+    "compact_density": LEGACY_COMPACT_DENSITY,
     "window_mode": "desktop",
     "view_mode": "compact",
     "compact_geometry": None,
@@ -492,6 +495,7 @@ class Store:
                 self.settings.update(settings)
             self.settings["theme"] = normalize_stored_theme_name(self.settings.get("theme"))
             self.settings["appearance_mode"] = normalize_appearance_mode(self.settings.get("appearance_mode"))
+            self.settings["compact_density"] = normalize_compact_density(self.settings.get("compact_density"))
             # Migrate the first prototype's settings without changing the data.
             if "topmost" in settings and "window_mode" not in settings:
                 # The redesigned gadget intentionally defaults to the desktop layer,

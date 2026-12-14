@@ -53,7 +53,8 @@ function resolveWindowAppearance(prefs = appearance) {
   const appearanceMode = normAppearanceMode(prefs?.appearance_mode)
   const systemColorMode = appearanceMode === 'system' ? readSystemColorMode() : lastSystemColorMode
   const colorMode = appearanceMode === 'system' ? systemColorMode : appearanceMode
-  return { theme, appearanceMode, colorMode, systemColorMode, backgroundColor: WINDOW_BACKGROUNDS[theme][colorMode] }
+  const compactDensity = normCompactDensity(prefs?.compact_density)
+  return { theme, appearanceMode, colorMode, systemColorMode, compactDensity, backgroundColor: WINDOW_BACKGROUNDS[theme][colorMode] }
 }
 
 function setWindowBgIfChanged(win, bg) {
@@ -112,24 +113,46 @@ const bindings=require('./shortcut-bindings').shortcutBindings(globalShortcut,ac
     backendPanel?.openChat()
   }
 })
-const COMPACT_WIDTH = 460
+const COMPACT_WIDTHS = { compact: 372, standard: 420, spacious: 460 }
+const LEGACY_COMPACT_DENSITY = 'compact'
 const COMPACT_COLLAPSED_HEIGHT = 560
 const COMPACT_EXPANDED_HEIGHT = 756
-function resizeCompact(win, expanded, position) {
+function normCompactDensity(value) {
+  return Object.hasOwn(COMPACT_WIDTHS, value) ? value : LEGACY_COMPACT_DENSITY
+}
+function compactWidthFor(prefs = appearance) {
+  return COMPACT_WIDTHS[normCompactDensity(prefs?.compact_density)]
+}
+function resizeCompact(win, expanded, position, densityOverride) {
   if (!win || win.isDestroyed()) return
   const current = win.getBounds()
-  const {x, y} = position ?? current
-  const area = (position ? screen.getDisplayNearestPoint({x, y}) : screen.getDisplayMatching(current)).workArea
+  const baseX = position ? position.x : current.x
+  const baseY = position ? position.y : current.y
+  const baseW = position
+    ? (Number.isInteger(position.width) && position.width > 0 ? position.width : compactWidthFor())
+    : current.width
+  const area = (position
+    ? screen.getDisplayNearestPoint({ x: baseX, y: baseY })
+    : screen.getDisplayMatching(current)).workArea
+  const targetW = COMPACT_WIDTHS[normCompactDensity(densityOverride ?? appearance?.compact_density)]
   const targetH = Math.min(expanded ? COMPACT_EXPANDED_HEIGHT : COMPACT_COLLAPSED_HEIGHT, area.height)
-  const left = Math.max(area.x, Math.min(x, area.x + area.width - COMPACT_WIDTH))
-  const top = Math.max(area.y, Math.min(y, area.y + area.height - targetH))
-  if (current.width === COMPACT_WIDTH && current.height === targetH &&
+  let nextX = baseX
+  if (Number.isInteger(baseW) && baseW > 0 && baseW !== targetW) {
+    const distLeft = baseX - area.x
+    const distRight = (area.x + area.width) - (baseX + baseW)
+    if (distRight < distLeft) {
+      nextX = (baseX + baseW) - targetW
+    }
+  }
+  const left = Math.max(area.x, Math.min(nextX, area.x + area.width - targetW))
+  const top = Math.max(area.y, Math.min(baseY, area.y + area.height - targetH))
+  if (current.width === targetW && current.height === targetH &&
       current.x === left && current.y === top) return
   // setPosition feeds rounded fixed-window bounds back into sizing at high DPI.
   // Restore the origin and canonical size together while resizing is unlocked.
   win.setResizable(true)
   try {
-    win.setBounds({ x:left, y:top, width:COMPACT_WIDTH, height:targetH })
+    win.setBounds({ x: left, y: top, width: targetW, height: targetH })
   } finally { win.setResizable(false) }
 }
 function startUpdate(){
@@ -395,6 +418,7 @@ async function start() {
         bounds.y>=a.y && bounds.y<a.y+a.height-28)
     const iconFile = appIconPath()
     const winBg = calendar ? initialAppearance.backgroundColor : '#f5f4ef'
+    const compactW = compactWidthFor(appearance)
     const initialArgs = calendar ? [
       product && !entrySmoke ? '--calendar-product' : '--calendar-lab',
       '--' + target + '-client',
@@ -402,15 +426,16 @@ async function start() {
       '--initial-appearance-mode=' + initialAppearance.appearanceMode,
       '--initial-color-mode=' + initialAppearance.colorMode,
       '--initial-system-mode=' + initialAppearance.systemColorMode,
+      '--initial-compact-density=' + initialAppearance.compactDensity,
       ...(fixture ? ['--render-fixture'] : [])
     ] : []
     const win = new BrowserWindow({ title: product && !entrySmoke ? (compact ? '桌面月历' : '桌面月历 · 全局工作台') : name + ' ' + target,
       icon: fs.existsSync(iconFile) ? iconFile : undefined,
       show: false, frame: false,
       ...(savedPosition?{x:bounds.x,y:bounds.y}:{}),
-      width: calendar ? (compact ? COMPACT_WIDTH : storedSize(bounds.width, 1100, 320, 6000)) : compact ? 400 : 720,
+      width: calendar ? (compact ? compactW : storedSize(bounds.width, 1100, 320, 6000)) : compact ? 400 : 720,
       height: calendar ? (compact ? (appearance?.agenda_open === false ? COMPACT_COLLAPSED_HEIGHT : COMPACT_EXPANDED_HEIGHT) : storedSize(bounds.height, 720, 315, 4000)) : compact ? 370 : 520,
-      minWidth: calendar ? (compact ? COMPACT_WIDTH : 320) : undefined,
+      minWidth: calendar ? (compact ? COMPACT_WIDTHS.compact : 320) : undefined,
       minHeight: calendar ? 315 : undefined,
       resizable: !compact, skipTaskbar: compact, backgroundColor: winBg,
       webPreferences: { preload: path.join(__dirname, calendar ? 'bridge-preload.js' : 'preload.js'),

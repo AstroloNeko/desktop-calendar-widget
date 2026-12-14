@@ -4,7 +4,13 @@ from hashlib import sha256
 from hmac import new as sign
 import json
 
-from desktop_preferences import APPEARANCE_MODES, normalize_appearance_mode, normalize_theme_name
+from desktop_preferences import (
+    APPEARANCE_MODES,
+    COMPACT_DENSITIES,
+    normalize_appearance_mode,
+    normalize_compact_density,
+    normalize_theme_name,
+)
 from global_hotkey import saved_global_shortcuts
 from keyboard_shortcuts import saved_local_shortcuts, validate_shortcuts
 from holiday_data import holiday_for
@@ -15,6 +21,7 @@ def appearance(store):
     keys = saved_global_shortcuts(saved)
     return dict(keyboard_hotkeys=saved_local_shortcuts(saved),theme=normalize_theme_name(saved.get('theme')),
                 appearance_mode=normalize_appearance_mode(saved.get('appearance_mode')),
+                compact_density=normalize_compact_density(saved.get('compact_density')),
                 opacity=saved.get('opacity', 1.0),
                 agenda_open=saved.get('agenda_open', True), show_holidays=saved.get('show_holidays', True),
                 window_mode=saved.get('window_mode', 'desktop'), global_pinned=saved.get('global_pinned', False),
@@ -48,6 +55,7 @@ def validated_appearance(current,values):
         raise ValueError('外观字段无效')
     prefs = {**current, **values}
     if (prefs['theme'] not in ('modern','slate') or prefs['appearance_mode'] not in APPEARANCE_MODES
+            or prefs['compact_density'] not in COMPACT_DENSITIES
             or prefs['window_mode'] not in ('desktop','pinned')
             or type(prefs['opacity']) not in (float,int) or not .5 <= prefs['opacity'] <= 1
             or any(type(prefs[k]) is not bool for k in ('agenda_open','show_holidays','global_pinned'))):
