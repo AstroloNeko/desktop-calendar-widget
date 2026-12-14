@@ -2,6 +2,7 @@ import {lazy,Suspense,useCallback,useEffect,useRef,useState,type MouseEvent,type
 import {equal,type Cursor} from './model'
 import './editor.css'
 import {history,quickAdd,save,schedule,type Kind,type Request} from './editor-client'
+import {CheckIcon,ClockIcon,CloseIcon,EditIcon,ListChecksIcon,TrashIcon} from './icons'
 const Editor=lazy(()=>import('./editor'))
 const target=(el:EventTarget)=>el instanceof Element?el.closest<HTMLElement>('[data-record]'):null
 function dayAt(x:number,y:number){
@@ -175,13 +176,26 @@ export function useManagement(cursor:Cursor|undefined,day:string,report:(s:strin
     <button disabled={!cursor} onClick={()=>void runHistory('undo')}>撤销</button><button disabled={!cursor} onClick={()=>void runHistory('redo')}>重做</button>
     {!!ids.length&&<><button onClick={()=>open('batch','new',ids)}>批量操作 ({ids.length})</button><button onClick={()=>setIds([])}>清除选择</button></>}</div>
   const overlay=<>{menu&&<div ref={menuRef} className="record-menu" role="menu" aria-label="事项操作" style={{left:menu.x,top:menu.y}}>
-    <button type="button" role="menuitem" onClick={()=>{setRequest(menu.request);setMenu(null)}}>编辑</button>
-    {menu.request.kind==='event'&&<><button type="button" role="menuitem" onClick={()=>void shortcut('complete')}>{menu.done?'取消完成':'标为完成'}</button>
-    {!menu.done&&<button type="button" role="menuitem" onClick={()=>void shortcut('shift')}>推迟一天</button>}
-    <button type="button" role="menuitem" onClick={()=>{toggle(menu.request.id);setMenu(null)}}>切换多选</button></>}
+    <button type="button" role="menuitem" onClick={()=>{setRequest(menu.request);setMenu(null)}}>
+      <span className="record-menu-item-main"><EditIcon size={13} className="record-menu-icon"/><span>编辑</span></span>
+    </button>
+    {menu.request.kind==='event'&&<><button type="button" role="menuitem" onClick={()=>void shortcut('complete')}>
+      <span className="record-menu-item-main"><CheckIcon size={13} className="record-menu-icon"/><span>{menu.done?'取消完成':'标为完成'}</span></span>
+    </button>
+    {!menu.done&&<button type="button" role="menuitem" onClick={()=>void shortcut('shift')}>
+      <span className="record-menu-item-main"><ClockIcon size={13} className="record-menu-icon"/><span>推迟一天</span></span>
+    </button>}
+    <button type="button" role="menuitem" data-selected={ids.includes(menu.request.id)?'true':undefined} onClick={()=>{toggle(menu.request.id);setMenu(null)}}>
+      <span className="record-menu-item-main"><ListChecksIcon size={13} className="record-menu-icon"/><span>切换多选</span></span>
+      {ids.includes(menu.request.id)&&<span className="record-menu-tag">已选</span>}
+    </button></>}
     <hr/>
-    <button type="button" role="menuitem" className="record-menu-danger" onClick={()=>{setRequest({...menu.request,deleting:true});setMenu(null)}}>删除…</button>
-    <button type="button" role="menuitem" onClick={()=>setMenu(null)}>关闭</button></div>}
+    <button type="button" role="menuitem" className="record-menu-danger" onClick={()=>{setRequest({...menu.request,deleting:true});setMenu(null)}}>
+      <span className="record-menu-item-main"><TrashIcon size={13} className="record-menu-icon"/><span>删除…</span></span>
+    </button>
+    <button type="button" role="menuitem" onClick={()=>setMenu(null)}>
+      <span className="record-menu-item-main"><CloseIcon size={13} className="record-menu-icon"/><span>关闭</span></span>
+    </button></div>}
     {request&&<Suspense fallback={null}><Editor key={request.kind+request.id} request={request} current={cursor} close={()=>setRequest(null)} open={open}/></Suspense>}</>
   return {root,runHistory,open,openRow,removeRow,toggleDone,selectedIds:ids,clearSelection,addQuick,tools,overlay,handlers:{onClickCapture:click,onDoubleClick:(e:MouseEvent)=>{
     const el=target(e.target)

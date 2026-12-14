@@ -299,3 +299,29 @@ export const ListChecksIcon = (p: IconProps) => (
     <path d="M2.8 4.8l1.2 1.2 2-2.2M8 4.8h5.2M2.8 8.6l1.2 1.2 2-2.2M8 8.6h5.2M8 12.2h5.2" />
   </Svg>
 )
+
+export const CopyIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="5.5" y="5.5" width="7.8" height="7.8" rx="1.4" />
+    <path d="M10.5 5.5V4.1a1.4 1.4 0 0 0-1.4-1.4H4.1a1.4 1.4 0 0 0-1.4 1.4v5a1.4 1.4 0 0 0 1.4 1.4h1.4" />
+  </Svg>
+)
+
+export const DownloadIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8 2.6v7.6M5 7.4L8 10.4l3-3M3 13.2h10" />
+  </Svg>
+)
+
+export const UploadIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8 10.4V2.8M5 5.6L8 2.6l3 3M3 13.2h10" />
+  </Svg>
+)
+
+export const ShieldCheckIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8 2.2l4.8 1.8v3.7c0 3-2 5.2-4.8 6.1-2.8-.9-4.8-3.1-4.8-6.1V4L8 2.2z" />
+    <path d="M5.7 8.1l1.5 1.5 3.1-3.2" />
+  </Svg>
+)

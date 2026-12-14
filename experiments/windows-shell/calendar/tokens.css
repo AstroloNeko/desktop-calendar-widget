@@ -96,6 +96,9 @@
   --danger-fg: #b52d39;
   --danger-bg: #fdf2f3;
   --danger-border: #f3c8cc;
+  --danger-solid: #c43140;
+  --danger-solid-hover: #a62532;
+  --text-on-danger: #ffffff;
   --success-fg: #246d51;
   --success-bg: #eaf6f0;
   --success-border: #c4e3d4;
@@ -235,6 +238,9 @@
   --danger-fg: #b91c1c;
   --danger-bg: #fef2f2;
   --danger-border: #fecaca;
+  --danger-solid: #dc2626;
+  --danger-solid-hover: #b91c1c;
+  --text-on-danger: #ffffff;
   --success-fg: #047857;
   --success-bg: #ecfdf5;
   --success-border: #a7f3d0;
@@ -343,6 +349,9 @@
   --danger-fg: #ee8c93;
   --danger-bg: #3a2326;
   --danger-border: #68383d;
+  --danger-solid: #be3643;
+  --danger-solid-hover: #d14350;
+  --text-on-danger: #ffffff;
   --success-fg: #6cd09d;
   --success-bg: #1e3128;
   --success-border: #2f5745;
@@ -450,6 +459,9 @@
   --danger-fg: #fb7185;
   --danger-bg: #361c28;
   --danger-border: #6e2a3c;
+  --danger-solid: #be123c;
+  --danger-solid-hover: #e11d48;
+  --text-on-danger: #ffffff;
   --success-fg: #34d399;
   --success-bg: #152e2b;
   --success-border: #22544b;
@@ -623,9 +635,20 @@ time {
   background: transparent;
 }
 
-/* Top-layer dialog backdrop consistency */
+/* Top-layer dialog backdrop & dark-safe native control consistency */
+dialog {
+  color-scheme: inherit;
+  color: var(--text-primary);
+}
+
 dialog::backdrop {
   background: var(--dialog-backdrop, rgba(24, 26, 32, 0.28));
+}
+
+select option,
+select optgroup {
+  background: var(--surface-popover);
+  color: var(--text-primary);
 }
 
 /* Shared pointer-positioned context menu (used by management.tsx in Compact & Global) */

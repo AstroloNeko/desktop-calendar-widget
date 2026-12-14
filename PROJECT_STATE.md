@@ -2,19 +2,21 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
-## M2-B / M2-C · 2026-12-14
+## M2-B / M2-C · 2026-12-14（真实桌面联合人工验收 · GO）
 
-Neon 在 `9e6f5b6`（`M2-A2`）基线上完成 **M2-B（Global 全局工作台与排期视图重构）** 及 **M2-C（Compact 桌面挂件重构与 372 / 420 / 460 DIP 三档布局密度）**，尚未进入 M2-D（等待用户联合 L4 人工视觉/窗口验收及后续授权）。保留用户原有 `.gitignore` 修改，严格排除全部 M3 特性与 Frosted 正式启用，保持 SQLite Schema v1 与 12 条数据安全不变量不变，未修改正式版本、未新增依赖、未推送或发布。分阶段原件备份保存在 `build/m2-bc-backup/` 与 `build/m2-c2-backup/`，视觉截图与报告保存在 `build/m2-bc/`。
+**用户真实 Windows 桌面联合人工验收（M2-A2 + M2-B + M2-C）已全部通过，未发现阻断问题，正式标记为 GO**，工程检查点 `7d475cd2626f774e11f43bf8b3ee281be9da87c5`，已授权进入 M2-D 剩余界面重构与内部 Alpha 收口。
+
+Neon 在 `9e6f5b6`（`M2-A2`）基线上完成 **M2-B（Global 全局工作台与排期视图重构）** 及 **M2-C（Compact 桌面挂件重构与 372 / 420 / 460 DIP 三档布局密度）**。保留用户原有 `.gitignore` 修改，严格排除全部 M3 特性与 Frosted 正式启用，保持 SQLite Schema v1 与 12 条数据安全不变量不变，未修改正式版本、未新增依赖、未推送或发布。分阶段原件备份保存在 `build/m2-bc-backup/` 与 `build/m2-c2-backup/`，视觉截图与报告保存在 `build/m2-bc/`。
 
 - **M2-B Global 工作台与安全窗口控制（检查点 `4a9a703`、`9df2d4e`）**：[workspace.tsx](experiments/windows-shell/calendar/workspace.tsx)、[workspace.css](experiments/windows-shell/calendar/workspace.css)、[schedule.tsx](experiments/windows-shell/calendar/schedule.tsx)、[schedule.css](experiments/windows-shell/calendar/schedule.css) 完成 48px 统一命令顶栏、分类多选与「全部 DDL」命令入口、底部集成多选批量栏、响应式窄窗断点自适应（实测 860×680 零重叠/零裁切），以及 `Flow` / `Timeline` 在四套 Solid 象限下的语义 Token 与多选/拖拽高亮重构。[bridge-preload.js](experiments/windows-shell/bridge-preload.js) 与 [main.js](experiments/windows-shell/main.js) 新增仅对 `--global-client` 且主 Frame 生效的 `maximize` 最小 IPC，并在最大化期间跳过 `geometry-settled` 保存、退出持久化 `getNormalBounds()`。
-- **M2-C Compact 与三档独立布局密度（检查点 `28ca9b9` 及本轮收尾提交）**：[app.tsx](experiments/windows-shell/calendar/app.tsx)、[compact.tsx](experiments/windows-shell/calendar/compact.tsx)、[compact.css](experiments/windows-shell/calendar/compact.css) 重构极简顶栏、今日/选中与紧急 DDL 概览卡、六周点阵月历、胶囊快录栏、折叠式议程+双层 DDL 卡片与底部快捷坞；通过 `compact_density` 独立配置驱动 `compact`（372 DIP）/ `standard`（420 DIP）/ `spacious`（460 DIP）三档（仅调节间距/排版/截断，禁用 CSS `zoom`/`scale`），仅作用于 `--compact-client` 的 Compact `<main data-density>`，不影响 Global、设置或独立 AI 窗口。
+- **M2-C Compact 与三档独立布局密度（检查点 `28ca9b9`、`7d475cd`）**：[app.tsx](experiments/windows-shell/calendar/app.tsx)、[compact.tsx](experiments/windows-shell/calendar/compact.tsx)、[compact.css](experiments/windows-shell/calendar/compact.css) 重构极简顶栏、今日/选中与紧急 DDL 概览卡、六周点阵月历、胶囊快录栏、折叠式议程+双层 DDL 卡片与底部快捷坞；通过 `compact_density` 独立配置驱动 `compact`（372 DIP）/ `standard`（420 DIP）/ `spacious`（460 DIP）三档（仅调节间距/排版/截断，禁用 CSS `zoom`/`scale`），仅作用于 `--compact-client` 的 Compact `<main data-density>`，不影响 Global、设置或独立 AI 窗口。
 - **老用户迁移与 Electron 原生几何保护**：[desktop_preferences.py](desktop_preferences.py)、[calendar_core.py](calendar_core.py)、[bridge_settings.py](desktop_calendar/bridge_settings.py) 对缺失/非法 `compact_density` 解析为 `'compact'`（372 DIP）且不篡改老库；[calendar_storage_lifecycle.py](desktop_calendar/storage/calendar_storage_lifecycle.py) 与 [sqlite_calendar_repository.py](desktop_calendar/storage/sqlite_calendar_repository.py) 在全新安装 `_initialize_desktop()` 通过 `seed_initial_preferences({'compact_density': 'standard'})` 持久化默认 `'standard'`（420 DIP）同时保持空库 `revision == 0`（首条写入仍为 `revision == 1`）。[settings.tsx](experiments/windows-shell/calendar/settings.tsx)「外观 → 窗口外观」新增「紧凑窗口密度」实时切换；`main.js` 设置 `minWidth: 372`，`resizeCompact()` 根据窗口与当前显示器工作区左右边距关系（`distRight < distLeft` 保持右缘）单次 `setBounds` 同步宽高并恢复锁定，零 `setPosition` 漂移。
 - **并行分工（单工作树互斥写入）**：调度 `global-workspace-engineer`（`workspace.tsx/css`）、`schedule-views-engineer`（`schedule.tsx/css`）、`compact-widget-engineer`（M2-C 初版 `app.tsx`/`compact.tsx`/`compact.css`）及只读 `M2-BC QA Reviewer`（安全/性能/对比度/缺陷审计），共享底座、跨层集成、QA 修复、三档密度及全部 Git 检查点均由 Neon 主控统一落实与核验。
 - **离线构建、性能与定向回归结果**：
-  - `npm.cmd run build`（43 模块，682 ms）与 `vite build --mode product` 均通过；`model/day/tailwind.test.mjs` **14/14 通过**（四象限 WCAG 对比度 $\ge 4.5:1$）。
+  - `npm.cmd run build`（43 模块，682 ms）与 `vite build --mode product`（42 模块，462 ms）均通过；`model/day/tailwind.test.mjs` **14/14 通过**（四象限 WCAG 对比度 $\ge 4.5:1$）。
   - Node Main/Preload（`test-product-main.js` + `test-bridge-modes.js`）**15/15 通过**；Node Bridge/Settings（`test-settings.js` + `test-bridge.js`）**13/13 通过**；Python L1/L2 定向 8 组套件（含偏好/生命周期/升级快照/离线降级/仓储契约/DPI）**138/138 通过**。
   - `bench.mjs`（`--compact`/`--global`/`--editor`/`--settings`/`--chat` 100）全数通过；Compact 三档 × 560/756 × 1x/1.5x/2x DPI 无溢出，切换密度零日历投影查询，切日 `p50=16.8ms / p95=20.5ms`、`cells=60 / agenda=30`、`projectionRequests=0`、`pythonIdlePercent=0`。
-  - `build/m2-bc/` 收录 21 张无头 Chrome PNG 截图与 28 项 100%/200% DPI 溢出校验指标（均 `horizontalOverflow: false`、`verticalOverflow: false`）。真实 Windows 桌面冷启动、系统深浅联动、100%/200% DPI 实时密度切换及贴边锚定、Global 最大化还原等留待联合 L4 人工验收。
+  - `build/m2-bc/` 收录 21 张无头 Chrome PNG 截图与 28 项 100%/200% DPI 溢出校验指标（均 `horizontalOverflow: false`、`verticalOverflow: false`）。真实 Windows 桌面冷启动、系统深浅联动、100%/200% DPI 实时密度切换及贴边锚定、Global 最大化还原等已由用户联合人工验收通过（GO）。
 
 ## M2-A2 · 2026-12-14
 

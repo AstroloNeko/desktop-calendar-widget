@@ -3,10 +3,13 @@ import {equal,type Cursor} from './model'
 import {listOptions,loadDraft,save,type Draft,type Request,type Values,type Value,type Kind} from './editor-client'
 import {
   AlertTriangleIcon,
+  CalendarGridIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  CopyIcon,
   HabitIcon,
+  ListChecksIcon,
   PlusIcon,
   TagIcon,
   TrashIcon,
@@ -63,7 +66,7 @@ function Reminder({rule,change}:{rule:Values|null;change:(v:Values|null)=>void})
   const extraLabels={minutes:'提前分钟',days:'提前天数',time:'提醒时刻',at:'提醒日期时间'}
   return (
     <fieldset className="editor-card editor-reminder">
-      <legend>提醒规则</legend>
+      <legend className="editor-reminder-legend">提醒规则</legend>
       <div className="editor-reminder-body">
         <select
           aria-label="提醒规则"
@@ -133,14 +136,16 @@ type FieldProps={
   endDate?:string
   rule?:Values|null
   onRule?:(v:Values|null)=>void
+  batchCount?:number
+  confirm?:string
 }
 
-function Fields({values:v,change,kind,categories=[],categoryTotal=0,optionPage,onOptionPage,endDate,rule=null,onRule}:FieldProps){
-  const input=(key:string,label:string,type='text',opts?:{placeholder?:string;autoFocus?:boolean;min?:number})=>(
+function Fields({values:v,change,kind,categories=[],categoryTotal=0,optionPage,onOptionPage,endDate,rule=null,onRule,batchCount=0,confirm=''}:FieldProps){
+  const input=(key:string,label:string,type='text',opts?:{placeholder?:string;autoFocus?:boolean;min?:number;className?:string})=>(
     <label className="editor-field">
       <span className="editor-label">{label}</span>
       <input
-        className={'editor-input'+(type!=='text'?' tabular-nums':'')}
+        className={'editor-input'+(opts?.className?' '+opts.className:'')+(type!=='text'?' tabular-nums':'')}
         type={type}
         min={opts?.min}
         autoFocus={opts?.autoFocus}
@@ -173,35 +178,47 @@ function Fields({values:v,change,kind,categories=[],categoryTotal=0,optionPage,o
   if(kind==='category'){
     return (
       <div className="editor-stack">
-        {input('name','分类名称','text',{placeholder:'例如：工作、学习、生活',autoFocus:true})}
-        <ColorPicker label="分类颜色" value={String(v.color??'#6687f2')} onChange={hex=>change('color',hex)}/>
+        <section className="editor-card">
+          <div className="editor-section-head">
+            <span className="editor-section-title">分类属性</span>
+          </div>
+          {input('name','分类名称','text',{placeholder:'例如：工作、学习、生活',autoFocus:true})}
+          <ColorPicker label="分类颜色" value={String(v.color??'#6687f2')} onChange={hex=>change('color',hex)}/>
+        </section>
       </div>
     )
   }
 
   if(kind==='batch'){
+    const deleteHint=confirm==='final'
+      ?`最后一步：点击「最终确认删除」后将立即移除这 ${batchCount} 项事项。`
+      :confirm==='save'
+        ?`请再次确认：即将删除所选的 ${batchCount} 项事项。`
+        :'将批量删除所选的全部事项，提交时需要二次确认。'
     return (
       <div className="editor-stack">
-        {select('action','批量操作',[
-          ['complete','更改完成状态'],
-          ['category','更改分类'],
-          ['shift','平移日期'],
-          ['delete','删除所选事项'],
-        ])}
-        {v.action==='complete'&&<div className="editor-tray">{flag('done','标为已完成')}</div>}
-        {v.action==='shift'&&input('days','平移天数（正数顺延，负数提前）','number')}
-        {v.action==='category'&&(
-          <>
-            {select('category_id','目标分类',[['','未分类'],...categories.map(c=>[c.id,c.name])])}
-            {categoryTotal>32&&<Pages page={optionPage} total={categoryTotal} go={onOptionPage}/>}
-          </>
-        )}
-        {v.action==='delete'&&(
-          <div className="editor-danger-callout" role="note">
-            <AlertTriangleIcon size={15}/>
-            <span>将批量删除所选的全部事项，提交时需要二次确认。</span>
-          </div>
-        )}
+        <section className="editor-card">
+          {select('action','批量操作',[
+            ['complete','更改完成状态'],
+            ['category','更改分类'],
+            ['shift','平移日期'],
+            ['delete','删除所选事项'],
+          ])}
+          {v.action==='complete'&&<div className="editor-tray">{flag('done','标为已完成')}</div>}
+          {v.action==='shift'&&input('days','平移天数（正数顺延，负数提前）','number')}
+          {v.action==='category'&&(
+            <>
+              {select('category_id','目标分类',[['','未分类'],...categories.map(c=>[c.id,c.name])])}
+              {categoryTotal>32&&<Pages page={optionPage} total={categoryTotal} go={onOptionPage}/>}
+            </>
+          )}
+          {v.action==='delete'&&(
+            <div className="editor-danger-callout" role="note">
+              <AlertTriangleIcon size={15}/>
+              <span>{deleteHint}</span>
+            </div>
+          )}
+        </section>
       </div>
     )
   }
@@ -210,17 +227,26 @@ function Fields({values:v,change,kind,categories=[],categoryTotal=0,optionPage,o
     const days=(v.weekdays as number[]|undefined)??[]
     return (
       <div className="editor-stack">
-        {input('title','名称','text',{placeholder:'例如：晨间阅读、每日复盘',autoFocus:true})}
-        <div className="editor-grid-2">
-          {select('kind','类型',[['habit','习惯'],['todo','待办']])}
-          <div className="editor-field">
-            <span className="editor-label">状态</span>
-            <div className="editor-tray editor-tray-inline">{flag('enabled','启用此项目')}</div>
+        <section className="editor-card">
+          <div className="editor-section-head">
+            <span className="editor-section-title">基本信息与外观</span>
           </div>
-        </div>
-        <ColorPicker label="标记颜色" value={String(v.color??'#52b788')} onChange={hex=>change('color',hex)}/>
+          {input('title','名称','text',{placeholder:'例如：晨间阅读、每日复盘',autoFocus:true,className:'editor-input-title'})}
+          <div className="editor-grid-2">
+            {select('kind','类型',[['habit','习惯'],['todo','待办']])}
+            <div className="editor-field">
+              <span className="editor-label">状态</span>
+              <div className="editor-tray editor-tray-inline">{flag('enabled','启用此项目')}</div>
+            </div>
+          </div>
+          <ColorPicker label="标记颜色" value={String(v.color??'#52b788')} onChange={hex=>change('color',hex)}/>
+        </section>
+
         {v.kind==='habit'&&(
-          <div className="editor-card editor-habit-card">
+          <section className="editor-card editor-habit-card">
+            <div className="editor-section-head">
+              <span className="editor-section-title">重复计划</span>
+            </div>
             <div className="editor-grid-2">
               {select('frequency','重复周期',[['daily','每天'],['weekly','每周'],['monthly','每月'],['yearly','每年']])}
               {input('interval','间隔','number',{min:1})}
@@ -256,9 +282,13 @@ function Fields({values:v,change,kind,categories=[],categoryTotal=0,optionPage,o
               {input('end_on','结束日期（可选）','date')}
             </div>
             <div className="editor-tray">{flag('workdays_only','仅工作日执行')}</div>
-          </div>
+          </section>
         )}
-        <div className="editor-card editor-routine-reminder">
+
+        <section className="editor-card editor-routine-reminder">
+          <div className="editor-section-head">
+            <span className="editor-section-title">每日提醒</span>
+          </div>
           <div className="editor-routine-reminder-row">
             {flag('reminder_enabled','每日提醒')}
             {v.reminder_enabled&&(
@@ -271,89 +301,101 @@ function Fields({values:v,change,kind,categories=[],categoryTotal=0,optionPage,o
               />
             )}
           </div>
-        </div>
+        </section>
       </div>
     )
   }
 
   return (
     <div className="editor-stack">
-      <label className="editor-field">
-        <span className="editor-label">标题</span>
-        <input
-          className="editor-input editor-input-title"
-          type="text"
-          autoFocus
-          placeholder="要做什么？"
-          value={String(v.title??'')}
-          onChange={e=>change('title',e.target.value)}
+      <section className="editor-card">
+        <div className="editor-section-head">
+          <span className="editor-section-title">标题与日程</span>
+        </div>
+        <label className="editor-field">
+          <span className="editor-label">标题</span>
+          <input
+            className="editor-input editor-input-title"
+            type="text"
+            autoFocus
+            placeholder="要做什么？"
+            value={String(v.title??'')}
+            onChange={e=>change('title',e.target.value)}
+          />
+        </label>
+
+        <div className="editor-grid-2">
+          {input('date','开始日期','date')}
+          {input('time','时间（可选）','time')}
+        </div>
+
+        <div className="editor-grid-2">
+          {input('duration_days','持续天数','number',{min:1})}
+          {input('end_date','指定最后有效日（可选）','date')}
+        </div>
+
+        {endDate&&(
+          <div className="editor-end-row">
+            <small className="editor-end-badge tabular-nums">当前有效结束日 {endDate}</small>
+          </div>
+        )}
+
+        <div className="editor-tray">
+          {flag('skip_non_working_days','跳过非工作日')}
+          {flag('end_as_ddl','末日 DDL')}
+          {flag('done','已完成')}
+        </div>
+      </section>
+
+      <section className="editor-card">
+        <div className="editor-section-head">
+          <span className="editor-section-title">性质、分类与颜色</span>
+        </div>
+        <div className="editor-field">
+          <span className="editor-label">事项性质</span>
+          <div className="editor-segmented" role="group" aria-label="事项性质">
+            {EVENT_TYPES.map(([k,label])=>(
+              <button
+                key={k}
+                type="button"
+                className="editor-seg-btn"
+                data-type={k}
+                aria-pressed={v.event_type===k}
+                onClick={()=>change('event_type',k)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="editor-grid-2">
+          {select('category_id','分类',[['','未分类'],...categories.map(c=>[c.id,c.name])])}
+          {select('color_mode','颜色来源',[['override','自定义'],['inherit','继承分类']])}
+        </div>
+        {categoryTotal>32&&<Pages page={optionPage} total={categoryTotal} go={onOptionPage}/>}
+
+        <ColorPicker
+          label="事项颜色"
+          value={String(v.color??'#6687f2')}
+          onChange={hex=>change('color',hex)}
         />
-      </label>
-
-      <div className="editor-grid-2">
-        {input('date','开始日期','date')}
-        {input('time','时间（可选）','time')}
-      </div>
-
-      <div className="editor-grid-2">
-        {input('duration_days','持续天数','number',{min:1})}
-        {input('end_date','指定最后有效日（可选）','date')}
-      </div>
-
-      {endDate&&(
-        <div className="editor-end-row">
-          <small className="editor-end-badge tabular-nums">当前有效结束日 {endDate}</small>
-        </div>
-      )}
-
-      <div className="editor-tray">
-        {flag('skip_non_working_days','跳过非工作日')}
-        {flag('end_as_ddl','末日 DDL')}
-        {flag('done','已完成')}
-      </div>
-
-      <div className="editor-field">
-        <span className="editor-label">事项性质</span>
-        <div className="editor-segmented" role="group" aria-label="事项性质">
-          {EVENT_TYPES.map(([k,label])=>(
-            <button
-              key={k}
-              type="button"
-              className="editor-seg-btn"
-              data-type={k}
-              aria-pressed={v.event_type===k}
-              onClick={()=>change('event_type',k)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="editor-grid-2">
-        {select('category_id','分类',[['','未分类'],...categories.map(c=>[c.id,c.name])])}
-        {select('color_mode','颜色来源',[['override','自定义'],['inherit','继承分类']])}
-      </div>
-      {categoryTotal>32&&<Pages page={optionPage} total={categoryTotal} go={onOptionPage}/>}
-
-      <ColorPicker
-        label="事项颜色"
-        value={String(v.color??'#6687f2')}
-        onChange={hex=>change('color',hex)}
-      />
+      </section>
 
       {onRule&&<Reminder rule={rule} change={onRule}/>}
 
-      <label className="editor-field">
-        <span className="editor-label">备注（可选）</span>
-        <textarea
-          className="editor-textarea"
-          rows={3}
-          placeholder="记录要点、议程或相关说明…"
-          value={String(v.notes??'')}
-          onChange={e=>change('notes',e.target.value)}
-        />
-      </label>
+      <section className="editor-card">
+        <label className="editor-field">
+          <span className="editor-label">备注（可选）</span>
+          <textarea
+            className="editor-textarea"
+            rows={3}
+            placeholder="记录要点、议程或相关说明…"
+            value={String(v.notes??'')}
+            onChange={e=>change('notes',e.target.value)}
+          />
+        </label>
+      </section>
     </div>
   )
 }
@@ -433,12 +475,22 @@ export default function Editor({request:r,current,close,open}:{request:Request;c
     :title
   const isDangerSubmit=r.deleting||confirm==='save'||confirm==='final'
   const totalListPages=Math.max(1,Math.ceil((draft?.total??0)/32))
+  const HeaderIcon=r.deleting
+    ?AlertTriangleIcon
+    :r.kind==='routine'||r.kind==='routines'
+      ?HabitIcon
+      :r.kind==='category'||r.kind==='categories'
+        ?TagIcon
+        :r.kind==='batch'
+          ?ListChecksIcon
+          :CalendarGridIcon
 
   return (
     <dialog
       className="event-editor"
       data-kind={r.kind}
       data-deleting={r.deleting?'true':undefined}
+      data-danger={isDangerSubmit?'true':undefined}
       ref={dialog}
       aria-label={title}
       onKeyDown={e=>{
@@ -450,6 +502,7 @@ export default function Editor({request:r,current,close,open}:{request:Request;c
     >
       <header className="editor-header">
         <div className="editor-title-wrap">
+          <span className="editor-title-icon" aria-hidden="true"><HeaderIcon size={14}/></span>
           <h2>{heading}</h2>
           {r.kind==='batch'&&<span className="editor-count-pill tabular-nums">已选择 {r.ids?.length??0} 项</span>}
         </div>
@@ -472,7 +525,7 @@ export default function Editor({request:r,current,close,open}:{request:Request;c
               <PlusIcon size={13}/><span>新建</span>
             </button>
           </div>
-          <div className="editor-body editor-list-body">
+          <div className="editor-scroll editor-list-body">
             {draft.rows?.length?(
               <div className="editor-list-rows">
                 {draft.rows.map(x=>(
@@ -512,66 +565,68 @@ export default function Editor({request:r,current,close,open}:{request:Request;c
           <div className="editor-scroll">
             <fieldset className="editor-fieldset" disabled={busy||stale||locked.current}>
               <div className="editor-body">
-              {r.deleting?(
-                <div className="editor-delete-box">
-                  <span className="editor-delete-icon"><AlertTriangleIcon size={18}/></span>
-                  <div className="editor-delete-copy">
-                    <p className="editor-delete-title">确定删除「{String(values.title??values.name??'')}」？</p>
-                    <p className="editor-delete-sub">确认后将移除此项目，请核对后再继续。</p>
-                  </div>
-                </div>
-              ):(
-                <Fields
-                  kind={r.kind}
-                  values={values}
-                  categories={choices}
-                  categoryTotal={draft.categoryTotal}
-                  optionPage={optionPage}
-                  onOptionPage={setOptionPage}
-                  endDate={r.kind==='event'?draft.end:undefined}
-                  rule={r.kind==='event'?rule:null}
-                  onRule={r.kind==='event'?setRule:undefined}
-                  change={(k,v)=>{
-                    setConfirm('')
-                    if(k==='category_id')rememberCategory(choices?.find(x=>x.id===v))
-                    setValues(old=>({...old,[k]:v}))
-                  }}
-                />
-              )}
-
-              {r.kind==='routine'&&!r.deleting&&!!draft.completions&&(
-                <section className="editor-history">
-                  <button
-                    type="button"
-                    className="editor-history-toggle"
-                    aria-expanded={historyOpen}
-                    onClick={()=>showHistory(!historyOpen)}
-                  >
-                    <ChevronDownIcon size={13} className="editor-history-chevron"/>
-                    <span className="tabular-nums">历史打卡（{draft.completions}）</span>
-                  </button>
-                  {historyOpen&&(
-                    <div className="editor-history-panel">
-                      {options?.days?.length?(
-                        <div className="editor-history-chips">
-                          {options.days.map(d=>(
-                            <span key={d} className="editor-history-chip tabular-nums">{d}</span>
-                          ))}
-                        </div>
-                      ):(
-                        <span className="editor-history-empty">正在读取打卡记录…</span>
-                      )}
-                      {draft.completions>32&&<Pages page={optionPage} total={draft.completions} go={setOptionPage}/>}
+                {r.deleting?(
+                  <div className="editor-delete-box">
+                    <span className="editor-delete-icon"><AlertTriangleIcon size={18}/></span>
+                    <div className="editor-delete-copy">
+                      <p className="editor-delete-title">确定删除「{String(values.title??values.name??'')}」？</p>
+                      <p className="editor-delete-sub">确认后将移除此项目，请核对后再继续。</p>
                     </div>
-                  )}
-                </section>
-              )}
-            </div>
+                  </div>
+                ):(
+                  <Fields
+                    kind={r.kind}
+                    values={values}
+                    categories={choices}
+                    categoryTotal={draft.categoryTotal}
+                    optionPage={optionPage}
+                    onOptionPage={setOptionPage}
+                    endDate={r.kind==='event'?draft.end:undefined}
+                    rule={r.kind==='event'?rule:null}
+                    onRule={r.kind==='event'?setRule:undefined}
+                    batchCount={r.ids?.length??0}
+                    confirm={confirm}
+                    change={(k,v)=>{
+                      setConfirm('')
+                      if(k==='category_id')rememberCategory(choices?.find(x=>x.id===v))
+                      setValues(old=>({...old,[k]:v}))
+                    }}
+                  />
+                )}
 
-              {draft&&stale&&<p className="editor-alert" role="alert">档案已变化，请关闭并重新打开。</p>}
-              {error&&<p className="editor-alert" role="alert">{error}</p>}
+                {r.kind==='routine'&&!r.deleting&&!!draft.completions&&(
+                  <section className="editor-card editor-history">
+                    <button
+                      type="button"
+                      className="editor-history-toggle"
+                      aria-expanded={historyOpen}
+                      onClick={()=>showHistory(!historyOpen)}
+                    >
+                      <ChevronDownIcon size={13} className="editor-history-chevron"/>
+                      <span className="tabular-nums">历史打卡（{draft.completions}）</span>
+                    </button>
+                    {historyOpen&&(
+                      <div className="editor-history-panel">
+                        {options?.days?.length?(
+                          <div className="editor-history-chips">
+                            {options.days.map(d=>(
+                              <span key={d} className="editor-history-chip tabular-nums">{d}</span>
+                            ))}
+                          </div>
+                        ):(
+                          <span className="editor-history-empty">{options?'暂无打卡记录':'正在读取打卡记录…'}</span>
+                        )}
+                        {draft.completions>32&&<Pages page={optionPage} total={draft.completions} go={setOptionPage}/>}
+                      </div>
+                    )}
+                  </section>
+                )}
+              </div>
             </fieldset>
           </div>
+
+          {draft&&stale&&<p className="editor-alert" role="alert">档案已变化，请关闭并重新打开。</p>}
+          {error&&<p className="editor-alert" role="alert">{error}</p>}
 
           <footer className="editor-footer">
             <div className="editor-footer-left">
@@ -602,7 +657,10 @@ export default function Editor({request:r,current,close,open}:{request:Request;c
                 <button type="button" className="btn-secondary" disabled={busy} onClick={close}>取消</button>
               )}
               {r.id!=='new'&&!r.deleting&&r.kind==='event'&&(
-                <button type="button" className="btn-secondary" disabled={busy||stale||locked.current} onClick={()=>void submit('copy')}>另存副本</button>
+                <button type="button" className="btn-secondary" disabled={busy||stale||locked.current} onClick={()=>void submit('copy')}>
+                  <CopyIcon size={13}/>
+                  <span>另存副本</span>
+                </button>
               )}
               <button type="submit" className={isDangerSubmit?'btn-danger-solid':'btn-primary'} disabled={busy||stale||locked.current}>
                 {r.deleting?'确认删除':confirm==='final'?'最终确认删除':confirm==='save'?'确认删除整批事项':'保存'}
