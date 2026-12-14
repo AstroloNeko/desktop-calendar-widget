@@ -1,10 +1,11 @@
 # Desktop Calendar — M2 内部 Alpha 工程验收记录
 
-- **日期**：2026-12-14
+- **离线验收日期**：2026-12-14
 - **分支 / 工作树**：`main`（唯一根工作树 `E:\文稿\Codes\桌面月历`）
 - **正式版本**：`v0.15.0`（未修改版本号、未打 Tag、未推送、未发布）
 - **工程冻结验证基线**：`8f8f1cea3f4048ca22a26a44c6feb6a067bd044a`（产品源码检查点 `b75f527a49b99badd48cf56f6c5ee3388f7c904d`，另附 M2-D6 文档提交）
-- **验收状态**：**Pending Acceptance（离线工程验收通过，等待真实 Windows 桌面最终人工验收）**
+- **验收状态**：**GO**。2026-12-15 用户反馈当前实测未发现问题，同意继续下一阶段。
+- **人工验收产品基线**：`4a59a9420b22007904b1454721dbe1724d9be58e`。两次收尾修改后定向复核 20/20 通过。完整 L3、五组基准与截图仍对应下文离线基线，不外推至未单独核验的系统或在线场景。
 
 ---
 
@@ -16,12 +17,12 @@
 | M2-A2 | `appearance_mode`（`light`/`dark`/`system`）持久化、Electron 原生背景同步、启动预读防闪白与隐藏重挂恢复 | GO（联合 L4 通过） | `9e6f5b6d1a768fd43ae90dd2655ecdc0aef513ae` |
 | M2-B | Global 工作台、统一顶栏、`Flow` / `Timeline` 排期、分类多选、批量底栏及安全最大化/还原 IPC | GO（联合 L4 通过） | `4a9a703daa81b5bcc1149daf8e40857b414c8860` / `9df2d4e47056bf6917ff0af49eb63a986026800a` |
 | M2-C | Compact 挂件重构与正交三档布局密度（`compact` 372 / `standard` 420 / `spacious` 460 DIP）、老用户平滑迁移 | GO（联合 L4 通过） | `28ca9b9c17d1eb853878368c85ef637a36ced27c` / `7d475cd2626f774e11f43bf8b3ee281be9da87c5` |
-| M2-D1 | 事项编辑器、习惯/待办、分类管理、批量操作及 `.record-menu` 右键菜单重构；共享高对比危险色与原生控件深色代币 | **Pending Acceptance** | `f9ac5168b0ed320602103e6accfe8476a1dbbcec` |
-| M2-D2 | 八选项卡设置中心全面重构、真实 Token 主题预览卡、高风险二次确认与安全状态标签 | **Pending Acceptance** | `d8bb9d5ccb6a437070e09d1ed3de44afce38ed17` |
-| M2-D3 | Global AI 侧栏与独立 AI 对话窗设计语言统一、20 条有界分页、候选项卡片与高风险确认条 | **Pending Acceptance** | `2cb3c6f0b150fa9c1f4c356158095afc34961bcb` |
-| M2-D4 | 独立 `command-panel.css` 提取与 Ctrl+K 搜索 / 未来 7 天 / 全部 DDL 四级徽章重构 | **Pending Acceptance** | `79c8033e3b46436adfcc7cbee11b266c398423f7` |
-| M2-D5 | 跨界面视觉与只读 QA 审计闭环修正（确认按钮置底固定、外置主题预览同步、键盘焦点、窄窗零溢出与对比度核验） | **Pending Acceptance** | `b75f527a49b99badd48cf56f6c5ee3388f7c904d` / `8f8f1cea3f4048ca22a26a44c6feb6a067bd044a` |
-| M2-D6 | 内部 Alpha 完整 L3 / 前端 / 基准回归与验收文档归档 | **Pending Acceptance** | 见本提交 `HEAD` |
+| M2-D1 | 事项编辑器、习惯/待办、分类管理、批量操作及 `.record-menu` 右键菜单重构；共享高对比危险色与原生控件深色代币 | **GO** | `f9ac5168b0ed320602103e6accfe8476a1dbbcec` |
+| M2-D2 | 八选项卡设置中心全面重构、真实 Token 主题预览卡、高风险二次确认与安全状态标签 | **GO** | `d8bb9d5ccb6a437070e09d1ed3de44afce38ed17` |
+| M2-D3 | Global AI 侧栏与独立 AI 对话窗设计语言统一、20 条有界分页、候选项卡片与高风险确认条 | **GO** | `2cb3c6f0b150fa9c1f4c356158095afc34961bcb` |
+| M2-D4 | 独立 `command-panel.css` 提取与 Ctrl+K 搜索 / 未来 7 天 / 全部 DDL 四级徽章重构 | **GO** | `79c8033e3b46436adfcc7cbee11b266c398423f7` |
+| M2-D5 | 跨界面视觉与只读 QA 审计闭环修正（确认按钮置底固定、外置主题预览同步、键盘焦点、窄窗零溢出与对比度核验） | **GO** | `b75f527a49b99badd48cf56f6c5ee3388f7c904d` / `8f8f1cea3f4048ca22a26a44c6feb6a067bd044a` |
+| M2-D6 | 内部 Alpha 完整 L3 / 前端 / 基准回归与验收文档归档 | **GO** | 见`ceb4585` |
 
 **明确未启用 / 排除项（Archived / Out of Scope）**：
 - `Frosted` 材质保持关闭，全量 CSS 零 `backdrop-filter`，运行态强制 `data-material="solid"`。
@@ -98,7 +99,7 @@
 - **Failed**：0 项（最终冻结源码下无失败用例；注：`tailwind.test.mjs` 修复前曾于系统并发负载下因 CSS `120ms` transition 固定 `sleep` 竞态失败 2 次，已于 `8f8f1ce` 改为等待 `document.getAnimations()` 完成且未放宽任何断言，此后连续 2 次运行 20/20 通过）。
 - **Skipped**：0 项。
 
-### Not run / Manual review required（L4 真实桌面，需人工授权与核验）
+### 离线验收未覆盖的专项场景（用户总体反馈未逐项确认）
 - 真实 Windows 桌面开机自启、系统深浅联动冷启动与长期驻留闪白感受。
 - 真实 Electron 中 Compact 372/420/460 DIP 弹窗手感、独立设置窗/AI 窗开关及高 DPI（100% / 150% / 200%）清晰度。
 - 真实大模型连接测试、Windows 系统 Toast 通知、QQ 远程真实推送与在线更新安装包下载流程。
@@ -116,7 +117,7 @@
 
 ---
 
-## 7. 最终 L4 人工验收清单
+## 7. 最终 L4 人工验收参考清单（非逐项实测记录）
 
 使用开发版启动脚本：启动根目录 `.\启动开发版.bat`（退出使用 `.\退出开发版.bat`，均隔离在实验档案目录，不触碰正式用户数据）。
 
@@ -146,4 +147,6 @@
 | M2-D2 | `d8bb9d5ccb6a437070e09d1ed3de44afce38ed17` | 重构八选项卡设置中心与真实 Token 主题预览卡 |
 | M2-D5 (Code) | `b75f527a49b99badd48cf56f6c5ee3388f7c904d` | 跨界面视觉与只读 QA 问题全量修复 |
 | M2-D5 (Frozen Test) | `8f8f1cea3f4048ca22a26a44c6feb6a067bd044a` | `tailwind.test.mjs` 确定性等待动画，冻结源全部 1260+48 项测试与 5 基准通过 |
-| M2-D6 | 本提交 `HEAD` | 补齐 `M2-ALPHA-ACCEPTANCE.md`、`PROJECT_STATE.md` 与 `ROADMAP.md` |
+| M2-D6 | `ceb4585` | 补齐 `M2-ALPHA-ACCEPTANCE.md`、`PROJECT_STATE.md` 与 `ROADMAP.md` |
+| M2-D 收尾 1 | `27f50b26fdd9cef87e569585bdd8bf11e2f6d597` | 去掉已完成事项重复状态文字，统一独立 AI 标题并移除默认菜单 |
+| M2-D 收尾 2 | `4a59a9420b22007904b1454721dbe1724d9be58e` | 独立 AI 窗口无边框化，增加顶栏拖动和关闭入口 |

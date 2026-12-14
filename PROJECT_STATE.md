@@ -2,9 +2,9 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
-## M2-D / M2 内部 Alpha 收口 · 2026-12-14（Pending Acceptance）
+## M2-D / M2 内部 Alpha 收口 · 2026-12-15（GO）
 
-**M2-D 与 M2 内部 Alpha 离线工程验收全部通过，待真实 Windows 桌面 L4 最终人工验收（Pending Acceptance）**。详细清单、截图索引、完整测试数据及检查点序列见 [M2-ALPHA-ACCEPTANCE.md](docs/development/M2-ALPHA-ACCEPTANCE.md)。
+**用户确认 M2-D 与 M2 内部 Alpha 实测未发现问题，验收通过。** 产品基线为 `4a59a9420b22007904b1454721dbe1724d9be58e`，包含日程副标题清理和独立 AI 窗口无边框化。下一工作单元为 M3.1 快录栏增强，正式发布路线另定。详细清单、截图索引、完整测试数据及检查点序列见 [M2-ALPHA-ACCEPTANCE.md](docs/development/M2-ALPHA-ACCEPTANCE.md)。
 
 Neon 在 `7d475cd` 基线上完成 M2-D 全部剩余存量界面重构、跨界面一致性治理（D5）与全量 L3 / 前端 / 性能防退化收口验证（D6）。严格保留用户 `.gitignore` 修改、正式版本 `v0.15.0`、SQLite Schema v1 与 12 条数据安全不变量，零 M3 特性与 Frosted 启用，零新增依赖、未推送或发布。分阶段备份保存在 `build/m2-d-backup/`，视觉验证产物保存在 `build/m2-d/`（41 张 PNG / 43 项审计指标）。
 
