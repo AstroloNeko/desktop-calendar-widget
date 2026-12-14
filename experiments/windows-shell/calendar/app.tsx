@@ -20,12 +20,12 @@ import {
   ChevronRightIcon,
   CircleIcon,
   EditIcon,
-  ExpandDiagonalIcon,
   MinimizeIcon,
   PinIcon,
   PlusIcon,
   SearchIcon,
   SettingsIcon,
+  WorkbenchIcon,
 } from './icons'
 
 declare global {interface Window {bridge:API}}
@@ -203,9 +203,6 @@ function App(){
           >
             <PinIcon size={14}/>
           </IconButton>
-          <IconButton className="icon-btn" label="打开 Global 工作台" onClick={()=>window.compactShell?.act('switch')}>
-            <ExpandDiagonalIcon size={14}/>
-          </IconButton>
           <WindowMenu
             theme={theme}
             layer={layer}
@@ -219,6 +216,9 @@ function App(){
             onUndo={()=>void management.runHistory('undo')}
             onRedo={()=>void management.runHistory('redo')}
           />
+          <IconButton className="icon-btn" label="打开 Global 工作台" onClick={()=>window.compactShell?.act('switch')}>
+            <WorkbenchIcon size={14}/>
+          </IconButton>
           <IconButton className="icon-btn" label="隐藏到托盘" onClick={()=>window.compactShell?.act('hide')}>
             <MinimizeIcon size={14}/>
           </IconButton>
