@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage,
+const { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme,
   powerMonitor, screen, Tray } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -30,6 +30,71 @@ let pending = Promise.resolve()
 let activeHelper
 let backendPanel, releaseGuard, draining = false
 let appearance
+let nativeThemeListening = false
+const WINDOW_BACKGROUNDS = {
+  modern: { light: '#f3f1ec', dark: '#1e1d1a' },
+  slate: { light: '#f1f5f9', dark: '#141c2b' },
+}
+function normTheme(value) {
+  return value === 'slate' || value === 'gemini_reviewing' ? 'slate' : 'modern'
+}
+function normAppearanceMode(value) {
+  return value === 'dark' || value === 'system' ? value : 'light'
+}
+function readSystemColorMode() {
+  return nativeTheme?.shouldUseDarkColors ? 'dark' : 'light'
+}
+let lastSystemColorMode = readSystemColorMode()
+let applyingThemeSource = false
+const windowBgCache = new WeakMap()
+
+function resolveWindowAppearance(prefs = appearance) {
+  const theme = normTheme(prefs?.theme)
+  const appearanceMode = normAppearanceMode(prefs?.appearance_mode)
+  const systemColorMode = appearanceMode === 'system' ? readSystemColorMode() : lastSystemColorMode
+  const colorMode = appearanceMode === 'system' ? systemColorMode : appearanceMode
+  return { theme, appearanceMode, colorMode, systemColorMode, backgroundColor: WINDOW_BACKGROUNDS[theme][colorMode] }
+}
+
+function setWindowBgIfChanged(win, bg) {
+  if (!win || win.isDestroyed() || typeof win.setBackgroundColor !== 'function') return
+  if (windowBgCache.get(win) === bg) return
+  windowBgCache.set(win, bg)
+  win.setBackgroundColor(bg)
+}
+
+function syncWindowBackgrounds(state = resolveWindowAppearance()) {
+  for (const win of wins.values()) setWindowBgIfChanged(win, state.backgroundColor)
+  backendPanel?.syncWindowBackgrounds?.(state.backgroundColor)
+}
+
+function syncNativeThemeSource(mode, { broadcastSystem = true, prevMode } = {}) {
+  const target = normAppearanceMode(mode)
+  if (nativeTheme && nativeTheme.themeSource !== target) {
+    applyingThemeSource = true
+    try { nativeTheme.themeSource = target }
+    finally { applyingThemeSource = false }
+  }
+  if (target === 'system') {
+    const live = readSystemColorMode()
+    const changed = live !== lastSystemColorMode
+    lastSystemColorMode = live
+    if (broadcastSystem && (changed || (prevMode && prevMode !== 'system'))) {
+      backendPanel?.publishSystemColorMode?.(live)
+    }
+  }
+}
+
+function onSystemThemeUpdated() {
+  if (closing || applyingThemeSource) return
+  if (normAppearanceMode(appearance?.appearance_mode) !== 'system') return
+  const next = readSystemColorMode()
+  if (next === lastSystemColorMode) return
+  lastSystemColorMode = next
+  const state = resolveWindowAppearance()
+  syncWindowBackgrounds(state)
+  backendPanel?.publishSystemColorMode?.(next)
+}
 const bindings=require('./shortcut-bindings').shortcutBindings(globalShortcut,action=>{
   if(!ready||closing)return
   if(action==='global')show('global',true)
@@ -87,6 +152,12 @@ const trayBadge = require('./tray-badge').createTrayBadgeController({
 const shellSettings={
   startUpdate,
   installUpdate,
+  isClosing:()=>closing,
+  windowAppearance:()=>resolveWindowAppearance(),
+  seedAppearance(prefs){
+    appearance=prefs
+    syncNativeThemeSource(prefs?.appearance_mode,{broadcastSystem:false})
+  },
   revealGlobal:()=>show('global',true),
   prepare:bindings.prepare,
   registered:bindings.current,
@@ -112,7 +183,10 @@ const shellSettings={
     }
   },
   apply(prefs){
+    const prevMode=appearance?normAppearanceMode(appearance.appearance_mode):undefined
     appearance=prefs
+    syncNativeThemeSource(prefs?.appearance_mode,{broadcastSystem:true,prevMode})
+    syncWindowBackgrounds()
     for(const [target,win] of wins){
       if(win.isDestroyed())continue
       const pin=target==='compact'?prefs.window_mode==='pinned':prefs.global_pinned
@@ -290,9 +364,19 @@ async function start() {
       if(draining||closing)return
       void startupSetting('status')
     }
+  } else if (compactClient && !fixture) {
+    backendPanel = require('./bridge-panel').bridgePanel(root,undefined,agentFixture,shellSettings)
+    try { await backendPanel.prepareStartup() }
+    catch(error) { log('startup-appearance-preload-error', { error: error.message }) }
+    if (draining || closing) return
+  }
+  if (!nativeThemeListening && typeof nativeTheme?.on === 'function') {
+    nativeTheme.on('updated', onSystemThemeUpdated)
+    nativeThemeListening = true
   }
   app.setAppUserModelId(product?'AstroloNeko.DesktopCalendar':'DesktopCalendar.WindowsShellLab')
   log('start', { electron: process.versions.electron, windows: require('node:os').release() })
+  const initialAppearance = resolveWindowAppearance()
   for (const target of ['compact', 'global']) {
     const compact = target === 'compact'
     const calendar = compactClient
@@ -301,6 +385,16 @@ async function start() {
       screen.getAllDisplays().some(({workArea:a})=>bounds.x>=a.x && bounds.x<a.x+a.width-60 &&
         bounds.y>=a.y && bounds.y<a.y+a.height-28)
     const iconFile = appIconPath()
+    const winBg = calendar ? initialAppearance.backgroundColor : '#f5f4ef'
+    const initialArgs = calendar ? [
+      product && !entrySmoke ? '--calendar-product' : '--calendar-lab',
+      '--' + target + '-client',
+      '--initial-theme=' + initialAppearance.theme,
+      '--initial-appearance-mode=' + initialAppearance.appearanceMode,
+      '--initial-color-mode=' + initialAppearance.colorMode,
+      '--initial-system-mode=' + initialAppearance.systemColorMode,
+      ...(fixture ? ['--render-fixture'] : [])
+    ] : []
     const win = new BrowserWindow({ title: product && !entrySmoke ? (compact ? '桌面月历' : '桌面月历 · 全局工作台') : name + ' ' + target,
       icon: fs.existsSync(iconFile) ? iconFile : undefined,
       show: false, frame: false,
@@ -309,10 +403,11 @@ async function start() {
       height: calendar ? (compact ? (appearance?.agenda_open === false ? COMPACT_COLLAPSED_HEIGHT : COMPACT_EXPANDED_HEIGHT) : storedSize(bounds.height, 720, 315, 4000)) : compact ? 370 : 520,
       minWidth: calendar ? (compact ? COMPACT_WIDTH : 320) : undefined,
       minHeight: calendar ? 315 : undefined,
-      resizable: !compact, skipTaskbar: compact, backgroundColor: '#f5f4ef',
+      resizable: !compact, skipTaskbar: compact, backgroundColor: winBg,
       webPreferences: { preload: path.join(__dirname, calendar ? 'bridge-preload.js' : 'preload.js'),
-        additionalArguments: calendar ? [product && !entrySmoke ? '--calendar-product' : '--calendar-lab','--'+target+'-client', ...(fixture ? ['--render-fixture'] : [])] : [],
+        additionalArguments: initialArgs,
         sandbox: true, contextIsolation: true, nodeIntegration: false } })
+    if (calendar) windowBgCache.set(win, winBg)
     wins.set(target, win)
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', event => event.preventDefault())
@@ -460,6 +555,10 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
     }
     activeHelper?.kill()
     for (const timer of [lowerTimer, recoveryTimer, delayedSample]) clearTimeout(timer)
+    if (nativeThemeListening && typeof nativeTheme?.removeListener === 'function') {
+      nativeTheme.removeListener('updated', onSystemThemeUpdated)
+      nativeThemeListening = false
+    }
     if (app.isReady()) globalShortcut.unregisterAll()
     tray?.destroy()
     log('quit')

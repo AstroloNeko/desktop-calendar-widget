@@ -778,3 +778,52 @@ class BridgeTests(unittest.TestCase):
         unverified_qq2.proactive_capability.return_value = None
         r3.attach_delivery(unverified_qq2, None)
         self.assertEqual(r3._reminders.delivery.qq_status(), ('available', scope))
+
+    def test_appearance_mode_validation_persistence_and_presentation_cache(self):
+        r = self.open()
+        self.assertEqual(r.request('appearanceState', {})['appearance_mode'], 'light')
+        month_before = r.request('renderMonth', {'date': '2026-12-01', 'page': '0'})
+        self.assertEqual(month_before['metrics']['projections'], 1)
+        ws_before = r.request('workspace', {'date': '2026-12-01', 'mode': 'timeline', 'page': '0', 'filter': 'null'})
+        self.assertEqual(ws_before['metrics']['monthBuilds'], 1)
+
+        s = r.request('settingsState', {})
+        self.assertEqual(s['appearance']['appearance_mode'], 'light')
+        self.changes.clear()
+
+        saved_dark = r.request('saveAppearance', {
+            'version': s['version'],
+            'payload': json.dumps({'appearance_mode': 'dark'}),
+        })
+        self.assertEqual(saved_dark['appearance']['appearance_mode'], 'dark')
+        self.assertEqual(self.changes[-1]['type'], 'presentation')
+
+        for invalid in ('auto', None, 123):
+            with self.assertRaises(ValueError):
+                r.request('saveAppearance', {
+                    'version': saved_dark['version'],
+                    'payload': json.dumps({'appearance_mode': invalid}),
+                })
+        with self.assertRaises(ValueError):
+            r.request('saveAppearance', {
+                'version': s['version'],
+                'payload': json.dumps({'appearance_mode': 'system'}),
+            })
+        self.assertEqual(r.request('appearanceState', {})['appearance_mode'], 'dark')
+
+        saved_sys = r.request('saveAppearance', {
+            'version': saved_dark['version'],
+            'payload': json.dumps({'appearance_mode': 'system'}),
+        })
+        self.assertEqual(saved_sys['appearance']['appearance_mode'], 'system')
+        self.assertEqual(self.changes[-1]['type'], 'presentation')
+
+        month_after = r.request('renderMonth', {'date': '2026-12-01', 'page': '0'})
+        self.assertEqual(month_after['metrics']['projections'], 0)
+        self.assertEqual(month_after['metrics']['scans'], 0)
+        ws_after = r.request('workspace', {'date': '2026-12-01', 'mode': 'timeline', 'page': '0', 'filter': 'null'})
+        self.assertEqual(ws_after['metrics']['monthBuilds'], 0)
+        r.stop()
+
+        r2 = self.open()
+        self.assertEqual(r2.request('appearanceState', {})['appearance_mode'], 'system')

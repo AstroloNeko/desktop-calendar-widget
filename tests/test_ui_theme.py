@@ -1,6 +1,14 @@
 import unittest
 
-from desktop_preferences import ACTIVE_THEME_NAMES, ARCHIVED_THEME_FALLBACKS, DEFAULT_THEME_NAME, normalize_stored_theme_name
+from desktop_preferences import (
+    ACTIVE_THEME_NAMES,
+    APPEARANCE_MODES,
+    ARCHIVED_THEME_FALLBACKS,
+    DEFAULT_APPEARANCE_MODE,
+    DEFAULT_THEME_NAME,
+    normalize_appearance_mode,
+    normalize_stored_theme_name,
+)
 from desktop_calendar.ui.ui_theme import ACTIVE_THEMES, THEMES, get_theme, normalize_theme_name
 
 
@@ -46,6 +54,71 @@ class ThemeRegistryTests(unittest.TestCase):
                     try:
                         self.assertEqual(reopened.settings["theme"], name)
                         self.assertEqual(reopened.settings["unrelated"], "preserved")
+                    finally:
+                        reopened.repository.close()
+            finally:
+                store.repository.close()
+
+    def test_appearance_mode_normalization_and_corrupted_fallback(self):
+        from contextlib import closing
+        import sqlite3
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from calendar_core import Store
+        from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
+
+        self.assertEqual(APPEARANCE_MODES, ("light", "dark", "system"))
+        self.assertEqual(DEFAULT_APPEARANCE_MODE, "light")
+        for mode in APPEARANCE_MODES:
+            self.assertEqual(normalize_appearance_mode(mode), mode)
+        for invalid in ("auto", "DARK", "", None, [], 123):
+            self.assertEqual(normalize_appearance_mode(invalid), "light")
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "appearance.sqlite3"
+            store = Store(path, repository_factory=SqliteCalendarRepository)
+            try:
+                self.assertEqual(store.settings["appearance_mode"], "light")
+                with closing(sqlite3.connect(path)) as db:
+                    with db:
+                        keys = {row[0] for row in db.execute("SELECT key FROM preferences")}
+                        self.assertNotIn("appearance_mode", keys)
+                        cal_id = db.execute("SELECT id FROM calendars").fetchone()[0]
+                        db.execute(
+                            "INSERT OR REPLACE INTO preferences(calendar_id, scope, key, value_json) VALUES (?, ?, ?, ?)",
+                            (cal_id, "device", "appearance_mode", '"bogus"'),
+                        )
+            finally:
+                store.repository.close()
+
+            reopened = Store(path, repository_factory=SqliteCalendarRepository)
+            try:
+                self.assertEqual(reopened.settings["appearance_mode"], "light")
+                with closing(sqlite3.connect(path)) as db:
+                    raw_val = db.execute(
+                        "SELECT value_json FROM preferences WHERE key='appearance_mode'"
+                    ).fetchone()[0]
+                self.assertEqual(raw_val, '"bogus"')
+            finally:
+                reopened.repository.close()
+
+    def test_appearance_mode_persists_including_system_across_reopen(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from calendar_core import Store
+        from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "appearance-persist.sqlite3"
+            store = Store(path, repository_factory=SqliteCalendarRepository)
+            try:
+                store.save_preferences({"unrelated": "kept"})
+                for mode in ("dark", "system", "light"):
+                    store.save_preferences({"appearance_mode": mode})
+                    reopened = Store(path, repository_factory=SqliteCalendarRepository)
+                    try:
+                        self.assertEqual(reopened.settings["appearance_mode"], mode)
+                        self.assertEqual(reopened.settings["unrelated"], "kept")
                     finally:
                         reopened.repository.close()
             finally:

@@ -23,6 +23,50 @@ if(agent.standalone){
   agent.onSession=f=>{listener=f;if(target)f(target);return ()=>{listener=undefined}}
 }
 contextBridge.exposeInMainWorld('calendarAgent',agent)
+const readArg=(prefix)=>process.argv.find(arg=>arg.startsWith(prefix))?.slice(prefix.length)
+const normTheme=v=>v==='slate'||v==='gemini_reviewing'?'slate':'modern'
+const normMode=v=>v==='dark'||v==='system'?v:'light'
+const normColor=v=>v==='dark'?'dark':'light'
+let currentSystemColor=normColor(readArg('--initial-system-mode='))
+const hasAppearanceHint=process.argv.some(arg=>arg.startsWith('--initial-theme='))
+let liveHint=hasAppearanceHint?{
+  theme:normTheme(readArg('--initial-theme=')),
+  appearance_mode:normMode(readArg('--initial-appearance-mode=')),
+  color_mode:normColor(readArg('--initial-color-mode='))
+}:null
+function applyHintToRoot(){
+  if(!liveHint||typeof document==='undefined')return
+  const apply=()=>{
+    const root=document.documentElement
+    if(!root)return
+    root.dataset.theme=liveHint.theme
+    root.dataset.colorMode=liveHint.color_mode
+    root.dataset.material='solid'
+  }
+  if(document.documentElement)apply()
+  else if(typeof window!=='undefined')window.addEventListener('DOMContentLoaded',apply,{once:true})
+}
+applyHintToRoot()
+const systemColorListeners=new Set()
+ipcRenderer.on('system-color-mode',(_event,mode)=>{
+  const next=normColor(mode)
+  currentSystemColor=next
+  if(liveHint&&liveHint.appearance_mode==='system'){
+    liveHint={...liveHint,color_mode:next}
+    applyHintToRoot()
+  }
+  for(const fn of Array.from(systemColorListeners))fn(next)
+})
+ipcRenderer.on('appearance-change',(_event,prefs)=>{
+  if(!prefs||typeof prefs!=='object')return
+  const mode=normMode(prefs.appearance_mode)
+  liveHint={
+    theme:normTheme(prefs.theme),
+    appearance_mode:mode,
+    color_mode:mode==='system'?currentSystemColor:mode
+  }
+  applyHintToRoot()
+})
 const settings={}
 if(process.argv.includes('--calendar-product')){
   settings.productUpdate=()=>ipcRenderer.invoke('bridge-productUpdate')
@@ -51,6 +95,12 @@ for(const [key,channel] of [['onAppearance','appearance-change'],['onRemote','re
     ipcRenderer.on(channel,fn)
     return ()=>ipcRenderer.removeListener(channel,fn)
   }
+}
+settings.currentAppearanceHint=()=>liveHint?{...liveHint}:null
+settings.systemColorMode=()=>currentSystemColor
+settings.onSystemColorMode=callback=>{
+  systemColorListeners.add(callback)
+  return ()=>systemColorListeners.delete(callback)
 }
 settings.standalone=process.argv.includes('--settings-client')
 settings.openWindow=date=>ipcRenderer.invoke('bridge-settingsWindow',{date})

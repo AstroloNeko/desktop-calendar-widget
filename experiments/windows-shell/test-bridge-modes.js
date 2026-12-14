@@ -133,3 +133,104 @@ test('file operations require native consent, reviewed identity and a single app
   await assert.rejects(invoke('restore'),/unknown result/)
   assert.deepEqual(calls,['storageReview','warning','storageApply','error','stop','reload'])
 })
+
+test('preload live appearance mirror survives unmounted React and cleans system listeners',()=>{
+  const electron={
+    app:{isPackaged:true},
+    ipcRenderer:new EventEmitter(),
+    contextBridge:{exposeInMainWorld:(name,value)=>{worlds[name]=value}}
+  }
+  const worlds={}
+  const ctx={
+    process:{argv:['--calendar-product','--compact-client','--initial-theme=modern','--initial-appearance-mode=system','--initial-color-mode=light','--initial-system-mode=light']},
+    require:id=>id==='electron'?electron:require(id)
+  }
+  vm.runInNewContext(read('bridge-preload.js'),ctx)
+  assert.deepEqual(JSON.parse(JSON.stringify(worlds.calendarSettings.currentAppearanceHint())),{
+    theme:'modern',appearance_mode:'system',color_mode:'light'
+  })
+  assert.equal(worlds.calendarSettings.systemColorMode(),'light')
+
+  // Simulate hidden window (0 React subscribers) receiving OS & theme updates
+  electron.ipcRenderer.emit('system-color-mode',{},'dark')
+  electron.ipcRenderer.emit('appearance-change',{}, {theme:'slate',appearance_mode:'system'})
+  assert.deepEqual(JSON.parse(JSON.stringify(worlds.calendarSettings.currentAppearanceHint())),{
+    theme:'slate',appearance_mode:'system',color_mode:'dark'
+  })
+  assert.equal(worlds.calendarSettings.systemColorMode(),'dark')
+
+  // Subscribe & unsubscribe verifies cleanup drops callbacks cleanly
+  const seen=[]
+  const off=worlds.calendarSettings.onSystemColorMode(mode=>seen.push(mode))
+  electron.ipcRenderer.emit('system-color-mode',{},'light')
+  assert.deepEqual(seen,['light'])
+  off()
+  electron.ipcRenderer.emit('system-color-mode',{},'dark')
+  assert.deepEqual(seen,['light'])
+})
+
+test('independent settings and chat windows defer show until ready-to-show and respect early close or hide',async t=>{
+  const created=[]
+  class MockWindow extends EventEmitter{
+    constructor(opts){
+      super()
+      this.opts=opts
+      this.shown=0
+      this.focused=0
+      this.bgCalls=[]
+      this.destroyed=false
+      this.webContents=Object.assign(new EventEmitter(),{setWindowOpenHandler(){},on(){},send(){}})
+      created.push(this)
+    }
+    isDestroyed(){return this.destroyed}
+    isMinimized(){return false}
+    show(){this.shown++}
+    focus(){this.focused++}
+    setBackgroundColor(bg){this.bgCalls.push(bg)}
+    loadFile(){}
+  }
+  const handlers=new Map()
+  const electron={app:{isPackaged:false},BrowserWindow:MockWindow,ipcMain:{handle:(n,h)=>handlers.set(n,h)}}
+  let appState={theme:'slate',appearanceMode:'dark',colorMode:'dark',systemColorMode:'light',backgroundColor:'#141c2b'}
+  let closing=false
+  const mod={exports:{}}
+  class MockBridge extends EventEmitter{async stop(){}}
+  vm.runInNewContext(read('bridge-panel.js'),{
+    module:mod,__dirname:dir,process:{resourcesPath:dir},setTimeout,clearTimeout,
+    require:id=>id==='electron'?electron:id==='./bridge'?{Bridge:MockBridge}:id==='./package.json'?{main:'main.js'}:require(id)
+  })
+  const panel=mod.exports.bridgePanel(dir,undefined,true,{
+    windowAppearance:()=>appState,
+    isClosing:()=>closing
+  })
+  t.after(()=>panel.stop())
+
+  panel.openSettings('2026-12-14')
+  const sWin=created[0]
+  assert.equal(sWin.opts.show,false)
+  assert.equal(sWin.opts.backgroundColor,'#141c2b')
+  assert.ok(sWin.opts.webPreferences.additionalArguments.includes('--initial-color-mode=dark'))
+  assert.equal(sWin.shown,0)
+  sWin.emit('ready-to-show')
+  assert.equal(sWin.shown,1)
+  assert.equal(sWin.focused,1)
+
+  panel.syncWindowBackgrounds('#1e1d1a')
+  panel.syncWindowBackgrounds('#1e1d1a')
+  assert.deepEqual(sWin.bgCalls,['#1e1d1a'])
+
+  // Recreate after close picks up updated appearance background
+  sWin.destroyed=true
+  sWin.emit('closed')
+  appState={theme:'modern',appearanceMode:'light',colorMode:'light',systemColorMode:'light',backgroundColor:'#f3f1ec'}
+  panel.openSettings('2026-12-14')
+  assert.equal(created[1].opts.backgroundColor,'#f3f1ec')
+  created[1].emit('ready-to-show')
+
+  // Early hide before ready-to-show suppresses delayed show
+  panel.openChat('session_1234567890abcdef')
+  const cWin=created[2]
+  cWin.emit('hide')
+  cWin.emit('ready-to-show')
+  assert.equal(cWin.shown,0)
+})

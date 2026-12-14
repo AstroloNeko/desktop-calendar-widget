@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type ComponentType} from 'react'
-import {normalizeTheme,settingsClient as client,type SettingsState,type Fields} from './settings-client'
+import {normalizeAppearanceMode,normalizeTheme,settingsClient as client,type SettingsState,type Fields} from './settings-client'
 import './settings.css'
 import {
   BellIcon,
@@ -81,6 +81,7 @@ const localLabels:Record<string,string>={
 
 const OPTION_ITEMS:Record<string,[string,string][]>={
   theme:[['modern','现代 Modern'],['slate','岩灰 Slate']],
+  appearance_mode:[['light','浅色'],['dark','深色'],['system','跟随系统']],
   opacity:[['1','100%（不透明）'],['0.97','97%（微透）'],['0.92','92%（轻透）']],
   window_mode:[['desktop','桌面层（自动沉底）'],['pinned','始终置顶']],
   general_days:[['0','当天（0 天）'],['1','提前 1 天'],['3','提前 3 天']],
@@ -495,6 +496,17 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                         <div className="bento-card-head">
                           <h3>窗口外观</h3>
                         </div>
+                        <label className="setting-row">
+                          <span className="setting-label">外观模式</span>
+                          <select
+                            className="setting-select"
+                            name="appearance_mode"
+                            value={normalizeAppearanceMode(v.appearance.appearance_mode)}
+                            onChange={e=>applyAppearanceNow({appearance_mode:e.target.value})}
+                          >
+                            {OPTION_ITEMS.appearance_mode.map(([val,text])=><option key={val} value={val}>{text}</option>)}
+                          </select>
+                        </label>
                         <label className="setting-row">
                           <span className="setting-label">窗口透明度</span>
                           <select

@@ -1,7 +1,7 @@
 import {lazy,Profiler,Suspense,useCallback,useEffect,useLayoutEffect,useReducer,useRef,useState,type CSSProperties} from 'react'
 import {createRoot} from 'react-dom/client'
 import {View,type API,type Row} from './model'
-import {normalizeTheme,settingsClient,useAppearance} from './settings-client'
+import {applyInitialRootAppearance,settingsClient,useResolvedAppearance} from './settings-client'
 import {useCalendarKeys} from './shortcuts'
 import {CommandPanel} from './command-panel'
 import {SettingsEntry} from './settings-entry'
@@ -63,15 +63,8 @@ function App(){
   const compact=Boolean(window.compactShell)
   const layer=useWindowLayer()
   const {info,error:infoError}=useCompactInfo(view.ddlVersion,Boolean(m))
-  const prefs=useAppearance()
-  const theme=normalizeTheme(prefs?.theme??info?.theme)
+  const {prefs,theme,colorMode}=useResolvedAppearance(info?.theme)
   const agendaOpen=!compact||(prefs?.agenda_open??info?.agendaOpen??true)
-
-  useEffect(()=>{
-    document.documentElement.dataset.theme=theme
-    document.documentElement.dataset.colorMode='light'
-    document.documentElement.dataset.material='solid'
-  },[theme])
 
   useEffect(()=>{
     if(!compact)return
@@ -146,7 +139,7 @@ function App(){
     }
   }
 
-  return <main ref={management.root} {...management.handlers} data-color-mode="light" data-material="solid" className={compact?'compact':''} data-theme={theme} onKeyDown={e=>{
+  return <main ref={management.root} {...management.handlers} data-color-mode={colorMode} data-material="solid" className={compact?'compact':''} data-theme={theme} onKeyDown={e=>{
     if(!window.calendarSettings && compact && !(e.target instanceof Element && e.target.closest('dialog,input,textarea,select')) && ['PageUp','PageDown'].includes(e.key)){
       e.preventDefault();move(e.key==='PageUp'?-1:1)
     }
@@ -367,29 +360,21 @@ const Chat=lazy(()=>import('./chat'))
 const SettingsWindow=lazy(()=>import('./settings'))
 const Workspace=lazy(()=>import('./workspace'))
 function StandaloneChat(){
-  const appearance=useAppearance()
-  const theme=normalizeTheme(appearance?.theme)
+  const {theme,colorMode}=useResolvedAppearance()
   useEffect(()=>{
     document.title='disconnect' in window.bridge?'日历 AI 助理 · 实验档案':'日历 AI 助理 · 桌面月历'
-    document.documentElement.dataset.theme=theme
-    document.documentElement.dataset.colorMode='light'
-    document.documentElement.dataset.material='solid'
-  },[theme])
-  return <main className="workspace" data-theme={theme} data-color-mode="light" data-material="solid"><Suspense fallback={null}><Chat/></Suspense></main>
+  },[])
+  return <main className="workspace" data-theme={theme} data-color-mode={colorMode} data-material="solid"><Suspense fallback={null}><Chat/></Suspense></main>
 }
 function StandaloneSettings(){
-  const appearance=useAppearance()
-  const theme=normalizeTheme(appearance?.theme)
+  const {theme,colorMode}=useResolvedAppearance()
   const [date,setDate]=useState(()=>window.calendarSettings?.initialDate||today())
   useEffect(()=>{
     document.title='设置中心 · 桌面月历'
-    document.documentElement.dataset.theme=theme
-    document.documentElement.dataset.colorMode='light'
-    document.documentElement.dataset.material='solid'
-  },[theme])
+  },[])
   useEffect(()=>window.calendarSettings?.onDate?.(d=>setDate(d)),[])
   const close=useCallback(()=>{window.close()},[])
-  return <main className="standalone-settings-host" data-theme={theme} data-color-mode="light" data-material="solid">
+  return <main className="standalone-settings-host" data-theme={theme} data-color-mode={colorMode} data-material="solid">
     <Suspense fallback={null}><SettingsWindow standalone date={date} close={close}/></Suspense>
   </main>
 }
@@ -408,4 +393,5 @@ function Host(){
   if(!active)return null
   return host?.mode==='global'?<Suspense fallback={<p>正在打开工作台…</p>}><Workspace/></Suspense>:<App/>
 }
+applyInitialRootAppearance()
 createRoot(document.getElementById('root')!).render(<Profiler id="calendar" onRender={(_id,_phase,ms)=>{commits.reactMs+=ms}}><Host/></Profiler>)

@@ -2,10 +2,19 @@
 
 ACTIVE_THEME_NAMES = ('modern', 'slate')
 DEFAULT_THEME_NAME = 'modern'
+APPEARANCE_MODES = ('light', 'dark', 'system')
+DEFAULT_APPEARANCE_MODE = 'light'
 LEGACY_THEME_ALIASES = {'win7_aero': 'aero', 'gemini_reviewing': 'slate'}
 # Glass, Paper and Frutiger Aero all have light content surfaces.
 ARCHIVED_THEME_FALLBACKS = dict.fromkeys(('aero', 'paper', 'frutiger'), DEFAULT_THEME_NAME)
 SQLITE_UPGRADE_DECLINED = '.sqlite-upgrade-declined'
+
+
+def normalize_appearance_mode(value: object) -> str:
+    """Return a valid appearance mode without mutating stored data."""
+    if isinstance(value, str) and value in APPEARANCE_MODES:
+        return value
+    return DEFAULT_APPEARANCE_MODE
 
 
 def normalize_stored_theme_name(value: object) -> str:

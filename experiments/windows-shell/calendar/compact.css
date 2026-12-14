@@ -96,7 +96,7 @@
 }
 
 .compact .today-sub:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .compact > header nav {
@@ -167,7 +167,7 @@
 
 .compact .layer-pill[data-pinned="true"] {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent-border);
   font-weight: 600;
 }
@@ -465,11 +465,11 @@
 
 .compact .day[aria-current="date"]:not([aria-pressed="true"]) .day-num {
   background: var(--today-bg);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .compact .day[aria-current="date"]:not([aria-pressed="true"]) .day-num strong {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 650;
 }
 
@@ -853,7 +853,7 @@
 
 .segmented-kind button[aria-pressed="true"] {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent-border);
   font-weight: 600;
 }
@@ -1036,7 +1036,7 @@
   border: 1px solid var(--accent-border);
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--text-xs);
   font-weight: 600;
   white-space: nowrap;
@@ -1487,14 +1487,14 @@
 [data-theme="slate"].compact .layer-pill {
   background: transparent;
   border-color: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
 [data-theme="slate"].compact .layer-pill:hover {
   background: var(--accent-soft);
   border-color: transparent;
-  color: var(--accent-hover);
+  color: var(--accent-text);
 }
 
 [data-theme="slate"].compact .layer-pill[data-pinned="true"] {

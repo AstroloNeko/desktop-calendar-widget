@@ -85,9 +85,14 @@ async function one(count){
     `})
     if(settings||compact){
       await send('Page.addScriptToEvaluateOnNewDocument',{source:`
-        const appearanceListeners=new Set(),remoteListeners=new Set()
-        window.calendarSettings={onAppearance:f=>{appearanceListeners.add(f);return ()=>appearanceListeners.delete(f)},
-          onRemote:f=>{remoteListeners.add(f);return ()=>remoteListeners.delete(f)}}
+        const appearanceListeners=new Set(),remoteListeners=new Set(),systemColorListeners=new Set()
+        let systemColor='light'
+        window.calendarSettings={
+          onAppearance:f=>{appearanceListeners.add(f);return ()=>appearanceListeners.delete(f)},
+          onRemote:f=>{remoteListeners.add(f);return ()=>remoteListeners.delete(f)},
+          systemColorMode:()=>systemColor,
+          onSystemColorMode:f=>{systemColorListeners.add(f);return ()=>systemColorListeners.delete(f)}
+        }
         for(const method of ['settingsState','appearanceState','saveAppearance','saveReminders','holidayLabels','commandSearch']){
           const call=p=>new Promise((resolve,reject)=>{pending.set(++serial,{resolve,reject});rpc(JSON.stringify({id:serial,method,p:p||{}}))})
           if(method==='commandSearch')window.bridge[method]=call
@@ -96,8 +101,9 @@ async function one(count){
           }
           else window.calendarSettings[method]=call
         }
+        window.setMockSystemColor=mode=>{systemColor=mode;systemColorListeners.forEach(fn=>fn(mode))}
         window.remoteUpdate=()=>remoteListeners.forEach(fn=>fn({status:'离线检查完成'}))
-        window.listenerSizes=()=>[appearanceListeners.size,remoteListeners.size]
+        window.listenerSizes=()=>[appearanceListeners.size,remoteListeners.size,systemColorListeners.size]
       `})
     }
     if(chat){
@@ -137,11 +143,19 @@ async function one(count){
       const timelineRows=await evaluate("document.querySelectorAll('.axis-row').length")
       assert.ok(timelineRows<=32)
       if(settings){
-        await press('设置');await until("!!document.querySelector('dialog input[name=assistant_hotkey]')")
-        await press('远程');await until('listenerSizes()[1]===1')
-        await frame()
+        await press('设置');await until("!!document.querySelector('dialog select[name=appearance_mode]')")
         await evaluate("window.calendarMutations=0;window.observer=new MutationObserver(rs=>calendarMutations+=rs.length);observer.observe(document.querySelector('.work-center'),{subtree:true,childList:true,characterData:true,attributes:true});true")
         const base=calls.length
+        await evaluate("(()=>{const s=document.querySelector('dialog select[name=appearance_mode]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'dark');s.dispatchEvent(new Event('change',{bubbles:true}))})()")
+        await until("document.documentElement.dataset.colorMode==='dark'")
+        await evaluate("(()=>{const s=document.querySelector('dialog select[name=appearance_mode]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'system');s.dispatchEvent(new Event('change',{bubbles:true}))})()")
+        await until("document.querySelector('dialog select[name=appearance_mode]')?.value==='system' && document.documentElement.dataset.colorMode==='light'")
+        await evaluate("setMockSystemColor('dark');true")
+        await until("document.documentElement.dataset.colorMode==='dark'")
+        await evaluate("setMockSystemColor('light');true")
+        await until("document.documentElement.dataset.colorMode==='light'")
+        await press('远程');await until('listenerSizes()[1]===1')
+        await frame()
         await evaluate('remoteUpdate()');await frame()
         await press('提醒');await until("!!document.querySelector('input[name=time]')")
         await evaluate("document.querySelector('input[name=time]').value='11:22';document.querySelector('dialog form').requestSubmit()")

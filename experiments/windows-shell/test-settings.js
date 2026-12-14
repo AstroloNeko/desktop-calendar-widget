@@ -59,10 +59,15 @@ test('isolated settings, model, binding, commands and restore use the same runti
   const events=[]
   bridge.on('change',e=>events.push(e))
   let prefs=await state()
-  await save('saveAppearance',{theme:'slate',show_holidays:false})
+  assert.equal(prefs.appearance.appearance_mode,'light')
+  await save('saveAppearance',{theme:'slate',show_holidays:false,appearance_mode:'dark'})
   await assert.rejects(request('saveAppearance',{version:prefs.version,payload:'{"theme":"modern"}'}))
+  await assert.rejects(save('saveAppearance',{appearance_mode:'auto'}))
+  assert.equal((await request('appearanceState')).appearance_mode,'dark')
+  await save('saveAppearance',{appearance_mode:'system'})
   await assert.rejects(save('saveAppearance',{assistant_hotkey:'Ctrl+Alt+D'}))
   assert.equal((await request('appearanceState')).theme,'slate')
+  assert.equal((await request('appearanceState')).appearance_mode,'system')
   const secret='offline-fixture-string'
   prefs=await save('saveProvider',{api_key:secret})
   assert.equal(prefs.provider.hasKey,true)
@@ -119,6 +124,7 @@ test('isolated settings, model, binding, commands and restore use the same runti
   await assert.rejects(request('create',{title:'旧窗口写入',date:day,operation:'stale-create',cursor:stale}))
   assert.deepEqual((await request('day',{date:day})).items.map(r=>r.title),['搜索验收会议'])
   assert.equal((await request('appearanceState')).theme,'slate')
+  assert.equal((await request('appearanceState')).appearance_mode,'system')
   assert.equal((await state()).provider.hasKey,true)
 })
 

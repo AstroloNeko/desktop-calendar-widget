@@ -4,7 +4,7 @@ import {EventEmitter} from 'node:events'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 import {View} from './model.ts'
-import {normalizeTheme} from './settings-client.ts'
+import {normalizeAppearanceMode,normalizeTheme,resolveColorMode,subscribeAppearance} from './settings-client.ts'
 const cursor=(seq,session='a')=>({seq,session,epoch:'e',revision:{session,generation:seq}})
 const metrics={backendMs:0,scans:0,expansions:0,projections:0}
 const row={id:'a',order:0,title:'a',rank:2,kind:'general',days:[0,1],done:[],deadline:-1}
@@ -114,5 +114,34 @@ test('same-month reload preserves mounted month without blank flash while errors
 test('normalizeTheme resolves archived historical theme aliases without reviving archived styles',()=>{
   for(const legacy of ['modern','aero','win7_aero','paper','frutiger','',undefined])assert.equal(normalizeTheme(legacy),'modern')
   for(const slateId of ['slate','gemini_reviewing'])assert.equal(normalizeTheme(slateId),'slate')
+})
+
+test('normalizeAppearanceMode and resolveColorMode handle explicit and system modes',()=>{
+  for(const valid of ['light','dark','system'])assert.equal(normalizeAppearanceMode(valid),valid)
+  for(const invalid of ['auto','DARK','',undefined])assert.equal(normalizeAppearanceMode(invalid),'light')
+  assert.equal(resolveColorMode('light',true),'light')
+  assert.equal(resolveColorMode('dark',false),'dark')
+  assert.equal(resolveColorMode('system',false),'light')
+  assert.equal(resolveColorMode('system',true),'dark')
+})
+
+test('subscribeAppearance prevents stale appearanceState response from overwriting live push',async()=>{
+  const listeners=new Set()
+  let resolveInitial
+  const api={
+    onAppearance(fn){listeners.add(fn);return ()=>listeners.delete(fn)},
+    appearanceState:()=>new Promise(resolve=>{resolveInitial=resolve})
+  }
+  const base={keyboard_hotkeys:{},theme:'modern',appearance_mode:'light',opacity:1,agenda_open:true,show_holidays:true,window_mode:'desktop',global_pinned:false,global_view_hotkey:'',assistant_hotkey:''}
+  const seen=[]
+  const off=subscribeAppearance(api,async()=>{},v=>seen.push(v))
+  await Promise.resolve()
+  const pushed={...base,appearance_mode:'dark',theme:'slate'}
+  for(const fn of listeners)fn(pushed)
+  resolveInitial({...base,appearance_mode:'light',theme:'modern'})
+  await Promise.resolve();await Promise.resolve()
+  assert.deepEqual(seen,[pushed])
+  off()
+  assert.equal(listeners.size,0)
 })
 

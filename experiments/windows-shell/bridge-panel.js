@@ -33,7 +33,59 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   let settingsWindow
   let connecting
   let firstConnection
+  let preloadedAppearance = null
+  let cancelSettingsReveal = null
+  let cancelChatReveal = null
+  const bgCache = new WeakMap()
   let maintaining=false, settingsBusy=false
+  function appearanceArgs(state) {
+    if (!state) return []
+    return [
+      '--initial-theme=' + state.theme,
+      '--initial-appearance-mode=' + state.appearanceMode,
+      '--initial-color-mode=' + state.colorMode,
+      '--initial-system-mode=' + state.systemColorMode,
+    ]
+  }
+  function setChildBgIfChanged(win, bg) {
+    if (!win || win.isDestroyed() || typeof win.setBackgroundColor !== 'function') return
+    if (bgCache.get(win) === bg) return
+    bgCache.set(win, bg)
+    win.setBackgroundColor(bg)
+  }
+  function revealWhenReady(win) {
+    let settled = false
+    let timer = null
+    const clear = () => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      win.removeListener('ready-to-show', showNow)
+      win.removeListener('show', clear)
+      win.removeListener('hide', clear)
+      win.removeListener('close', clear)
+      win.removeListener('closed', clear)
+      if (!win.isDestroyed()) win.webContents?.removeListener?.('did-fail-load', showNow)
+    }
+    const showNow = () => {
+      if (settled || maintaining || shellSettings?.isClosing?.() || win.isDestroyed()) {
+        clear()
+        return
+      }
+      clear()
+      win.show()
+      win.focus()
+    }
+    win.once('ready-to-show', showNow)
+    win.once('show', clear)
+    win.once('hide', clear)
+    win.once('close', clear)
+    win.once('closed', clear)
+    win.webContents?.on?.('did-fail-load', showNow)
+    timer = setTimeout(showNow, 1500)
+    timer.unref?.()
+    return clear
+  }
   function publish(channel, data) {
     if(chatWindow && !chatWindow.isDestroyed())chatWindow.webContents.send(channel,data)
     if(settingsWindow && !settingsWindow.isDestroyed())settingsWindow.webContents.send(channel,data)
@@ -171,7 +223,8 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
         firstConnection = undefined
         connecting = start.then(async hello=>{
           if(shellSettings){
-            const {appearance}=await bridge.request('settingsState')
+            const appearance=preloadedAppearance ?? (await bridge.request('appearanceState'))
+            preloadedAppearance=null
             shellSettings.apply(appearance)
             shellSettings.restore(await bridge.request('windowGeometry'))
             shellSettings.start(appearance)
@@ -216,6 +269,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       throw error
     }
     finally{
+      preloadedAppearance = null
       try{await bridge.stop()}finally{
         maintaining=false
         for(const win of [compact,globalWindow,chatWindow,settingsWindow,panel,calendar])if(win&&!win.isDestroyed())win.webContents.reload()
@@ -224,32 +278,55 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   }
   function openSettings(date,batch) {
     if(settingsWindow && !settingsWindow.isDestroyed()){
+      cancelSettingsReveal?.()
       if(date)settingsWindow.webContents.send('settings-date',date)
       if(batch)settingsWindow.webContents.send('notification-target',{kind:'batch',key:batch})
       if(settingsWindow.isMinimized())settingsWindow.restore()
       settingsWindow.show();settingsWindow.focus();return
     }
-    settingsWindow=new BrowserWindow({title:'设置中心 · 桌面月历',icon:windowIcon,width:820,height:640,minWidth:680,minHeight:500,frame:false,backgroundColor:'#f5f4ef',
+    const appState = shellSettings?.windowAppearance?.()
+    const bg = appState?.backgroundColor || '#f3f1ec'
+    settingsWindow=new BrowserWindow({title:'设置中心 · 桌面月历',icon:windowIcon,width:820,height:640,minWidth:680,minHeight:500,frame:false,show:false,backgroundColor:bg,
       webPreferences:{preload:path.join(__dirname,'bridge-preload.js'),sandbox:true,
-        contextIsolation:true,nodeIntegration:false,additionalArguments:[preloadMode,'--settings-client',...(date?['--settings-date='+date]:[]),...(batch?['--reminder-batch='+batch]:[])]}})
+        contextIsolation:true,nodeIntegration:false,additionalArguments:[preloadMode,'--settings-client',...(date?['--settings-date='+date]:[]),...(batch?['--reminder-batch='+batch]:[]),...appearanceArgs(appState)]}})
+    bgCache.set(settingsWindow,bg)
     settingsWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}))
     settingsWindow.webContents.on('will-navigate',event=>event.preventDefault())
-    settingsWindow.on('closed',()=>{settingsWindow=null})
+    settingsWindow.on('closed',()=>{cancelSettingsReveal?.();cancelSettingsReveal=null;settingsWindow=null})
+    cancelSettingsReveal = revealWhenReady(settingsWindow)
     settingsWindow.loadFile(calendarFile)
   }
   function openChat(sid) {
-      if(chatWindow){if(sid)chatWindow.webContents.send('agent-session',sid);if(chatWindow.isMinimized())chatWindow.restore();chatWindow.show();chatWindow.focus();return}
-      chatWindow=new BrowserWindow({title:product?'日历 AI 助理 · 桌面月历':'日历 AI 助理 · 实验档案',icon:windowIcon,width:600,height:720,
+      if(chatWindow && !chatWindow.isDestroyed()){cancelChatReveal?.();if(sid)chatWindow.webContents.send('agent-session',sid);if(chatWindow.isMinimized())chatWindow.restore();chatWindow.show();chatWindow.focus();return}
+      const appState = shellSettings?.windowAppearance?.()
+      const bg = appState?.backgroundColor || '#f3f1ec'
+      chatWindow=new BrowserWindow({title:product?'日历 AI 助理 · 桌面月历':'日历 AI 助理 · 实验档案',icon:windowIcon,width:600,height:720,show:false,backgroundColor:bg,
         webPreferences:{preload:path.join(__dirname,'bridge-preload.js'),sandbox:true,
-          contextIsolation:true,nodeIntegration:false,additionalArguments:[preloadMode,'--agent-client',...(sid?['--agent-session='+sid]:[])]}})
+          contextIsolation:true,nodeIntegration:false,additionalArguments:[preloadMode,'--agent-client',...(sid?['--agent-session='+sid]:[]),...appearanceArgs(appState)]}})
+      bgCache.set(chatWindow,bg)
       chatWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}))
       chatWindow.webContents.on('will-navigate',event=>event.preventDefault())
-      chatWindow.on('closed',()=>{chatWindow=null})
+      chatWindow.on('closed',()=>{cancelChatReveal?.();cancelChatReveal=null;chatWindow=null})
+      cancelChatReveal = revealWhenReady(chatWindow)
       chatWindow.loadFile(calendarFile)
     }
+  async function prepareStartup() {
+    if (!bridge.online && !firstConnection) firstConnection = await bridge.start()
+    preloadedAppearance = await bridge.request('appearanceState')
+    shellSettings?.seedAppearance?.(preloadedAppearance)
+    return preloadedAppearance
+  }
   return {
+    prepareStartup,
     async prepareProduct() {
-      if(product) firstConnection = await bridge.start()
+      if(product) await prepareStartup()
+    },
+    syncWindowBackgrounds(bg) {
+      setChildBgIfChanged(settingsWindow, bg)
+      setChildBgIfChanged(chatWindow, bg)
+    },
+    publishSystemColorMode(mode) {
+      publish('system-color-mode', mode)
     },
     openChat,
     openSettings,
@@ -279,6 +356,9 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
     },
     get running() { return Boolean(bridge.child) },
     stop: async geometry => {
+      cancelSettingsReveal?.();cancelSettingsReveal=null
+      cancelChatReveal?.();cancelChatReveal=null
+      preloadedAppearance = null
       try{if(geometry&&bridge.online)await bridge.request('saveGeometry',{geometry})}
       finally{await bridge.stop()}
     }

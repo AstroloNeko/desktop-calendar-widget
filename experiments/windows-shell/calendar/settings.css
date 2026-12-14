@@ -134,7 +134,7 @@ main.standalone-settings-host {
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
-  color: var(--accent);
+  color: var(--accent-text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -197,7 +197,7 @@ main.standalone-settings-host {
 
 .settings-center .settings-sidebar .settings-nav-item[aria-pressed="true"] {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: transparent;
   font-weight: 600;
 }
@@ -215,7 +215,7 @@ main.standalone-settings-host {
 
 .settings-center .settings-sidebar .settings-nav-item[aria-pressed="true"]:hover:not(:disabled) {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .settings-center .settings-nav-icon {
@@ -225,7 +225,7 @@ main.standalone-settings-host {
 
 .settings-center .settings-sidebar .settings-nav-item[aria-pressed="true"] .settings-nav-icon {
   opacity: 1;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .settings-center .settings-main {
@@ -746,7 +746,7 @@ main.standalone-settings-host {
 .settings-center .date-pill-btn[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: var(--accent-border);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -904,7 +904,7 @@ main.standalone-settings-host {
 .settings-center .status-pill[data-tone="accent"] {
   background: var(--accent-soft);
   border-color: var(--accent-border);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .settings-center .status-pill[data-tone="warn"] {
@@ -1171,7 +1171,7 @@ main.standalone-settings-host {
 }
 
 .settings-center .metric-tile[data-tone="accent"] strong {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .settings-center .reminder-table-wrap {
@@ -1271,7 +1271,7 @@ main.standalone-settings-host {
 }
 
 .settings-center .remote-hero-title[data-tone="accent"] {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .settings-center .remote-hero-title[data-tone="danger"] {
@@ -1529,7 +1529,7 @@ main.standalone-settings-host {
 }
 
 .settings-center .settings-status[data-tone="accent"] {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .settings-center .settings-status[data-tone="warn"] {
@@ -1611,7 +1611,7 @@ main.standalone-settings-host {
 
 .command-palette .palette-tabs .palette-tab[aria-pressed="true"] {
   background: var(--surface-card);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent-border);
   font-weight: 650;
   box-shadow: var(--shadow-card);
@@ -1794,7 +1794,7 @@ main.standalone-settings-host {
 .command-palette .palette-item[data-active="true"] .palette-item-enter,
 .command-palette .palette-item:hover .palette-item-enter {
   opacity: 1;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .command-palette .palette-empty {

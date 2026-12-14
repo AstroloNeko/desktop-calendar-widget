@@ -98,3 +98,159 @@ test('only successful staged updater spawn requests exit',async()=>{
   assert.deepEqual([...calls[1].args],['--archive','verified.zip','--install-dir',process.cwd(),'--pid','123','--executable','DesktopCalendar.exe'])
   assert.equal(calls[2],'quit')
 })
+
+test('Main syncs nativeTheme, Solid window backgrounds, system mode, and cleans listener on quit',async()=>{
+  const calls=[]
+  const created=[]
+  let osDark=false,themeSource='system'
+  const nativeTheme=new (class extends EventEmitter{
+    get themeSource(){return themeSource}
+    set themeSource(v){themeSource=v}
+    get shouldUseDarkColors(){return themeSource==='system'?osDark:themeSource==='dark'}
+  })()
+  const app=Object.assign(new EventEmitter(),{
+    isPackaged:true,setName(){},setPath(){},setAppUserModelId(){},requestSingleInstanceLock:()=>true,
+    isReady:()=>true,whenReady:()=>new Promise(()=>{}),quit:()=>calls.push('quit')
+  })
+  class Tray extends EventEmitter{
+    setContextMenu(menu){this.menu=menu}
+    destroy(){calls.push('tray-destroy')}
+  }
+  class MockWindow extends EventEmitter{
+    constructor(opts){
+      super()
+      this.opts=opts
+      this.bgCalls=[]
+      this.boundsCalls=[]
+      this.topCalls=[]
+      this.opacityCalls=[]
+      this.destroyed=false
+      this.alwaysOnTop=false
+      this.opacity=1
+      this.webContents={setWindowOpenHandler(){},on(){},send:(ch,data)=>calls.push({send:ch,data})}
+      created.push(this)
+    }
+    loadFile(){return Promise.resolve()}
+    setAlwaysOnTop(v){this.alwaysOnTop=v;this.topCalls.push(v)}
+    isAlwaysOnTop(){return this.alwaysOnTop}
+    setOpacity(v){this.opacity=v;this.opacityCalls.push(v)}
+    getOpacity(){return this.opacity}
+    setBackgroundColor(bg){this.bgCalls.push(bg)}
+    setResizable(){}
+    setBounds(b){this.boundsCalls.push(b)}
+    getBounds(){return {x:0,y:0,width:372,height:696}}
+    getSize(){return [372,696]}
+    isVisible(){return true}
+    isMinimized(){return false}
+    isFocused(){return false}
+    show(){}
+    showInactive(){}
+    hide(){}
+    hookWindowMessage(){}
+    getNativeWindowHandle(){return Buffer.alloc(8,1)}
+    isDestroyed(){return this.destroyed}
+  }
+  const initialPrefs={
+    theme:'modern',appearance_mode:'dark',window_mode:'desktop',opacity:1,
+    agenda_open:true,show_holidays:true,global_pinned:false,
+    assistant_hotkey:'',global_view_hotkey:'',keyboard_hotkeys:{}
+  }
+  const childBgs=[],systemPushes=[]
+  const mockPanel={
+    prepareProduct:async()=>{shellRef.seedAppearance(initialPrefs);return initialPrefs},
+    attachCompact(){},attachGlobal(){},
+    syncWindowBackgrounds:bg=>childBgs.push(bg),
+    publishSystemColorMode:m=>systemPushes.push(m),
+    running:false
+  }
+  let shellRef
+  const electron={app,BrowserWindow:MockWindow,Tray,Menu:{buildFromTemplate:items=>items},nativeTheme,
+    nativeImage:{createFromPath:()=>({})},powerMonitor:new EventEmitter(),
+    globalShortcut:{unregisterAll:()=>calls.push('unregister')},
+    ipcMain:{on(){},handle(){}},
+    screen:Object.assign(new EventEmitter(),{getAllDisplays:()=>[{workArea:{x:0,y:0,width:1920,height:1080}}],
+      getDisplayMatching:()=>({id:1,scaleFactor:1,workArea:{x:0,y:0,width:1920,height:1080}}),
+      dipToScreenPoint:p=>p})}
+  const modules={
+    electron,'./package.json':{main:'product-main.js'},
+    'node:path':path,'node:os':{release:()=>'10.0.22631'},'node:fs':{mkdirSync(){},existsSync:()=>false,readFileSync:()=>'{}',writeFileSync(){},appendFileSync(){}},
+    'node:child_process':{execFile:(_f,_a,_o,cb)=>{cb?.(null,'{}','');return {kill(){}}},spawn:()=>Object.assign(new EventEmitter(),{unref(){}})},
+    './shortcut-bindings':{shortcutBindings:()=>({prepare:()=>({commit(){}}),current:()=>({})})},
+    './tray-badge':{createTrayBadgeController:()=>({initialIcon(){},attachTray(){}})},
+    './instance-guard':{reserveApplication:async()=>()=>{}},
+    './bridge-panel':{bridgePanel:(_r,_c,_a,ss)=>{shellRef=ss;return mockPanel}}
+  }
+  const ctx=vm.createContext({__dirname:path.resolve(process.env.RC_BRIDGE_TEST_DIR || __dirname),
+    require:id=>{assert.ok(Object.hasOwn(modules,id),id);return modules[id]},
+    process:{platform:'win32',pid:123,execPath:path.resolve('DesktopCalendar.exe'),versions:{electron:'45.5.0'},
+      resourcesPath:'resources',argv:['--compact'],env:{APPDATA:'synthetic'}},clearTimeout,setTimeout,setImmediate,Buffer})
+  vm.runInContext(readFileSync(path.join(process.env.RC_BRIDGE_TEST_DIR || __dirname,'main.js'),'utf8'),ctx)
+  const run=source=>vm.runInContext(source,ctx)
+  await run('start()')
+  assert.equal(created.length,2)
+  for(const w of created){
+    assert.equal(w.opts.backgroundColor,'#1e1d1a')
+    assert.ok(w.opts.webPreferences.additionalArguments.includes('--initial-theme=modern'))
+    assert.ok(w.opts.webPreferences.additionalArguments.includes('--initial-appearance-mode=dark'))
+    assert.ok(w.opts.webPreferences.additionalArguments.includes('--initial-color-mode=dark'))
+    assert.ok(!JSON.stringify(w.opts.webPreferences.additionalArguments).includes('hotkey'))
+  }
+  assert.equal(nativeTheme.listenerCount('updated'),1)
+
+  const [compactWin,globalWin]=created
+  for(const w of created){w.bgCalls.length=0;w.boundsCalls.length=0;w.topCalls.length=0;w.opacityCalls.length=0}
+  childBgs.length=0;systemPushes.length=0
+
+  // Verify 4 Solid quadrant backgrounds via shellSettings.apply
+  shellRef.apply({...initialPrefs,theme:'modern',appearance_mode:'light'})
+  assert.equal(compactWin.bgCalls.at(-1),'#f3f1ec')
+  shellRef.apply({...initialPrefs,theme:'slate',appearance_mode:'light'})
+  assert.equal(compactWin.bgCalls.at(-1),'#f1f5f9')
+  shellRef.apply({...initialPrefs,theme:'slate',appearance_mode:'dark'})
+  assert.equal(compactWin.bgCalls.at(-1),'#141c2b')
+
+  // Manual dark -> system while OS is light restores themeSource & pushes 'light'
+  osDark=false
+  systemPushes.length=0
+  shellRef.apply({...initialPrefs,theme:'modern',appearance_mode:'system'})
+  assert.equal(themeSource,'system')
+  assert.equal(compactWin.bgCalls.at(-1),'#f3f1ec')
+  assert.deepEqual(systemPushes,['light'])
+
+  // OS switches to dark while in system -> updates ONLY backgrounds + readonly push (no bounds/pin/opacity)
+  for(const w of created){w.bgCalls.length=0;w.boundsCalls.length=0;w.topCalls.length=0;w.opacityCalls.length=0}
+  childBgs.length=0;systemPushes.length=0
+  osDark=true
+  nativeTheme.emit('updated')
+  assert.deepEqual(compactWin.bgCalls,['#1e1d1a'])
+  assert.deepEqual(globalWin.bgCalls,['#1e1d1a'])
+  assert.deepEqual(childBgs,['#1e1d1a'])
+  assert.deepEqual(systemPushes,['dark'])
+  assert.deepEqual(compactWin.boundsCalls,[])
+  assert.deepEqual(compactWin.topCalls,[])
+  assert.deepEqual(compactWin.opacityCalls,[])
+
+  // Duplicate same-value OS event is deduplicated
+  nativeTheme.emit('updated')
+  assert.equal(compactWin.bgCalls.length,1)
+  assert.equal(systemPushes.length,1)
+
+  // Manual mode ignores OS events & destroyed windows are skipped safely
+  shellRef.apply({...initialPrefs,theme:'slate',appearance_mode:'light'})
+  compactWin.bgCalls.length=0;systemPushes.length=0
+  osDark=false
+  nativeTheme.emit('updated')
+  assert.deepEqual(compactWin.bgCalls,[])
+  assert.deepEqual(systemPushes,[])
+
+  globalWin.destroyed=true
+  shellRef.apply({...initialPrefs,theme:'slate',appearance_mode:'system'})
+  osDark=true
+  nativeTheme.emit('updated')
+  assert.equal(compactWin.bgCalls.at(-1),'#141c2b')
+
+  app.emit('before-quit',{preventDefault(){}})
+  await new Promise(r=>setImmediate(r))
+  app.emit('before-quit',{preventDefault(){}})
+  assert.equal(nativeTheme.listenerCount('updated'),0)
+})

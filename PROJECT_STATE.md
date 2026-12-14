@@ -2,6 +2,16 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
+## M2-A2 · 2026-12-14
+
+Neon 在 `e8a2a5b`（`M2-A1`）基线上完成 **M2-A2：明暗模式持久化、原生窗口外观同步、隐藏重挂恢复与最小设置入口**，尚未进入 M2-B（等待人工视觉/窗口验收及后续授权）。保留用户原有 `.gitignore` 修改，保持 SQLite Schema v1、Compact 几何（372 × 498/696 DIP）与 `Solid` 正式材质不变，未修改正式版本、未新增依赖、未推送或发布。修改前原件保存在 `build/m2-a2-backup/`。
+
+- **Python 持久化与兼容边界**：[desktop_preferences.py](desktop_preferences.py) 新增 `APPEARANCE_MODES = ('light', 'dark', 'system')`、`DEFAULT_APPEARANCE_MODE = 'light'` 与 `normalize_appearance_mode`，[calendar_core.py](calendar_core.py) 与 [bridge_settings.py](desktop_calendar/bridge_settings.py) 对缺失字段兼容、非法提交拒绝、损坏库只读回落 `'light'`；`system` 仅保存 `'system'`，系统深浅切换零持久化。
+- **Electron 原生外观、启动预读与生命周期同步**：[main.js](experiments/windows-shell/main.js) 建立四象限 `WINDOW_BACKGROUNDS`、`WeakMap` 去重、按需 `nativeTheme` 监听与 `before-quit` 清理、`syncNativeThemeSource` 以及开发/正式双路 `prepareStartup` / `prepareProduct` 启动预读（`bridge-panel` 在首次 `connect` 单次消费 `preloadedAppearance` 替代全量 `settingsState`，净增 Python IPC 为 0）。[bridge-panel.js](experiments/windows-shell/bridge-panel.js) 为独立设置/AI 窗口补充 `ready-to-show` / `did-fail-load` / 1500ms 兜底与提前关闭/隐藏/退出定时器清理。
+- **隐藏重挂恢复与防竞态状态镜像**：[bridge-preload.js](experiments/windows-shell/bridge-preload.js) 解析最小白名单 `--initial-*` 启动参数并在 preload 持久维护 `system-color-mode` / `appearance-change` 实时镜像（`currentAppearanceHint`、`systemColorMode`、`onSystemColorMode`），保证 Compact / Global 隐藏卸载 React 后重新显示仍读取最新外观与系统深浅，无额外 Python 查询。
+- **React 解析 Hook、设置入口与深色可读性修复**：[settings-client.ts](experiments/windows-shell/calendar/settings-client.ts)、[app.tsx](experiments/windows-shell/calendar/app.tsx)、[workspace.tsx](experiments/windows-shell/calendar/workspace.tsx) 统一挂载 `applyInitialRootAppearance`、`useResolvedAppearance` 与单调 `seq` 竞态保护；[settings.tsx](experiments/windows-shell/calendar/settings.tsx) 新增「外观 → 窗口外观」（浅色 / 深色 / 跟随系统，不修改 `WindowMenu`）；[settings.css](experiments/windows-shell/calendar/settings.css)、[compact.css](experiments/windows-shell/calendar/compact.css)、[workspace.css](experiments/windows-shell/calendar/workspace.css) 将前景色 `var(--accent)` 对齐为 `var(--accent-text)`。
+- **离线验证与已知基线差异**：Python L1/L2（`test_ui_theme.py`、`test_bridge_runtime.py`、`test_calendar_repository_contract.py`）**40/40 通过**；Node `test-bridge-modes.js` **7/7 通过**、`test-settings.js` + `test-bridge.js` **13/13 通过**、`test-product-main.js` **4/5 通过**（新增 `Main syncs nativeTheme...` 与另 3 项通过；基线既有 `test-product-main.js:77` 因 `db2da0e` 后仍以 `getBounds: () => ({})` 模拟旧坐标而报 `x: NaN, y: NaN`，本阶段未改 `resizeCompact` 与该旧用例）。前端 `npm.cmd run build`（42 模块，651 ms）、`vite build --mode product`（41 模块，597 ms）、`model/day/tailwind.test.mjs` **14/14 通过**，`bench.mjs --compact 100` 与 `bench.mjs --settings 100` 通过（selection `p50=16.7ms`, `dom=489`, `pythonIdlePercent=0`, `calendarRequests=0`, `hiddenListeners=0`）。真实 Electron 冷启动闪白、Windows 系统深浅联动、隐藏唤起及未重构页面整体深色验收待人工 L4 核验。
+
 ## M2-A1 · 2026-12-14
 
 Neon 在 `63d710f`（最后产品代码 `db2da0e`）基线上完成 **M2-A1：统一设计 Token 与共享组件验证**，尚未进入 M2-A2（等待单独授权）。保留用户原有 `.gitignore` 修改，未修改正式版本、Python 业务层、Electron Main 或其他页面，未推送或发布。修改前原件与差异备份保存在 `build/m2-a1-backup/`。

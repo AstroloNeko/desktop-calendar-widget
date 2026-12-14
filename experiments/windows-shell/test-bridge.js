@@ -173,7 +173,7 @@ test('Main IPC routes reject other frames and paths; panel reload obtains curren
   }
   const mod = {exports:{}}
   const code = await fs.readFile(path.join(__dirname,'bridge-panel.js'),'utf8')
-  vm.runInNewContext(code, {module:mod,__dirname,require:name=>name==='electron' ?
+  vm.runInNewContext(code, {module:mod,__dirname,setTimeout,clearTimeout,require:name=>name==='electron' ?
     {BrowserWindow:MockWindow,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)}} : require(name)})
   const hotkeys=[]
   const panel = mod.exports.bridgePanel(folder,key=>hotkeys.push(key),true)

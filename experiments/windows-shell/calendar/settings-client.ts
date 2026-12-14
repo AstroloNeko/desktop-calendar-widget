@@ -1,7 +1,14 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useLayoutEffect,useState} from 'react'
 
+export type AppearanceMode='light'|'dark'|'system'
+export type ColorMode='light'|'dark'
+export interface AppearanceHint {
+  theme:'modern'|'slate'
+  appearance_mode:AppearanceMode
+  color_mode:ColorMode
+}
 export interface Appearance {
-  keyboard_hotkeys:Record<string,string>;theme:string;opacity:number;agenda_open:boolean;show_holidays:boolean;window_mode:string;global_pinned:boolean
+  keyboard_hotkeys:Record<string,string>;theme:string;appearance_mode:AppearanceMode;opacity:number;agenda_open:boolean;show_holidays:boolean;window_mode:string;global_pinned:boolean
   global_view_hotkey:string;assistant_hotkey:string
 }
 export type Fields=Record<string,string|boolean|number>
@@ -36,6 +43,9 @@ interface SettingsAPI {
   remoteCheck():Promise<boolean>;providerCheck():Promise<boolean>;manageFile(p:{action:string}):Promise<boolean>
   holidayLabels(p:{date:string}):Promise<Record<string,string>>
   onAppearance(fn:(prefs:Appearance)=>void):()=>void;onRemote(fn:(data:{status:string})=>void):()=>void
+  currentAppearanceHint?():AppearanceHint|null
+  systemColorMode?():ColorMode
+  onSystemColorMode?(fn:(mode:ColorMode)=>void):()=>void
   standalone?:boolean
   onNotification?(fn:(action:{kind:'event';date:string;id:string}|{kind:'batch';key:string})=>void):()=>void
   initialDate?:string
@@ -80,15 +90,99 @@ export function normalizeTheme(id?:string):'modern'|'slate'{
   return id==='slate'||id==='gemini_reviewing'?'slate':'modern'
 }
 
+export function normalizeAppearanceMode(mode?:string):AppearanceMode{
+  return mode==='dark'||mode==='system'?mode:'light'
+}
+
+export function resolveColorMode(mode:AppearanceMode,systemDark:boolean):ColorMode{
+  return mode==='system'?(systemDark?'dark':'light'):mode
+}
+
+export function applyRootAppearance(theme:'modern'|'slate',colorMode:ColorMode){
+  if(typeof document==='undefined')return
+  const root=document.documentElement
+  root.dataset.theme=theme
+  root.dataset.colorMode=colorMode
+  root.dataset.material='solid'
+}
+
+export function applyInitialRootAppearance(){
+  if(typeof window==='undefined')return
+  const hint=window.calendarSettings?.currentAppearanceHint?.()
+  if(!hint)return
+  const theme=normalizeTheme(hint.theme)
+  const mode=normalizeAppearanceMode(hint.appearance_mode)
+  const sysDark=window.calendarSettings?.systemColorMode?.()==='dark'
+  const colorMode=mode==='system'?(window.calendarSettings?.systemColorMode? (sysDark?'dark':'light') : hint.color_mode):mode
+  applyRootAppearance(theme,colorMode)
+}
+
+export function subscribeAppearance(
+  api:Pick<SettingsAPI,'appearanceState'|'onAppearance'>,
+  connect:()=>Promise<unknown>,
+  onValue:(prefs:Appearance)=>void
+){
+  let active=true,seq=0
+  const off=api.onAppearance(value=>{
+    seq++
+    if(active)onValue(value)
+  })
+  const seen=seq
+  void connect().then(()=>api.appearanceState()).then(value=>{
+    if(active&&seq===seen)onValue(value)
+  }).catch(()=>{})
+  return ()=>{active=false;off()}
+}
+
 export function useAppearance(){
   const [prefs,set]=useState<Appearance>()
   useEffect(()=>{
     const api=window.calendarSettings
     if(!api)return
-    let active=true,changed=false
-    const off=api.onAppearance(value=>{changed=true;set(value)})
-    window.bridge.connect().then(()=>api.appearanceState()).then(value=>{if(active&&!changed)set(value)}).catch(()=>{})
-    return ()=>{active=false;off()}
+    return subscribeAppearance(api,()=>window.bridge.connect(),set)
   },[])
   return prefs
+}
+
+export function useSystemDark():boolean{
+  const [dark,setDark]=useState<boolean>(()=>{
+    if(typeof window==='undefined')return false
+    const api=window.calendarSettings
+    if(api?.systemColorMode)return api.systemColorMode()==='dark'
+    return typeof window.matchMedia==='function'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false
+  })
+  useEffect(()=>{
+    const api=window.calendarSettings
+    if(api?.onSystemColorMode){
+      if(api.systemColorMode)setDark(api.systemColorMode()==='dark')
+      return api.onSystemColorMode(mode=>setDark(mode==='dark'))
+    }
+    if(typeof window.matchMedia!=='function')return
+    const media=window.matchMedia('(prefers-color-scheme: dark)')
+    setDark(media.matches)
+    const onChange=(e:MediaQueryListEvent)=>setDark(e.matches)
+    media.addEventListener('change',onChange)
+    return ()=>media.removeEventListener('change',onChange)
+  },[])
+  return dark
+}
+
+export function useResolvedAppearance(fallbackTheme?:string){
+  const prefs=useAppearance()
+  const systemDark=useSystemDark()
+  const hint=typeof window!=='undefined'?window.calendarSettings?.currentAppearanceHint?.():null
+  const theme=normalizeTheme(prefs?.theme??hint?.theme??fallbackTheme)
+  const appearanceMode=normalizeAppearanceMode(prefs?.appearance_mode??hint?.appearance_mode)
+  const hasSystemBridge=typeof window!=='undefined'&&Boolean(window.calendarSettings?.systemColorMode||(typeof window.matchMedia==='function'))
+  const colorMode=prefs
+    ? resolveColorMode(appearanceMode,systemDark)
+    : hint
+      ? (appearanceMode==='system'?(hasSystemBridge?(systemDark?'dark':'light'):hint.color_mode):appearanceMode)
+      : resolveColorMode(appearanceMode,systemDark)
+  useLayoutEffect(()=>{
+    applyRootAppearance(theme,colorMode)
+  },[theme,colorMode])
+  return {prefs,theme,appearanceMode,colorMode,systemDark}
 }

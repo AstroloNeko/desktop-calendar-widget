@@ -10,7 +10,12 @@ from pathlib import Path
 from typing import Any, Callable, Collection, Optional
 
 from holiday_data import is_workday as system_is_workday
-from desktop_preferences import DEFAULT_THEME_NAME, normalize_stored_theme_name
+from desktop_preferences import (
+    DEFAULT_APPEARANCE_MODE,
+    DEFAULT_THEME_NAME,
+    normalize_appearance_mode,
+    normalize_stored_theme_name,
+)
 from habit_schedule import habit_scheduled_on, normalize_schedule, rule_on, preserve_schedule_history
 from copy import deepcopy
 from data_compat import DATA_SCHEMA_VERSION, DataCompatibilityError
@@ -385,6 +390,7 @@ class DDLListGroups:
 
 DEFAULT_SETTINGS = {
     "theme": DEFAULT_THEME_NAME,
+    "appearance_mode": DEFAULT_APPEARANCE_MODE,
     "window_mode": "desktop",
     "view_mode": "compact",
     "compact_geometry": None,
@@ -485,6 +491,7 @@ class Store:
             if isinstance(settings, dict):
                 self.settings.update(settings)
             self.settings["theme"] = normalize_stored_theme_name(self.settings.get("theme"))
+            self.settings["appearance_mode"] = normalize_appearance_mode(self.settings.get("appearance_mode"))
             # Migrate the first prototype's settings without changing the data.
             if "topmost" in settings and "window_mode" not in settings:
                 # The redesigned gadget intentionally defaults to the desktop layer,

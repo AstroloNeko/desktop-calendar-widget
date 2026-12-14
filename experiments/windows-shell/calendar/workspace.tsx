@@ -9,7 +9,7 @@ import {useCalendarKeys} from './shortcuts'
 import {CommandPanel} from './command-panel'
 import {SettingsEntry} from './settings-entry'
 import {WindowMenu} from './compact'
-import {normalizeTheme,useAppearance,settingsClient} from './settings-client'
+import {settingsClient,useResolvedAppearance} from './settings-client'
 import {
   CalendarGridIcon,
   CheckIcon,
@@ -203,15 +203,11 @@ export default function Workspace(){
     }
     setSettingsOpen(true)
   },[date])
-  const prefs=useAppearance()
+  const {prefs,theme,colorMode}=useResolvedAppearance(settings?.theme)
   useCalendarKeys(prefs,date,navigate,move,()=>management.open('event'),management.runHistory)
-  const theme=normalizeTheme(prefs?.theme||settings?.theme)
   useEffect(()=>{
     if(!('disconnect' in window.bridge))document.title='桌面月历 · 全局工作台'
-    document.documentElement.dataset.theme=theme
-    document.documentElement.dataset.colorMode='light'
-    document.documentElement.dataset.material='solid'
-  },[theme])
+  },[])
 
   const [yearPart,monthPart]=month.split('-')
   const monthHeading=`${yearPart}年 ${Number(monthPart)}月`
@@ -263,7 +259,7 @@ export default function Workspace(){
     </div>
   </>
 
-  return <main ref={management.root} {...management.handlers} data-color-mode="light" data-material="solid" className="workspace" data-theme={theme}>
+  return <main ref={management.root} {...management.handlers} data-color-mode={colorMode} data-material="solid" className="workspace" data-theme={theme}>
     <header className="work-header">
       <div className="header-left">
         <div className="header-title-group">
