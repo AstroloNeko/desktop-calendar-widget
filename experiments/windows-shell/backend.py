@@ -13,6 +13,7 @@ from queue import SimpleQueue
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from desktop_calendar import bridge_binding
+from desktop_calendar.weather import WeatherService
 from desktop_calendar.bridge_runtime import BridgeRuntime
 from desktop_calendar.bridge_chat import AgentPanel, FIELDS as CHAT_FIELDS
 from global_hotkey import saved_global_shortcuts
@@ -94,7 +95,14 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
         if subscribed:
             changes.put(change)
 
-    with ChangeOutput(emit) as changes, BridgeRuntime(directory, notify, notification_backend=notification_backend or LabNotifications(), provider=provider) as runtime, closing(AgentPanel(runtime)) as chat, ThreadPoolExecutor(max_workers=1) as checks:
+    def weather_changed():
+        if subscribed:
+            emit(dict(method='weather.changed', params={}))
+
+    with (ChangeOutput(emit) as changes,
+          BridgeRuntime(directory, notify, notification_backend=notification_backend or LabNotifications(), provider=provider) as runtime,
+          closing(AgentPanel(runtime)) as chat, ThreadPoolExecutor(max_workers=1) as checks,
+          closing(WeatherService(runtime, weather_changed, isolated=directory is not None)) as weather):
         check_lock = Lock()
         core = runtime._core
         runtime.on_notification = lambda action: emit(dict(method='notification.open',params=action))
@@ -144,6 +152,12 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                                   **runtime.request('health', {}))
                 elif not hello:
                     raise ValueError('handshake_required')
+                elif method in ('weatherState','weatherSearch','weatherRefresh','saveWeather'):
+                    def weather_reply(result, error, request_id=rid):
+                        emit(dict(id=request_id,error=dict(code=-32000,message=error)) if error else
+                             dict(id=request_id,result=result))
+                    weather.submit(method, params, weather_reply)
+                    continue
                 elif method == 'resources' and not params:
                     import ctypes
                     import time
@@ -328,6 +342,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                         # mutation frame is accepted between this check and shutdown.
                         if memo_revision != runtime.request('memoState', {})['revision']:
                             raise ValueError('备忘录已变化，请重新核对')
+                        weather.close()
                         chat.close()
                         manager = runtime.storage_session.manager
                         try:
@@ -359,6 +374,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                     chat.submit(method,params,reply,lambda: emit(dict(method='agent.changed',params={})))
                     continue
                 elif method == 'shutdown' and not params:
+                    weather.close()
                     chat.close()
                     runtime.stop()
                     emit(dict(id=rid, result={'stopped':True}))

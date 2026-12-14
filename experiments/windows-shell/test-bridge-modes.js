@@ -218,6 +218,26 @@ test('preload live appearance mirror survives unmounted React and cleans system 
   assert.deepEqual(seen,['light'])
 })
 
+test('weather preload limits management to settings and removes listener',()=>{
+  for(const mode of ['compact','global','settings','agent']){
+    const worlds={},ipcRenderer=new EventEmitter()
+    const electron={ipcRenderer,contextBridge:{exposeInMainWorld:(key,value)=>{worlds[key]=value}}}
+    vm.runInNewContext(read('bridge-preload.js'),{process:{argv:['--calendar-product','--'+mode+'-client']},
+      require:id=>id==='electron'?electron:require(id)})
+    const api=worlds.calendarWeather
+    if(mode==='agent'){assert.equal(api,undefined);continue}
+    assert.equal('saveWeather' in api,mode==='settings')
+    assert.equal('weatherSearch' in api,mode==='settings')
+    let calls=0
+    const off=api.onChanged(()=>calls++)
+    ipcRenderer.emit('weather-change')
+    off()
+    ipcRenderer.emit('weather-change')
+    assert.equal(calls,1)
+    assert.equal(ipcRenderer.listenerCount('weather-change'),0)
+  }
+})
+
 test('independent settings and chat windows defer show until ready-to-show and respect early close or hide',async t=>{
   const created=[]
   class MockWindow extends EventEmitter{
@@ -245,7 +265,7 @@ test('independent settings and chat windows defer show until ready-to-show and r
   let appState={theme:'slate',appearanceMode:'dark',colorMode:'dark',systemColorMode:'light',backgroundColor:'#141c2b'}
   let closing=false
   const mod={exports:{}}
-  class MockBridge extends EventEmitter{async stop(){}}
+  class MockBridge extends EventEmitter{online=true;async request(method){return method} async stop(){}}
   vm.runInNewContext(read('bridge-panel.js'),{
     module:mod,__dirname:dir,process:{resourcesPath:dir},setTimeout,clearTimeout,
     require:id=>id==='electron'?electron:id==='./bridge'?{Bridge:MockBridge}:id==='./package.json'?{main:'main.js'}:require(id)
@@ -258,6 +278,13 @@ test('independent settings and chat windows defer show until ready-to-show and r
 
   panel.openSettings('2026-12-14')
   const sWin=created[0]
+  const sender=sWin.webContents
+  sender.mainFrame={url:require('node:url').pathToFileURL(path.join(dir,'calendar','dist','index.html')).href}
+  const save=handlers.get('bridge-saveWeather')
+  const disable={version:'a'.repeat(32),choice:''}
+  assert.equal(await save({sender,senderFrame:sender.mainFrame},disable),'saveWeather')
+  await assert.rejects(save({sender,senderFrame:sender.mainFrame},{...disable,latitude:23}),/invalid_params/)
+  await assert.rejects(save({sender,senderFrame:{...sender.mainFrame}},disable),/unauthorized_frame/)
   assert.equal(sWin.opts.show,false)
   assert.equal(sWin.opts.backgroundColor,'#141c2b')
   assert.ok(sWin.opts.webPreferences.additionalArguments.includes('--initial-color-mode=dark'))

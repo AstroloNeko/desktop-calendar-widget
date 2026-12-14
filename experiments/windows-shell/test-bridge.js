@@ -42,6 +42,20 @@ async function fixture(t) {
   }
 }
 
+test('weather stdio is opt-in, accepts only server choices and notifies independently',async t=>{
+  const bridge=(await fixture(t))({agentFixture:true})
+  await bridge.start()
+  const {version,enabled}=await bridge.request('weatherState')
+  assert.equal(enabled,false)
+  assert.equal((await bridge.request('weatherRefresh',{version})).status,'disabled')
+  await assert.rejects(bridge.request('saveWeather',{version,choice:'f'.repeat(32)}),/weather_invalid_choice/)
+  const changed=once(bridge,'weather')
+  const saved=await bridge.request('saveWeather',{version,choice:''})
+  await changed
+  assert.notEqual(saved.version,version)
+  await assert.rejects(bridge.request('weatherRefresh',{version}),/weather_stale/)
+})
+
 test('one lease, concurrent request IDs, CRUD notifications, receipts, EOF and reconnect', async t => {
   const make = await fixture(t)
   const bridge = make()

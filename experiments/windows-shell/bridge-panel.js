@@ -96,6 +96,10 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   }
   bridge.on('remote',data=>{shellSettings?.remoteStatus(data.status,data.badge);publish('remote-change',data)})
   bridge.on('agent',()=>publish('agent-change',{}))
+  bridge.on('weather',()=>{
+    for(const win of [compact,globalWindow,settingsWindow])
+      if(win && !win.isDestroyed())win.webContents.send('weather-change')
+  })
   bridge.on('update-progress',data=>publish('update-progress',data))
   bridge.on('open-notification',action=>{
     if (maintaining || !product) return
@@ -128,6 +132,9 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
     'remoteUnbind','retryRemoteSave','remoteHealth','remoteCheck','copyLocalToken','clearProvider','providerCheck','testDelivery','manageFile'])
   const settingsWindowMethods = new Set(['connect','appearanceState','settingsState','holidayLabels','releaseHistory',
     'dayStatus','setDayStatus','reminderStatus','cancelSnooze','remoteHistory','briefPreview','deliveryTests',...settingsActions])
+  const weatherShapes={weatherState:[],weatherSearch:['version','query'],weatherRefresh:['version'],saveWeather:['version','choice']}
+  Object.assign(shapes,weatherShapes)
+  for(const key of Object.keys(weatherShapes))settingsWindowMethods.add(key)
   const memoWrite=['session','epoch','operation','expectedRevision']
   const memoShapes = {memoState:[],memoReceipt:['session','epoch','operation'],
     memoCreate:[...memoWrite,'content'],memoUpdate:[...memoWrite,'id','content'],memoDelete:[...memoWrite,'id']}
@@ -146,6 +153,11 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
           !(trusted(settingsWindow,calendarUrl) && settingsWindowMethods.has(method))) throw new Error('unauthorized_frame')
       if(settingsActions.has(method) && !trusted(compact,calendarUrl) && !trusted(globalWindow,calendarUrl) && !trusted(settingsWindow,calendarUrl))
         throw new Error('unauthorized_frame')
+      if(Object.hasOwn(weatherShapes,method)){
+        const settingsOnly=method==='saveWeather'||method==='weatherSearch'
+        if(!trusted(settingsWindow,calendarUrl) && (settingsOnly ||
+           !(trusted(compact,calendarUrl)||trusted(globalWindow,calendarUrl))))throw new Error('unauthorized_frame')
+      }
       const memo=Object.hasOwn(memoShapes,method)
       if(memo && !trusted(globalWindow,calendarUrl))throw new Error('unauthorized_frame')
       let keys=required
@@ -157,6 +169,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       if (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).length !== keys.length ||
           keys.some(k => !Object.hasOwn(p,k))) throw new Error('invalid_params')
       for (const k of keys) {
+        if(method==='saveWeather'&&k==='choice'&&p[k]==='')continue
         if(memo){
           if(k==='expectedRevision'){
             if(!Number.isSafeInteger(p[k])||p[k]<0)throw new Error('invalid_params')
@@ -170,6 +183,11 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
               !c.revision || Object.keys(c.revision).length !== 2 || typeof c.revision.session !== 'string' ||
               c.revision.session.length > 128 || !Number.isSafeInteger(c.revision.generation)) throw new Error('invalid_cursor')
         } else if (typeof p[k] !== 'string' || (!p[k].trim()&&!(method==='commandSearch'&&k==='text')) || p[k].length > (k==='message'?4000:k==='payload'?65536:k==='filter'?8192:200)) throw new Error('invalid_params')
+      }
+      if(Object.hasOwn(weatherShapes,method)){
+        if(keys.includes('version')&&!/^[0-9a-f]{32}$/.test(p.version))throw new Error('invalid_params')
+        if(method==='saveWeather'&&p.choice!==''&&!/^[0-9a-f]{32}$/.test(p.choice))throw new Error('invalid_params')
+        if(method==='weatherSearch'&&(!p.query.trim()||[...p.query].length>64))throw new Error('invalid_params')
       }
       if(maintaining)throw new Error('档案操作进行中')
       if(method==='productUpdate'){

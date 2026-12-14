@@ -16,8 +16,10 @@
 
 - [x] M3.1 快录栏增强（**GO**）。Compact 三档密度与 Global 共用分类色点、失效分类校验和 DDL 快切，用户人工验收通过。
 - [x] M3.2-A 快捷备忘录数据基础与 Bridge。方案 B+ 定向离线验证完成，SQLite Schema v1 不变。
-- [x] [M3.2-B Global 左侧栏备忘录界面与联合验收](docs/development/M3-2B-NEON.md)（**Pending Acceptance**）。左侧栏按需纯文本备忘录、1s 防抖自动保存、IME/草稿/冲突/回执恢复与 $\le 980\text{px}$ 窄屏入口完成，等待真实桌面人工验收。
-- [ ] M3.3 天气胶囊、M3.4 AI 主动空档建议分项规划。Frosted 与正式发布路线独立决策。
+- [x] [M3.2-B Global 左侧栏备忘录界面与联合验收](docs/development/M3-2B-NEON.md)（**GO**）。用户确认人工验收通过，M3.2 整体 GO。
+- [x] M3.3-A0 Open-Meteo 联网可行性有条件通过。M3.3-A 天气服务、缓存与具名 Bridge 定向离线验证通过。
+- [ ] [M3.3-B 天气胶囊、设置与联合验收](docs/development/M3-3B-NEON.md)。Frosted 与正式发布路线独立决策。
+- [ ] **M3.4 智能排期（AI 主动空档建议）延期至 v1.0.x**。2026-12-15 用户决定移出本轮 M3 开发与验收范围，待 v1.0.x 规划时重新排期。
 
 ## M1 基础架构
 

@@ -2,7 +2,13 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
-## M3.2-B 快捷备忘录界面及交互 · 2026-12-15（Pending Acceptance）
+## M3.3-A 天气服务与 Bridge · 2026-12-15（定向离线验证完成）
+
+用户将主工作区从 Neon 移交 Astra，基线 `9365967`。新增 [天气服务](desktop_calendar/weather.py)、受控 Bridge 及 [TypeScript 契约](experiments/windows-shell/calendar/weather-api.ts)。默认关闭，用户主动搜索并确认城市。SQLite v1 普通偏好保存城市和授权世代，天气缓存独立于档案。无新增依赖。M3.4 智能排期延期至 v1.0.x。
+
+定向 Python 34 项（weather、bridge_runtime、quick_memos）、Node 32 项（bridge、bridge-modes、settings、product-main）和 TypeScript 检查通过。仅用合成档案和替身，不重复 A0 联网测试。未跑 L3、发行构建或真实窗口。M3.3-B 待授权，见 [Neon 实施 Prompt](docs/development/M3-3B-NEON.md)。M3.3 整体尚未验收。
+
+## M3.2-B 快捷备忘录界面及交互 · 2026-12-15（GO）
 
 Neon 在 `5bb27a03`（M3.2-A）基线上完成 **M3.2-B Global 左侧栏快捷备忘录界面与交互**，严格复用 SQLite v1 受保护存储与 [memo-api.ts](experiments/windows-shell/calendar/memo-api.ts) 中 `window.calendarMemos` 五个 Global-only 接口；未修改任何 Python 模块、SQLite Schema、Bridge/Electron Main、Compact 挂件或正式版本号 `v0.15.0`，保留原有 `.gitignore` 修改，未启用 Frosted。分阶段备份保存在 `build/m3-2b-backup/`，视觉截图与实时隔离指标保存在 `build/m3-2b/`（`9` 张 PNG + `visual-metrics.json`）。
 
@@ -13,11 +19,11 @@ Neon 在 `5bb27a03`（M3.2-A）基线上完成 **M3.2-B Global 左侧栏快捷�
   - 前端与 Bridge 定向单测：`memo-client.test.mjs` / `quick-add` / `editor-client` / `model` / `day.test.mjs` **27/27**（4.38s）、`tailwind.test.mjs` **3/3**（5.91s）、`test-bridge-modes.js` + `test-product-main.js` **16/16**（0.24s）、`test-bridge.js` **7/7**（7.87s）全部通过；
   - 性能防退化（`bench.mjs --global 100` / `--compact 100`）全部通过：Global `clickQueries=0`、`resizeQueries=0`、`dragQueries=0`、`dayQueries=0`、`visibilityCycles=3`、`releasePreferenceWrites=1`；Compact 切日 `projectionRequests=0`、单事项更新 `projections=0`、`pythonIdlePercent=0`；
   - 无头 Chrome 隔离实测（`build/m3-2b/visual-metrics.json`）：冷启折叠态备忘录 IPC = **0**；首次展开 = `1` 次 `memoState`；中文 IME 组合期输入 = `0` 次写 IPC；1s 防抖保存 = `1` 次 `memoCreate` + `1` 次确认 `memoState`；期间日历 IPC = **0**、`.work-center` DOM 变更 = **0**、编辑区内 `Ctrl+Z` 日历撤销 = **0**、四象限及 `860×680` 窄窗横溢均为 `false`。
-- **Compact Stitch 视觉对齐与备忘录折叠预览优化 · 2026-12-15（Pending Acceptance）**：在 `3148a34` 基线上按 Stitch 设计稿与人工走查反馈完成纯前端精细打磨，保留 Python / SQLite Schema / Bridge / Main / 三档密度尺寸 / `v0.15.0` 不变，分阶段备份保存在 `build/m3-2b-polish-backup/`，视觉产物与实时指标保存在 `build/m3-2b-polish/`（`14` 张 PNG + `visual-metrics.json`）。
+- **Compact Stitch 视觉对齐与备忘录折叠预览优化 · 2026-12-15（GO）**：在 `3148a34` 基线上按 Stitch 设计稿与人工走查反馈完成纯前端精细打磨，保留 Python / SQLite Schema / Bridge / Main / 三档密度尺寸 / `v0.15.0` 不变，分阶段备份保存在 `build/m3-2b-polish-backup/`，视觉产物与实时指标保存在 `build/m3-2b-polish/`（`14` 张 PNG + `visual-metrics.json`）。
   - **Compact 挂件（[app.tsx](experiments/windows-shell/calendar/app.tsx)、[compact.tsx](experiments/windows-shell/calendar/compact.tsx)、[compact.css](experiments/windows-shell/calendar/compact.css)、[calendar-components.tsx](experiments/windows-shell/calendar/calendar-components.tsx)、[quick-add.tsx](experiments/windows-shell/calendar/quick-add.tsx)、[quick-add.css](experiments/windows-shell/calendar/quick-add.css)、[icons.tsx](experiments/windows-shell/calendar/icons.tsx)）**：顶栏对齐图标化置顶开关、对角放大与无框月份导航；快录栏将 `◆ DDL` 置于分类色点之前；日程卡片头部改为「`今日日程 N` / `临近 DDL M` / `习惯 done/total`」分段选项卡 + `+ 完整新增`，保留 `.agenda-toggle` 收起/展开契约；`今日日程` 展示无多余标题的紧急 DDL 雷达条（含 `已逾期 N 天` / `24h 内到期`）、右上角对齐投影时刻的分组日程行及卡片底部「`每日习惯`」一键打卡胶囊；`临近 DDL` 与 `习惯` 选项卡分别提供完整列表与清单管理入口，未添加任何 M3.3 天气胶囊或 M3.4 占位。
   - **Global 快捷备忘录折叠预览（[memo-client.ts](experiments/windows-shell/calendar/memo-client.ts)、[memo-panel.tsx](experiments/windows-shell/calendar/memo-panel.tsx)、[memo-panel.css](experiments/windows-shell/calendar/memo-panel.css)）**：`activate()` 按需加载初始状态（`MemoController` 构造及无 `window.calendarMemos` 环境仍 0 IPC），默认折叠态直接以纯文本预览最新至多 3 条备忘录（每条最多 2 行截断，超出显示 `展开全部 N 条 ›`），点击预览条目直达对应备忘录编辑，展开态编辑器、列表、冲突恢复及窄屏弹层保持不变。
   - **冻结源码离线验证**：`tsc --noEmit`、`vite build`、`vite build --mode product` 均通过；前端单测（`day` / `quick-add` / `memo-client` / `editor-client` / `model` **28/28**、`tailwind.test.mjs` **3/3**）与 Electron/Bridge 单测（`test-bridge-modes` + `test-product-main` **16/16**、`test-bridge` **7/7**）全绿；`bench.mjs --compact 100`（`372/420/460` 三档 × `560/756` × `1x/1.5x/2x`，`selection.agenda=30`、`editDelta.agenda=6`、`projectionRequests=0`）与 `bench.mjs --global 100` 通过；`build/m3-2b-polish/` 实测四套 Solid、`372/420/460` 密度、`临近 DDL` / `习惯` 选项卡、点击底部胶囊打卡及 Global 折叠预览展开均无水平/垂直溢出且 0 无关日历 IPC。
-- **状态与后续**：M3.2 整体标记 **Pending Acceptance**，等待用户真实桌面联合人工验收（含冷启按需加载、IME、防抖保存、异常/隐藏连续性与 M3.1 快录协同）。
+- **用户验收**：M3.2-B 人工通过，M3.2 整体 GO。保留 Neon 的 Compact / Global 调整 `d021c4d`、`9365967`。
 
 ## M3.2-A 快捷备忘录数据基础及 Bridge · 2026-12-15（定向离线验证完成）
 

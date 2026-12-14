@@ -1,6 +1,22 @@
 const {contextBridge, ipcRenderer} = require('electron')
 const lab = process.argv.includes('--calendar-lab') && !process.argv.includes('--calendar-product')
 const api = {}
+if(process.argv.some(arg=>['--compact-client','--global-client','--settings-client'].includes(arg))){
+  const weather={
+    weatherState:()=>ipcRenderer.invoke('bridge-weatherState',{}),
+    weatherRefresh:params=>ipcRenderer.invoke('bridge-weatherRefresh',params),
+    onChanged:callback=>{
+      const listener=()=>callback()
+      ipcRenderer.on('weather-change',listener)
+      return ()=>ipcRenderer.removeListener('weather-change',listener)
+    }
+  }
+  if(process.argv.includes('--settings-client')){
+    weather.weatherSearch=params=>ipcRenderer.invoke('bridge-weatherSearch',params)
+    weather.saveWeather=params=>ipcRenderer.invoke('bridge-saveWeather',params)
+  }
+  contextBridge.exposeInMainWorld('calendarWeather',weather)
+}
 if(process.argv.includes('--global-client')){
   const memos={}
   for(const method of ['memoState','memoReceipt','memoCreate','memoUpdate','memoDelete'])
