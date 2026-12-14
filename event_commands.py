@@ -295,6 +295,7 @@ class EventCommandHistory:
         return self.commit(self.preview_update(event_id, label=label, **changes))
 
     def create_quick(self, title: str, day: date, **options: Any) -> Optional[EventChange]:
+        options.setdefault("context", self.store)
         return self.upsert(self.store.make_quick_event(title, day, **options))
 
     def delete(self, event_id: str) -> Optional[EventChange]:

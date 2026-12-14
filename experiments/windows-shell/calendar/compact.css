@@ -779,244 +779,7 @@
   opacity: 0.55;
 }
 
-/* --- 4. Sleek Quick-Capture Bar (38px card) --- */
-.compact form.quick-add {
-  flex: 0 0 auto;
-  min-width: 0;
-  height: 38px;
-  min-height: 38px;
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0 5px 0 10px;
-  background: var(--surface-card);
-  border: 1px solid var(--border-input);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-  transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
-}
-
-.compact form.quick-add:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
-}
-
-.compact .quick-bolt {
-  flex-shrink: 0;
-  color: var(--accent-text);
-}
-
-.compact form.quick-add > input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  margin: 0;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  font-size: var(--text-sm);
-  color: var(--text-primary);
-}
-
-.compact form.quick-add > input::placeholder {
-  color: var(--text-muted);
-}
-
-.compact form.quick-add > input:focus,
-.compact form.quick-add > input:focus-visible {
-  outline: none;
-  box-shadow: none;
-}
-
-.quick-options {
-  position: relative;
-  flex: 0 0 auto;
-}
-
-.quick-options summary {
-  height: 26px;
-  padding: 0 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  list-style: none;
-  cursor: pointer;
-  background: var(--surface-secondary);
-  border: 1px solid var(--btn-secondary-border);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--text-primary);
-  white-space: nowrap;
-  transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
-}
-
-.quick-options summary::-webkit-details-marker {
-  display: none;
-}
-
-.quick-options summary:hover {
-  background: var(--state-hover);
-  border-color: var(--border-control-hover);
-}
-
-.quick-options .color-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--item-color, var(--accent));
-  flex-shrink: 0;
-}
-
-.quick-popover {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  right: 0;
-  z-index: var(--z-dropdown);
-  width: 200px;
-  padding: 8px;
-  background: var(--surface-popover);
-  border: 1px solid var(--border-popover);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-popover);
-  display: grid;
-  gap: 8px;
-}
-
-.popover-section {
-  display: grid;
-  gap: 5px;
-}
-
-.popover-label {
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.segmented-kind {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 3px;
-}
-
-.segmented-kind button {
-  height: 24px;
-  padding: 0 4px;
-  margin: 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-xs);
-  background: var(--surface-secondary);
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
-}
-
-.segmented-kind button:hover {
-  background: var(--state-hover);
-  color: var(--text-primary);
-}
-
-.segmented-kind button[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  border-color: var(--accent-border);
-  font-weight: 600;
-}
-
-.color-swatches {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.swatch-btn {
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  margin: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--item-color, var(--accent));
-  transition: transform var(--dur-fast) var(--ease-standard);
-}
-
-.swatch-btn:hover {
-  transform: scale(1.1);
-}
-
-.swatch-btn[aria-pressed="true"] {
-  box-shadow: 0 0 0 1.5px var(--surface-popover), 0 0 0 3px var(--item-color, var(--accent));
-}
-
-.swatch-custom {
-  position: relative;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 1px dashed var(--border-control-hover);
-  background: var(--surface-secondary);
-  color: var(--text-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  line-height: 1;
-  cursor: pointer;
-  overflow: hidden;
-}
-
-.swatch-custom:focus-within {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
-.swatch-custom input[type="color"] {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  padding: 0;
-  border: 0;
-  cursor: pointer;
-}
-
-.compact .quick-submit {
-  flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  margin: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: var(--accent);
-  color: var(--text-on-accent);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background var(--dur-fast) var(--ease-standard);
-}
-
-.compact .quick-submit:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: transparent;
-}
-
-.compact .quick-submit:active:not(:disabled) {
-  background: var(--accent-pressed);
-}
-
-.compact .quick-submit:disabled {
-  background: var(--surface-secondary);
-  border-color: var(--btn-secondary-border);
-  color: var(--text-disabled);
-  opacity: 1;
-}
+/* --- 4. Quick-Capture Bar styles moved to quick-add.css (M3.1) --- */
 
 /* --- 5. Unified Collapsible Agenda & Deadlines Card --- */
 .compact .compact-agenda-card {
@@ -1833,9 +1596,6 @@
   .compact .compact-calendar-card {
     padding: 7px 8px;
   }
-  .compact .quick-options summary span {
-    display: none;
-  }
 }
 
 /* Defensive scroll fallback if rendered in a viewport shorter than full collapsed height */
@@ -1893,7 +1653,6 @@
 }
 
 [data-theme="slate"].compact .hero-today-btn,
-[data-theme="slate"].compact .quick-options summary,
 [data-theme="slate"].compact .btn-quiet,
 [data-theme="slate"].compact .agenda-pager button {
   background: var(--surface-secondary);
@@ -1901,14 +1660,9 @@
 }
 
 [data-theme="slate"].compact .hero-today-btn:hover,
-[data-theme="slate"].compact .quick-options summary:hover,
 [data-theme="slate"].compact .btn-quiet:hover:not(:disabled),
 [data-theme="slate"].compact .agenda-pager button:hover:not(:disabled) {
   background: var(--state-hover);
-  border-color: transparent;
-}
-
-[data-theme="slate"].compact .segmented-kind button {
   border-color: transparent;
 }
 
@@ -1976,11 +1730,6 @@
 
 .compact[data-density="standard"] .grid {
   gap: 3px 4px;
-}
-
-.compact[data-density="standard"] form.quick-add {
-  padding: 0 4px 0 9px;
-  gap: 5px;
 }
 
 .compact[data-density="standard"] .agenda-header {
@@ -2137,29 +1886,6 @@
 .compact[data-density="compact"] .day-dot {
   width: 4px;
   height: 4px;
-}
-
-.compact[data-density="compact"] form.quick-add {
-  height: 36px;
-  min-height: 36px;
-  padding: 0 4px 0 8px;
-  gap: 4px;
-}
-
-.compact[data-density="compact"] form.quick-add > input {
-  font-size: 12px;
-}
-
-.compact[data-density="compact"] .quick-options summary {
-  height: 24px;
-  padding: 0 6px;
-  gap: 3px;
-  font-size: 11px;
-}
-
-.compact[data-density="compact"] .quick-submit {
-  width: 26px;
-  height: 26px;
 }
 
 .compact[data-density="compact"] .agenda-header,

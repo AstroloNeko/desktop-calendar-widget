@@ -1843,58 +1843,7 @@
   border-color: var(--border-control-hover);
 }
 
-/* Pinned Bottom Quick-Add Bar */
-.workspace .side-quick-add {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: stretch;
-  gap: 5px;
-  margin: 8px 0 0;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.workspace .quick-add-label {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.workspace .quick-add-row {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.workspace .quick-add-row input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 28px;
-  padding: 0 9px;
-  margin: 0;
-  background: var(--surface-input);
-  border: 1px solid var(--border-input);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-sm);
-  color: var(--text-primary);
-  transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
-}
-
-.workspace .quick-add-row input::placeholder {
-  color: var(--text-muted);
-}
-
-.workspace .quick-add-row input:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
-.workspace .quick-add-row .btn-primary-sm {
-  height: 28px;
-}
+/* Pinned Bottom Quick-Add Bar styles moved to quick-add.css */
 
 /* ==========================================================================
    Dark Mode Segmented Elevation Overrides (4-Quadrant Cohesion)
@@ -1991,20 +1940,6 @@
   background: var(--surface-secondary);
   border-color: transparent;
   color: var(--text-primary);
-}
-
-[data-theme="slate"].workspace .quick-add-row input {
-  background: var(--surface-secondary);
-  border-color: transparent;
-}
-
-[data-theme="slate"].workspace .quick-add-row input:hover:not(:focus) {
-  background: var(--state-hover);
-}
-
-[data-theme="slate"].workspace .quick-add-row input:focus {
-  background: var(--surface-input);
-  border-color: var(--accent);
 }
 
 /* Slate summary pills: soft pastel fill (--block-tint-mix) + 3px left bar, quiet outer hairline */

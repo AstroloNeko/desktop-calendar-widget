@@ -767,19 +767,46 @@ class Store:
         *,
         color: Optional[str] = None,
         event_type: str = "general",
+        category_id: str = "",
+        color_mode: Optional[str] = None,
     ) -> Event:
-        event = self.make_quick_event(title, day, color=color, event_type=event_type)
+        event = self.make_quick_event(
+            title,
+            day,
+            color=color,
+            event_type=event_type,
+            category_id=category_id,
+            color_mode=color_mode,
+            context=self,
+        )
         self.upsert(event)
         return event
 
     @staticmethod
     def make_quick_event(
-        title: str, day: date, *, color: Optional[str] = None, event_type: str = "general"
+        title: str,
+        day: date,
+        *,
+        color: Optional[str] = None,
+        event_type: str = "general",
+        category_id: str = "",
+        color_mode: Optional[str] = None,
+        context=None,
     ) -> Event:
         """Shared quick-add defaults, independent from saving and command history."""
         from event_input import build_event_candidate
-        return build_event_candidate(dict(title=title.strip(), date=day.isoformat(),
-            color=color or COLORS["海盐蓝"], event_type=event_type), identifier=str(uuid.uuid4()))
+        values = dict(title=title.strip(), date=day.isoformat(), event_type=event_type)
+        if category_id:
+            values["category_id"] = category_id
+        if color_mode is not None:
+            values["color_mode"] = color_mode
+        elif category_id and color is None:
+            values["color_mode"] = "inherit"
+        if color is not None:
+            values["color"] = color
+        elif values.get("color_mode") != "inherit":
+            values["color"] = COLORS["海盐蓝"]
+        return build_event_candidate(values, identifier=str(uuid.uuid4()), context=context)
 
     def upsert_routine(self, item: RoutineItem) -> None:
         item = self.prepare_routine(item)

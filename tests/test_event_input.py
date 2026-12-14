@@ -145,6 +145,39 @@ class EventInputTests(TestCase):
         self.assertEqual(parse_event_due('2026-11-23','')[0].isoformat(), '2026-11-23T23:59:00')
         self.assertTrue(parse_event_due('2026-11-23','9:30')[1])
 
+    def test_quick_event_category_inherit_override_and_invalid(self):
+        inherited = Store.make_quick_event(
+            '组会',
+            date(2026, 11, 23),
+            event_type='ddl',
+            category_id='lab',
+            color_mode='inherit',
+            context=self.store,
+        )
+        self.assertEqual((inherited.category_id, inherited.color_mode, inherited.color, inherited.event_type),
+                         ('lab', 'inherit', COLORS['薄荷绿'], 'ddl'))
+
+        overridden = Store.make_quick_event(
+            '临时汇报',
+            date(2026, 11, 23),
+            color='#EB7C4D',
+            event_type='general',
+            category_id='lab',
+            color_mode='override',
+            context=self.store,
+        )
+        self.assertEqual((overridden.category_id, overridden.color_mode, overridden.color),
+                         ('lab', 'override', '#EB7C4D'))
+
+        uncat_custom = Store.make_quick_event('私人事项', date(2026, 11, 23), color='#8B70D6')
+        self.assertEqual((uncat_custom.category_id, uncat_custom.color_mode, uncat_custom.color),
+                         (None, 'override', '#8B70D6'))
+
+        with self.assertRaises(EventInputError):
+            Store.make_quick_event('无效', date(2026, 11, 23), category_id='deleted', context=self.store)
+        with self.assertRaises(EventInputError):
+            Store.make_quick_event('无分类继承', date(2026, 11, 23), color_mode='inherit', context=self.store)
+
     def test_commit_undo_redo_still_use_existing_history(self):
         candidate = self.build(dict(title='a',date='2026-11-23'))
         self.history.upsert(candidate)

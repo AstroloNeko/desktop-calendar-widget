@@ -144,7 +144,9 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
         throw new Error('unauthorized_frame')
       let keys=required
       if(method==='reminderStatus' && p && Object.hasOwn(p,'batch'))keys=[...required,'batch']
-      if(method==='create' && p && Object.hasOwn(p,'kind'))keys=[...required,'kind','color']
+      if(method==='create' && p && typeof p==='object' && !Array.isArray(p)){
+        for(const opt of ['kind','color','categoryId','colorMode'])if(Object.hasOwn(p,opt))keys=[...keys,opt]
+      }
       if(method==='workspace' && p && Object.hasOwn(p,'focus'))keys=[...required,'focus']
       if (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).length !== keys.length ||
           keys.some(k => !Object.hasOwn(p,k))) throw new Error('invalid_params')

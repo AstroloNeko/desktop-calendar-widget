@@ -291,8 +291,10 @@ class BridgeRuntime(HeadlessRuntime):
             expected.add('batch')
         if method=='workspace' and 'focus' in p:
             expected.add('focus')
-        if method == 'create' and 'kind' in p:
-            expected.update(('kind','color'))
+        if method == 'create':
+            for opt in ('kind', 'color', 'categoryId', 'colorMode'):
+                if opt in p:
+                    expected.add(opt)
         if write:
             expected.update(('cursor','operation'))
         if set(p) != expected:
@@ -482,6 +484,7 @@ class BridgeRuntime(HeadlessRuntime):
                 boundaries.append(self._store.event_ends_at(regular[0])-timedelta(hours=24))
             return dict(theme=normalize_theme_name(self._store.settings.get('theme')),
                         agendaOpen=self._store.settings.get('agenda_open',True),
+                        categories=[dict(id=c.id,name=c.name,color=c.color) for c in self._store.categories],
                         pinned=group(pinned,True),regular=group(regular,False),cursor=self.cursor(),
                         nextBoundary=min(boundaries).timestamp()*1000 if boundaries else None)
         if method == 'month':
@@ -517,11 +520,33 @@ class BridgeRuntime(HeadlessRuntime):
             change = self.undo(operation_id=key)
             return dict(changed=change is not None)
         if method == 'create':
-            if 'kind' in p and (p['kind'] not in ('general','urgent','ddl')
-                                or not re.fullmatch(r'#[0-9a-fA-F]{6}', p['color'])):
+            kind = p.get('kind', 'general')
+            if 'kind' in p and kind not in ('general', 'urgent', 'ddl'):
                 raise ValueError('快速添加选项无效')
-            candidate = self._store.make_quick_event(p['title'], day, color=p.get('color'),
-                                                     event_type=p.get('kind','general'))
+            color = p.get('color')
+            if 'color' in p and not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
+                raise ValueError('快速添加选项无效')
+            category_id = p.get('categoryId', '')
+            if 'categoryId' in p:
+                category_id = category_id.strip()
+                if not category_id:
+                    raise ValueError('快速添加选项无效')
+            color_mode = p.get('colorMode')
+            if 'colorMode' in p and color_mode not in ('inherit', 'override'):
+                raise ValueError('快速添加选项无效')
+            if color_mode == 'inherit' and not category_id:
+                raise ValueError('继承分类颜色时必须选择分类')
+            if color_mode == 'override' and color is None:
+                raise ValueError('自定义颜色缺少颜色值')
+            candidate = self._store.make_quick_event(
+                p['title'],
+                day,
+                color=color,
+                event_type=kind,
+                category_id=category_id,
+                color_mode=color_mode,
+                context=self._store,
+            )
             preview = self._core.events.preview_upsert(candidate)
         elif method == 'edit':
             preview = self._core.events.preview_patch(p['id'], {'title':p['title']})

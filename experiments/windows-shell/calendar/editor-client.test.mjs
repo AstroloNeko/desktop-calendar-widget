@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {save,schedule} from './editor-client.ts'
+import {quickAdd,save,schedule} from './editor-client.ts'
 
 const cursor={session:'session',epoch:'epoch',seq:1,revision:{session:'s',generation:1}}
 const request={kind:'event',id:'a',day:'2026-12-03',cursor}
@@ -27,4 +27,30 @@ test('unchanged drag needs no preflight and failed preflight admits no commit',a
   assert.equal(calls,0)
   await assert.rejects(schedule(request,'move',request.day,'2026-12-04'),/stale_snapshot/)
   assert.equal(calls,1)
+})
+test('quickAdd forwards categoryId/colorMode cleanly and keeps uncertain write safe without replay',async t=>{
+  const sent=[]
+  t.after(()=>delete globalThis.window)
+  globalThis.window={bridge:{
+    create:async p=>{sent.push(p);return {changed:true}},
+    health:async()=>({cursor}),
+    receipt:async()=>({committedRevision:null})
+  }}
+  await quickAdd(cursor,'2026-12-03','分类DDL',{kind:'ddl',categoryId:'work',colorMode:'inherit'})
+  await quickAdd(cursor,'2026-12-03','自定义色',{kind:'general',categoryId:'work',color:'#eb7c4d',colorMode:'override'})
+  assert.equal(sent.length,2)
+  assert.equal(sent[0].categoryId,'work')
+  assert.equal(sent[0].colorMode,'inherit')
+  assert.equal('color' in sent[0],false)
+  assert.equal(sent[1].color,'#eb7c4d')
+  assert.equal(sent[1].colorMode,'override')
+
+  let uncertainCalls=0
+  globalThis.window={bridge:{
+    create:async()=>{uncertainCalls++;throw Error('execution_uncertain')},
+    health:async()=>({cursor}),
+    receipt:async()=>({committedRevision:null})
+  }}
+  await assert.rejects(quickAdd(cursor,'2026-12-03','故障事项',{kind:'general'}),/结果未知/)
+  assert.equal(uncertainCalls,1)
 })

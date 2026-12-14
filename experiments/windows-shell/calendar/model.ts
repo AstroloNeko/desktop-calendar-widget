@@ -11,14 +11,14 @@ export interface API {
   connect():Promise<unknown>; renderMonth(p:{date:string;page:string}):Promise<Page>
   renderEvent(p:{date:string;id:string}):Promise<Patch>
   changed(fn:(c:Change)=>void):()=>void; offline(fn:(message:string)=>void):()=>void
-  create(p:Write & {date:string;title:string;kind?:string;color?:string}):Promise<unknown>
+  create(p:Write & {date:string;title:string;kind?:string;color?:string;categoryId?:string;colorMode?:'inherit'|'override'}):Promise<unknown>
   edit(p:Write & {id:string;title:string}):Promise<unknown>
   delete(p:Write & {id:string}):Promise<unknown>; undo(p:Write):Promise<unknown>
   resources():Promise<{electron:unknown[];wire:unknown;mainUptimeMs:number;python:{cpuSeconds:number;workingSetKiB:number}}>
 }
 interface Write {operation:string;cursor:Cursor}
 export interface DeadlineGroup {total:number;rows:{tier:'overdue'|'due_soon'|'future';id:string;title:string;color:string;end:string}[]}
-export interface CompactInfo {theme:'modern'|'slate';agendaOpen:boolean;pinned:DeadlineGroup;regular:DeadlineGroup;nextBoundary:number|null}
+export interface CompactInfo {theme:'modern'|'slate';agendaOpen:boolean;categories?:{id:string;name:string;color:string}[];pinned:DeadlineGroup;regular:DeadlineGroup;nextBoundary:number|null}
 export const sameEra=(a:Cursor,b:Cursor)=>a.session===b.session && a.epoch===b.epoch && a.revision.session===b.revision.session
 export const equal=(a:Cursor,b:Cursor)=>sameEra(a,b) && a.seq===b.seq && a.revision.generation===b.revision.generation
 const routine=(r:Row)=>Number(r.kind==='habit'||r.kind==='todo')

@@ -35,6 +35,7 @@ import {
   UndoIcon,
 } from './icons'
 import './workspace.css'
+import {QuickAddBar} from './quick-add'
 
 const names:Record<Mode,string>={calendar:'月历',flow:'月度排期',timeline:'时间轴'}
 const WEEKDAY_SHORT=['周日','周一','周二','周三','周四','周五','周六']
@@ -586,24 +587,16 @@ export default function Workspace(){
                   inspect={inspectRow}
                 />
               </div>
-              <form
-                className="side-quick-add"
-                onSubmit={e=>{e.preventDefault();void management.addQuick(input).then(ok=>{if(ok)setInput('')})}}
-              >
-                <span className="quick-add-label tabular-nums">快速添加 · {shortCnDate(date)}</span>
-                <div className="quick-add-row">
-                  <input
-                    name="globalQuickTitle"
-                    value={input}
-                    maxLength={200}
-                    autoComplete="off"
-                    aria-label="事项标题"
-                    onChange={e=>setInput(e.target.value)}
-                    placeholder="输入事项标题后回车…"
-                  />
-                  <button type="submit" className="btn-primary-sm" disabled={!m||!input.trim()}>快速添加</button>
-                </div>
-              </form>
+              <QuickAddBar
+                variant="global"
+                date={date}
+                title={input}
+                onTitleChange={setInput}
+                categories={categories}
+                disabled={!m}
+                onSubmit={management.addQuick}
+                onManageCategories={()=>management.open('categories')}
+              />
             </>}
       </aside>}
     </div>

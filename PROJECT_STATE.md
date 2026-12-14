@@ -2,6 +2,20 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
+## M3.1 快录栏增强 · 2026-12-15（Pending Acceptance）
+
+Neon 在 M2 检查点 `9d0c83bc`（产品基线 `4a59a942`）上完成 **M3.1 快录栏增强**（快捷分类色点选择器 + DDL 一键切换增强），保留用户原有 `.gitignore` 修改、正式版本 `v0.15.0`、SQLite Schema v1 与 12 条数据安全不变量，零 M3.2–M3.4 功能及 Frosted 启用，零新增依赖，尚未推送或发布。分阶段备份保存在 `build/m3-1-backup/`，视觉截图与实时行为指标保存在 `build/m3-1/`（`12` 张 PNG + `visual-metrics.json`）。
+
+- **共享快录组件与三档密度适配**：新增 [quick-add-model.ts](experiments/windows-shell/calendar/quick-add-model.ts)、[quick-add.tsx](experiments/windows-shell/calendar/quick-add.tsx) 与 [quick-add.css](experiments/windows-shell/calendar/quick-add.css)，在 Compact [app.tsx](experiments/windows-shell/calendar/app.tsx)（`372 / 420 / 460 DIP` 分别直显 `3 / 4 / 5` 个动态分类色点与 `+N` 溢出入口）与 Global 右栏 [workspace.tsx](experiments/windows-shell/calendar/workspace.tsx) 共用同一状态机，四套 Solid 象限下零换行、零水平溢出；弹层向上展开且有界滚动，不越出 Compact 折叠态或 Global 侧栏边界。
+- **分类颜色语义与交互保护**：点击分类色点建立真实 `category_id` 关联（`color_mode='inherit'`）；显式自选颜色保持 `color_mode='override'`，切换分类不无提示覆盖自定义色，并可随时恢复跟随分类色；同色/长名称分类通过 Hover 提示、选中对勾双环与名称弹层列表区分；外部删分类后提示失效状态并由 Python 权威校验拒绝错误归类；`◆ DDL` 与「普通 / 紧急 / DDL」双向同步（取消 DDL 优先恢复此前非 DDL 类型），提交成功清空标题并复位 DDL、失败保留草稿，支持 IME 组合输入与连按去重保护。
+- **最小 Python / Bridge 扩展**：[calendar_core.py](calendar_core.py)、[calendar_event_service.py](calendar_event_service.py)、[event_commands.py](event_commands.py)、[bridge_runtime.py](desktop_calendar/bridge_runtime.py) 与 [bridge-panel.js](experiments/windows-shell/bridge-panel.js) 扩展 `compactInfo.categories` 及 `create` 可选白名单字段（`kind`/`color`/`categoryId`/`colorMode`），复用 `event_input.build_event_candidate` 与既有单事项增量通知/Undo/Redo，零新独立 Store 或第二套创建流程。
+- **冻结源码离线验证（全绿，未跑完整 L3）**：
+  - `tsc --noEmit`、`vite build`（47 模块，435 ms）与 `vite build --mode product`（46 模块，423 ms）通过；
+  - 前端与 Bridge 定向单测：`quick-add` / `editor-client` / `model` / `day.test.mjs` **20/20**、`tailwind.test.mjs` **3/3**、`test-bridge-modes.js` + `test-product-main.js` **15/15**、`test-bridge.js` **7/7** 全部通过；
+  - Python 定向 4 套件（`test_calendar_core.py`、`test_event_input.py`、`test_bridge_runtime.py`、`test_calendar_event_service.py`）**121/121 通过**（5.899 s）；
+  - 性能防退化（`bench.mjs --compact 100` / `--global 100`）通过：切日 `projectionRequests=0`、单事项新增 `projections=0`、全局点击/拖宽/缩放查询均为 `0`、`pythonIdlePercent=0`；无头 Chrome 实测点选分类/切换 DDL/输入标题产生 `0` 次 IPC。
+- **状态与后续**：当前标记 **Pending Acceptance**，等待用户真实 Windows 桌面人工验收（Compact 三档、`◆ DDL` 快捷键入、IME 中文录入、分类同步与 Global 快录）。
+
 ## M2-D / M2 内部 Alpha 收口 · 2026-12-15（GO）
 
 **用户确认 M2-D 与 M2 内部 Alpha 实测未发现问题，验收通过。** 产品基线为 `4a59a9420b22007904b1454721dbe1724d9be58e`，包含日程副标题清理和独立 AI 窗口无边框化。下一工作单元为 M3.1 快录栏增强，正式发布路线另定。详细清单、截图索引、完整测试数据及检查点序列见 [M2-ALPHA-ACCEPTANCE.md](docs/development/M2-ALPHA-ACCEPTANCE.md)。

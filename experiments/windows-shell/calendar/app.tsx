@@ -1,4 +1,4 @@
-import {lazy,Profiler,Suspense,useCallback,useEffect,useLayoutEffect,useReducer,useRef,useState,type CSSProperties} from 'react'
+import {lazy,Profiler,Suspense,useCallback,useEffect,useLayoutEffect,useReducer,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {View,type API,type Row} from './model'
 import {applyInitialRootAppearance,settingsClient,useResolvedAppearance} from './settings-client'
@@ -9,9 +9,10 @@ import './tailwind.css'
 import './tokens.css'
 import './modern.css'
 import './compact.css'
+import {QuickAddBar} from './quick-add'
+import type {QuickCategory} from './quick-add-model'
 import {Deadlines,IconButton,WindowMenu,useCompactInfo,useWindowLayer} from './compact'
 import {
-  BoltIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -32,12 +33,7 @@ import {iso,today} from './dates'
 import {commits} from './metrics'
 
 const empty:Row[]=[]
-const PRESET_COLORS=['#6687f2','#52b788','#e6a23c','#eb7c4d','#d9515d','#8b70d6']
-const KIND_LABELS:{id:string;label:string}[]=[
-  {id:'general',label:'一般'},
-  {id:'urgent',label:'紧急'},
-  {id:'ddl',label:'DDL'},
-]
+const emptyCategories:QuickCategory[]=[]
 const WEEKDAY_SHORT=['周日','周一','周二','周三','周四','周五','周六']
 
 function shortCnDate(d:string){
@@ -55,12 +51,10 @@ function App(){
   const [view]=useState(()=>new View(window.bridge,refresh))
   const [now,setNow]=useState(today),[selected,select]=useState(()=>compactDate||window.bridge.fixtureDate||today())
   const [title,setTitle]=useState(''),[message,msg]=useState('')
-  const [kind,setKind]=useState('general'),[color,setColor]=useState('#6687f2')
   const [report,setReport]=useState(''),[measuring,measure]=useState(false)
   const [settingsOpen,setSettingsOpen]=useState(false)
   const firstCommit=useRef(0), alive=useRef(false)
   const cold=useRef<Promise<unknown>|null>(null)
-  const quickOptsRef=useRef<HTMLDetailsElement>(null)
   const scrollToPinnedRef=useRef(false)
   const m=view.month
   const management=useManagement(view.pending?undefined:m?.cursor,selected,msg)
@@ -75,21 +69,6 @@ function App(){
     scrollToPinnedRef.current=false
     requestAnimationFrame(()=>document.querySelector('.deadlines-pinned')?.scrollIntoView({block:'nearest'}))
   },[compact,agendaOpen])
-
-  useEffect(()=>{
-    if(!compact)return
-    const onDocClick=(e:MouseEvent)=>{
-      if(quickOptsRef.current?.open && e.target instanceof Node && !quickOptsRef.current.contains(e.target)){
-        quickOptsRef.current.open=false
-      }
-    }
-    const onDocKey=(e:KeyboardEvent)=>{
-      if(e.key==='Escape' && quickOptsRef.current?.open)quickOptsRef.current.open=false
-    }
-    document.addEventListener('click',onDocClick)
-    document.addEventListener('keydown',onDocKey)
-    return ()=>{document.removeEventListener('click',onDocClick);document.removeEventListener('keydown',onDocKey)}
-  },[compact])
 
   const quick=(patch:Parameters<typeof settingsClient.quick>[0])=>settingsClient.quick(patch).catch(e=>msg(String(e)))
   function toggleAgenda(){
@@ -151,7 +130,6 @@ function App(){
           : dueSoonCount>0
             ? `24h 内 ${dueSoonCount} 项`
             : `紧急 DDL ${pinnedTotal} 项`
-  const kindLabel=KIND_LABELS.find(x=>x.id===kind)?.label??'一般'
   const layerText=layer.pinned?'置顶':layer.autoLower?'桌面层':'普通'
   const showSystemFooter=!compact||Boolean(view.error||message||infoError||!m||window.bridge.fixtureDate)
 
@@ -294,61 +272,17 @@ function App(){
           </div>
         </section>
 
-        <form className="quick-add" onSubmit={e=>{
-          e.preventDefault()
-          if(quickOptsRef.current)quickOptsRef.current.open=false
-          void management.addQuick(title,{kind,color}).then(ok=>{if(ok)setTitle('')})
-        }}>
-          <BoltIcon size={15} className="quick-bolt"/>
-          <input
-            name="quickTitle"
-            autoComplete="off"
-            aria-label="事项标题"
-            placeholder={`快速添加到 ${shortCnDate(selected)}，回车保存`}
-            maxLength={200}
-            value={title}
-            onChange={e=>setTitle(e.target.value)}
-          />
-          <details ref={quickOptsRef} className="quick-options">
-            <summary title="选择事项类型与颜色" aria-label={`事项选项：${kindLabel}`}>
-              <i className="color-dot" style={{'--item-color':color} as CSSProperties} aria-hidden="true"/>
-              <span>{kindLabel}</span>
-              <ChevronDownIcon size={11}/>
-            </summary>
-            <div className="quick-popover" role="group" aria-label="快捷添加选项">
-              <div className="popover-section">
-                <span className="popover-label">事项类型</span>
-                <div className="segmented-kind" role="group" aria-label="事项类型">
-                  {KIND_LABELS.map(item=><button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={kind===item.id}
-                    onClick={()=>setKind(item.id)}
-                  >{item.label}</button>)}
-                </div>
-              </div>
-              <div className="popover-section">
-                <span className="popover-label">标记颜色</span>
-                <div className="color-swatches">
-                  {PRESET_COLORS.map(hex=><button
-                    key={hex}
-                    type="button"
-                    className="swatch-btn"
-                    aria-label={'选择颜色 '+hex}
-                    aria-pressed={color.toLowerCase()===hex}
-                    style={{'--item-color':hex} as CSSProperties}
-                    onClick={()=>setColor(hex)}
-                  />)}
-                  <label className="swatch-custom" title="自定义颜色">
-                    <input type="color" aria-label="事项颜色" value={color} onChange={e=>setColor(e.target.value)}/>
-                    <span>+</span>
-                  </label>
-                </div>
-              </div>
-            </div>
-          </details>
-          <button type="submit" className="quick-submit" title="快速添加" aria-label="新增事项" disabled={!m||!title.trim()}><PlusIcon size={14}/></button>
-        </form>
+        <QuickAddBar
+          variant="compact"
+          density={compactDensity}
+          date={selected}
+          title={title}
+          onTitleChange={setTitle}
+          categories={info?.categories??emptyCategories}
+          disabled={!m}
+          onSubmit={management.addQuick}
+          onManageCategories={()=>management.open('categories')}
+        />
 
         {management.overlay}
 

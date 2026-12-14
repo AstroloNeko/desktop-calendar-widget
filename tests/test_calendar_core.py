@@ -253,6 +253,33 @@ class StoreTests(unittest.TestCase):
         loaded = model_fixture(self.data_file)
         self.assertEqual(loaded.events[0].event_type, "urgent")
 
+    def test_quick_event_category_inherit_and_override(self):
+        store = model_fixture(self.data_file)
+        cat = store.create_category("科研", "#52B788")
+        inherited = store.create_quick(
+            "分类DDL",
+            date(2026, 8, 6),
+            event_type="ddl",
+            category_id=cat.id,
+            color_mode="inherit",
+        )
+        self.assertEqual((inherited.category_id, inherited.color_mode, inherited.color, inherited.event_type),
+                         (cat.id, "inherit", "#52B788", "ddl"))
+        overridden = store.create_quick(
+            "分类自定义色",
+            date(2026, 8, 6),
+            color="#EB7C4D",
+            event_type="general",
+            category_id=cat.id,
+            color_mode="override",
+        )
+        self.assertEqual((overridden.category_id, overridden.color_mode, overridden.color),
+                         (cat.id, "override", "#EB7C4D"))
+        before_count = len(store.events)
+        with self.assertRaises(ValueError):
+            store.create_quick("不存在分类", date(2026, 8, 6), category_id="missing-cat", color_mode="inherit")
+        self.assertEqual(len(store.events), before_count)
+
     def test_legacy_event_defaults_to_having_a_time(self):
         self.data_file.write_text(
             json.dumps({"events": [{"id": "legacy", "title": "旧日程", "due": "2026-08-05T18:00"}]}),

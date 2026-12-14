@@ -1,7 +1,7 @@
 import {lazy,Suspense,useCallback,useEffect,useRef,useState,type MouseEvent,type PointerEvent} from 'react'
 import {equal,type Cursor} from './model'
 import './editor.css'
-import {history,quickAdd,save,schedule,type Kind,type Request} from './editor-client'
+import {history,quickAdd,save,schedule,type Kind,type QuickAddOptions,type Request} from './editor-client'
 import {CheckIcon,ClockIcon,CloseIcon,EditIcon,ListChecksIcon,TrashIcon} from './icons'
 const Editor=lazy(()=>import('./editor'))
 const target=(el:EventTarget)=>el instanceof Element?el.closest<HTMLElement>('[data-record]'):null
@@ -165,7 +165,7 @@ export function useManagement(cursor:Cursor|undefined,day:string,report:(s:strin
     try{await save('bulkEvents',menu.request,{ids:[menu.request.id],action,...(action==='shift'?{days:1}:{done:!menu.done})})}
     catch(e){report(String(e))}finally{pending.current=false}
   }
-  async function addQuick(title:string,options?:{kind:string;color:string}){
+  async function addQuick(title:string,options?:QuickAddOptions){
     if(!cursor||pending.current)return false
     pending.current=true
     try{await quickAdd(cursor,day,title,options);return true}catch(e){report(String(e));return false}

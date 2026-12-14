@@ -871,3 +871,84 @@ class BridgeTests(unittest.TestCase):
 
         r2 = self.open()
         self.assertEqual(r2.request('appearanceState', {})['compact_density'], 'spacious')
+
+    def test_quick_add_category_inherit_override_ddl_and_undo_redo(self):
+        r = self.open()
+        day = '2026-12-10'
+        def write(method, operation, **fields):
+            return r.request(method, dict(operation=operation, cursor=r.request('health', {})['cursor'], **fields))
+
+        initial_info = r.request('compactInfo', {})
+        self.assertEqual(initial_info['categories'], [])
+
+        write('saveCategory', 'cat-create-01', id='new', payload=json.dumps({'name': '科研组会', 'color': '#2B8A6E'}))
+        info_after = r.request('compactInfo', {})
+        cat_id = info_after['categories'][0]['id']
+        self.assertEqual(info_after['categories'][0]['name'], '科研组会')
+        self.assertEqual(info_after['categories'][0]['color'], '#2B8A6E')
+
+        # Baseline renderMonth so we verify single-event incremental notify + renderEvent zero-projection
+        r.request('renderMonth', {'date': day, 'page': '0'})
+        self.changes.clear()
+
+        created = write(
+            'create',
+            'qa-inherit-ddl',
+            title='论文终稿提交',
+            date=day,
+            kind='ddl',
+            categoryId=cat_id,
+            colorMode='inherit',
+        )
+        ev_id = created['ids'][0]
+        self.assertEqual(self.changes[-1]['type'], 'events')
+        self.assertEqual(self.changes[-1]['ids'], [ev_id])
+        patch = r.request('renderEvent', {'date': day, 'id': ev_id})
+        self.assertEqual(patch['metrics']['projections'], 0)
+        self.assertEqual((patch['row']['title'], patch['row']['kind'], patch['row']['color']),
+                         ('论文终稿提交', 'ddl', '#2B8A6E'))
+        inh_ev = r.request('editorRead', {'kind': 'event', 'id': ev_id, 'date': day, 'page': '0'})['values']
+        self.assertEqual((inh_ev['category_id'], inh_ev['color_mode'], inh_ev['color']), (cat_id, 'inherit', '#2B8A6E'))
+
+        # Custom color + category override + urgent kind
+        ovr = write(
+            'create',
+            'qa-cat-override',
+            title='自定义色科研项',
+            date=day,
+            kind='urgent',
+            categoryId=cat_id,
+            color='#D9515D',
+            colorMode='override',
+        )['ids'][0]
+        ovr_ev = r.request('editorRead', {'kind': 'event', 'id': ovr, 'date': day, 'page': '0'})['values']
+        self.assertEqual((ovr_ev['category_id'], ovr_ev['color_mode'], ovr_ev['color'], ovr_ev['event_type']),
+                         (cat_id, 'override', '#D9515D', 'urgent'))
+
+        # Legacy uncategorized {kind, color} compatibility
+        legacy_id = write('create', 'qa-legacy-01', title='旧参数兼容', date=day, kind='general', color='#6687F2')['ids'][0]
+        self.assertTrue(legacy_id)
+
+        # Validation failures reject cleanly without mutating state
+        for bad_op, bad_fields in (
+            ('qa-bad-01', dict(kind='general', colorMode='inherit')),
+            ('qa-bad-02', dict(kind='general', categoryId=cat_id, colorMode='override')),
+            ('qa-bad-03', dict(kind='general', categoryId='missing-id', colorMode='inherit')),
+            ('qa-bad-04', dict(kind='general', categoryId=' ', colorMode='inherit')),
+            ('qa-bad-05', dict(kind='general', categoryId=cat_id, colorMode='unknown')),
+        ):
+            with self.assertRaises(ValueError):
+                write('create', bad_op, title='非法提交', date=day, **bad_fields)
+
+        # Undo/Redo on quick-added items while category exists
+        self.assertEqual(len(r.request('day', {'date': day})['items']), 3)
+        write('undo', 'qa-undo-legacy')
+        self.assertEqual(len(r.request('day', {'date': day})['items']), 2)
+        write('redo', 'qa-redo-legacy')
+        self.assertEqual(len(r.request('day', {'date': day})['items']), 3)
+
+        # Deleted category rejected cleanly even if stale categoryId submitted
+        write('deleteCategory', 'cat-del-01', id=cat_id, payload=json.dumps({}))
+        self.assertEqual(r.request('compactInfo', {})['categories'], [])
+        with self.assertRaises(ValueError):
+            write('create', 'qa-after-del', title='已删分类提交', date=day, kind='ddl', categoryId=cat_id, colorMode='inherit')

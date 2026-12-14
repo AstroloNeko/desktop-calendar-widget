@@ -37,7 +37,13 @@ async function execute(cursor:Cursor,call:(operation:string)=>Promise<Result>){
     throw new Error('提交结果未知，请刷新核对。操作号 '+operation+'，档案 '+cursor.epoch)
   }
 }
-export const quickAdd=(cursor:Cursor,date:string,title:string,options?:{kind:string;color:string})=>
+export interface QuickAddOptions {
+  kind?: string
+  color?: string
+  categoryId?: string
+  colorMode?: 'inherit' | 'override'
+}
+export const quickAdd=(cursor:Cursor,date:string,title:string,options?:QuickAddOptions)=>
   execute(cursor,async operation=>{await window.bridge.create({operation,cursor,date,title,...options});return {changed:true}})
 export const save=(method:Command,r:Request,data:unknown)=>execute(r.cursor,operation=>
   api()[method]({id:r.id,cursor:r.cursor,payload:JSON.stringify(data),operation}))

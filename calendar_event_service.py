@@ -132,6 +132,7 @@ class CalendarEventService:
         return self.update(identifier, done=done, snooze_until=None)
 
     def create_quick(self, title, day, **options):
+        options.setdefault("context", self.history.store)
         candidate = self._call(lambda: self.history.store.make_quick_event(title, day, **options))
         return self.upsert(candidate)
 
