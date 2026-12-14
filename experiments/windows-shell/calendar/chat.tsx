@@ -101,10 +101,15 @@ export default function Chat(){
           </span>
           <strong>AI 助理</strong>
         </span>
-        <span className="agent-status" role="status" data-tone={tone}>
-          <span className="agent-status-dot" aria-hidden="true"/>
-          <span>{statusText}</span>
-        </span>
+        <div className="agent-header-right">
+          <span className="agent-status" role="status" data-tone={tone}>
+            <span className="agent-status-dot" aria-hidden="true"/>
+            <span>{statusText}</span>
+          </span>
+          {standalone&&(
+            <button type="button" className="dialog-close" onClick={()=>window.close()}>关闭</button>
+          )}
+        </div>
       </header>
 
       <nav className="agent-toolbar" aria-label="会话操作">

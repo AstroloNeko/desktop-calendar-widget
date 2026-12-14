@@ -246,6 +246,9 @@ test('independent settings and chat windows defer show until ready-to-show and r
   panel.openChat('session_1234567890abcdef')
   const cWin=created[2]
   assert.equal(cWin.opts.title,'日历 AI 助理 · 桌面月历')
+  assert.equal(cWin.opts.frame,false)
+  assert.equal(cWin.opts.minWidth,400)
+  assert.equal(cWin.opts.minHeight,480)
   assert.equal(cWin.opts.autoHideMenuBar,true)
   assert.equal(cWin.menuRemoved,true)
   cWin.emit('hide')

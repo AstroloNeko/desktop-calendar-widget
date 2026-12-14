@@ -31,7 +31,7 @@
   width: 100vw;
   height: 100vh;
   max-height: 100vh;
-  border: 0;
+  border: 1px solid var(--border-window);
   border-radius: 0;
   background: var(--bg-window);
 }
@@ -39,6 +39,18 @@
 .agent-chat *,
 .agent-chat *::before,
 .agent-chat *::after {
+  -webkit-app-region: no-drag;
+}
+
+.agent-chat[data-standalone="true"] .agent-header,
+.agent-chat[data-standalone="true"] .agent-brand,
+.agent-chat[data-standalone="true"] .agent-brand * {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.agent-chat[data-standalone="true"] .agent-header button,
+.agent-chat[data-standalone="true"] .agent-status {
   -webkit-app-region: no-drag;
 }
 
@@ -114,6 +126,44 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.agent-chat .agent-header-right {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-chat .dialog-close {
+  flex: 0 0 auto;
+  height: var(--control-height, 28px);
+  padding: 0 11px;
+  border: 1px solid var(--btn-secondary-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-secondary);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.agent-chat .dialog-close:hover:not(:disabled) {
+  background: var(--state-hover);
+  border-color: var(--border-control-hover);
+  color: var(--text-primary);
+}
+
+.agent-chat .dialog-close:active:not(:disabled) {
+  background: var(--state-pressed);
 }
 
 .agent-chat .agent-status {
@@ -1203,19 +1253,22 @@
 
 [data-theme="slate"] .agent-chat .agent-tool-btn,
 [data-theme="slate"] .agent-chat .agent-btn-quiet,
-[data-theme="slate"] .agent-chat .agent-prompt-chip {
+[data-theme="slate"] .agent-chat .agent-prompt-chip,
+[data-theme="slate"] .agent-chat .dialog-close {
   background: var(--surface-secondary);
   border-color: transparent;
 }
 
 [data-theme="slate"] .agent-chat .agent-tool-btn:hover:not(:disabled),
-[data-theme="slate"] .agent-chat .agent-btn-quiet:hover:not(:disabled) {
+[data-theme="slate"] .agent-chat .agent-btn-quiet:hover:not(:disabled),
+[data-theme="slate"] .agent-chat .dialog-close:hover:not(:disabled) {
   background: var(--state-hover);
   border-color: transparent;
 }
 
 [data-theme="slate"] .agent-chat .agent-tool-btn:active:not(:disabled),
-[data-theme="slate"] .agent-chat .agent-btn-quiet:active:not(:disabled) {
+[data-theme="slate"] .agent-chat .agent-btn-quiet:active:not(:disabled),
+[data-theme="slate"] .agent-chat .dialog-close:active:not(:disabled) {
   background: var(--state-pressed);
   border-color: transparent;
 }
