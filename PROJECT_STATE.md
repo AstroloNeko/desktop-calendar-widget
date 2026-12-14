@@ -2,6 +2,24 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
+## CLEAN-002 / CLEAN-003 · Neon 接手入口 · 2026-12-14
+
+M1 最后产品检查点 `db2da0ea254b70c6640e742e6aa96b5a686f0990` 在本地 main，未推送或发布。M2 尚未开始，等待单独授权。交接时复核实际 HEAD 和工作区，保持根工作树单一写入会话。
+
+CLEAN-002 已归档 10 份文档。CLEAN-003 已验收，两轮合计净释放 27.38 GB，项目目录约 6.39 GB。旧的两个恢复 ZIP 已按授权删除，详见 [清理记录与保留边界](docs/development/CLEAN-003-REPORT.md)。本次本地检查点包含归档、交接和三个开发脚本，产品基线不变。运行 `git status -sb -uall` 和 `git log -2 --oneline` 确认接手状态。保留用户未暂存的 `.gitignore`，不要随任务提交。
+
+1. 先读 [开发规范](AGENTS.md)、[路线图](ROADMAP.md)、[模块索引](docs/architecture/module-index.md)、[十二条数据安全不变量](docs/architecture/m1-foundation.md#m1-数据安全硬性验收条件) 和 [测试指南](docs/testing.md)。
+2. 正式入口 [product-main.js](experiments/windows-shell/product-main.js) 加载 [main.js](experiments/windows-shell/main.js)，另有 [Python 入口](experiments/windows-shell/product_backend.py) 和 [React 工程](experiments/windows-shell/calendar/)。目录名 experiments 不能作为删除或迁移依据。
+3. 参阅 [M1.5 样式接入](docs/architecture/m15-carbon-handoff.md)、[M1.6 材质与 DPI 复验](docs/architecture/m16-frosted.md)、[隔离原型启动器](experiments/windows-shell/frosted/run.cjs) 和 [目录清单与证据位置](docs/development/CLEAN-002-REPORT.md)。启动原型涉及桌面 L4，查阅记录无需启动。
+
+### 开发版启动与退出
+
+在 Windows 根工作树中双击 [启动开发版.bat](启动开发版.bat) 或 [启动开发版（静默）.vbs](启动开发版（静默）.vbs)，用 [退出开发版.bat](退出开发版.bat) 正常退出。两个 BAT 都依赖同目录的 VBS。仅开发预览使用，日常使用保留独立安装的正式版。
+
+- 复用项目本地 Electron、Node/npm 和 Python 3（可用 `SHELL_LAB_PYTHON` 指定）。启动时重新编译 calendar，再运行 `electron . --compact`。若检测到在运行的开发版，先保存未提交的编辑，确认后才在编译成功时重启。故障先查 `build/calendar-dev-build.log`。
+- 开发档案位于 `%TEMP%/DesktopCalendarShellLab/bridge-profile`，与正式档案隔离，临时目录可能被系统清理。请使用合成数据。当前入口不加载 Frosted 原型。
+- 仅检查依赖可在根目录执行 `cscript.exe //nologo "启动开发版（静默）.vbs" check`。此命令不启动客户端，也不验证真实窗口。Agent 操作桌面仍需按 L4 获得授权。
+
 ## M1.6 · 2026-12-13
 
 Astra 在 253be61 基线上完成[隔离原生材质验证](docs/architecture/m16-frosted.md)，结论 CONDITIONAL GO。两种窗口均观察到 Desktop Acrylic。200% 下 Compact 程序化恢复位置的高度漂移已修复，首次显示、重复定位和展开收起通过隔离实机复验，尚未验证普通拖动。正式客户端继续 Solid，M2 未启动。真实登录自启、托盘菜单直接操作、物理混合 DPI 跨屏仍待验。

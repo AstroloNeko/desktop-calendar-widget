@@ -2,11 +2,13 @@
 
 ## M1 基础架构
 
+M1.1–M1.6 已完成阶段工作。[目录归档](docs/development/CLEAN-002-REPORT.md)与[磁盘清理](docs/development/CLEAN-003-REPORT.md)已收尾。Neon 从[项目状态及开发版入口](PROJECT_STATE.md)接手。M2 尚未开始，需另行授权。
+
 - [x] M1.1 依赖冻结和边界解耦，M1.2 退役 Tk 主前端，保留独立 Repair。见[实施记录](docs/architecture/m1-foundation.md#m12)。
 - [x] M1.3-A–E 已验收。SQLite 唯一活动存储，保留历史档案救援和升级保护。见[存储退役记录](docs/architecture/m1-foundation.md#m13-e)。
 - [x] M1.4 清理遗留运行分支并更新[模块索引](docs/architecture/module-index.md)和[交接记录](docs/architecture/m1-foundation.md#m14)。
 - [x] M1.5 [Tailwind 本地构建验证](docs/architecture/m15-carbon-handoff.md)，未迁移现有样式。
-- [x] M1.6 [Windows Frosted 可行性实验](docs/architecture/m16-frosted.md)完成，CONDITIONAL GO。正式启用前需核验 Compact 几何、真实交互与资源开销。M2 和发布路线另行决定。
+- [x] M1.6 [Windows Frosted 可行性实验](docs/architecture/m16-frosted.md)完成，CONDITIONAL GO。Compact 程序化恢复高度已修复。正式启用前仍需核验真实交互与资源开销，发布路线另行决定。
 - [ ] 真实登录自启、托盘菜单直接操作、物理混合 DPI 跨屏仍待人工验收。
 - [ ] WindowProbe 的间接 Tk 依赖已评估。是否拆分另行决定，保留独立 Tk Repair。后续技术验证须单独授权。
 
