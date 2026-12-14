@@ -1,7 +1,17 @@
 import {useEffect,useRef,useState,type ComponentType} from 'react'
-import {normalizeAppearanceMode,normalizeCompactDensity,normalizeTheme,settingsClient as client,type SettingsState,type Fields} from './settings-client'
+import {
+  normalizeAppearanceMode,
+  normalizeCompactDensity,
+  normalizeTheme,
+  resolveColorMode,
+  settingsClient as client,
+  useSystemDark,
+  type Fields,
+  type SettingsState,
+} from './settings-client'
 import './settings.css'
 import {
+  AlertTriangleIcon,
   BellIcon,
   CalendarGridIcon,
   CheckIcon,
@@ -9,14 +19,18 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
+  CopyIcon,
   DatabaseIcon,
+  DownloadIcon,
   InfoIcon,
   KeyboardIcon,
   PaletteIcon,
   RefreshIcon,
   SettingsIcon,
+  ShieldCheckIcon,
   SmartphoneIcon,
   SparklesIcon,
+  UploadIcon,
 } from './icons'
 
 const TABS=['外观','快捷键','日期','提醒','AI','远程','数据','帮助'] as const
@@ -30,7 +44,7 @@ const TAB_META:Record<TabId,{title:string;desc:string;Icon:ComponentType<{size?:
   AI:{title:'AI 助理',desc:'配置远程模型接口、授权范围与本机 HTTP API 服务。',Icon:SparklesIcon},
   远程:{title:'私人远程服务',desc:'通过即时通讯平台远程使用本机 AI 助理。',Icon:SmartphoneIcon},
   数据:{title:'数据管理',desc:'查看当前存储引擎，执行安全备份、恢复与旧版档案导入。',Icon:DatabaseIcon},
-  帮助:{title:'关于',desc:'查看常用快捷操作说明及本地版本更新记录。',Icon:InfoIcon},
+  帮助:{title:'关于与帮助',desc:'查看常用快捷操作说明、当前版本信息与更新记录。',Icon:InfoIcon},
 }
 
 const WEEKDAY_CN=['周日','周一','周二','周三','周四','周五','周六']
@@ -57,9 +71,14 @@ function formatShortDay(isoDate:string){
   return `${dt.getMonth()+1}月${dt.getDate()}日 · ${WEEKDAY_CN[dt.getDay()]}`
 }
 
-const THEME_PREVIEWS:[{id:'modern'|'slate';name:string;caption:string}][]=[
-  [{id:'modern',name:'现代 Modern',caption:'暖纸浅色 · 边框清晰'}],
-  [{id:'slate',name:'岩灰 Slate',caption:'静谧岩白 · 靛蓝点缀'}],
+const THEME_PREVIEWS:{
+  id:'modern'|'slate'
+  name:string
+  lightCaption:string
+  darkCaption:string
+}[]=[
+  {id:'modern',name:'现代 Modern',lightCaption:'暖纸浅色 · 边框清晰',darkCaption:'暖炭深色 · 边框清晰'},
+  {id:'slate',name:'岩灰 Slate',lightCaption:'静谧岩白 · 靛蓝点缀',darkCaption:'深海岩灰 · 靛蓝点缀'},
 ]
 
 const localLabels:Record<string,string>={
@@ -135,6 +154,37 @@ function CheckField({name,label,checked}:{name:string;label:string;checked:boole
   )
 }
 
+function DangerConfirmBar({
+  prompt,
+  confirmLabel,
+  busy,
+  onCancel,
+  onConfirm,
+}:{
+  prompt:string
+  confirmLabel:string
+  busy?:boolean
+  onCancel:()=>void
+  onConfirm:()=>void
+}){
+  return (
+    <div className="danger-confirm-bar" role="alert">
+      <span className="danger-confirm-prompt">
+        <AlertTriangleIcon size={14}/>
+        <span>{prompt}</span>
+      </span>
+      <div className="danger-confirm-actions">
+        <button type="button" className="btn-secondary btn-xs" disabled={busy} onClick={onCancel}>
+          取消
+        </button>
+        <button type="button" className="btn-danger-solid btn-xs" disabled={busy} onClick={onConfirm}>
+          {confirmLabel}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export type StatusTone='ok'|'accent'|'warn'|'danger'|'neutral'
 
 export const DELIVERY_CHANNEL_LABELS:Record<string,string>={
@@ -187,11 +237,12 @@ export function deliverySummaryTone(results:{status:string}[]):Exclude<StatusTon
   return undefined
 }
 
-function reminderTone(status:string,snoozed:boolean):'danger'|'warn'|'ok'|'neutral'{
+function reminderTone(status:string,snoozed:boolean):StatusTone{
   if(snoozed)return 'warn'
-  if(/失败|已错过|停止|不确定|拒收|限流/.test(status))return 'danger'
-  if(/已到|待处理|已结束|取消/.test(status))return 'warn'
-  if(/已提交|成功/.test(status))return 'ok'
+  if(/失败|已错过|停止|拒收|限流/.test(status))return 'danger'
+  if(/不确定|已到|待处理|已结束|取消/.test(status))return 'warn'
+  if(/已提交/.test(status))return 'accent'
+  if(/成功/.test(status))return 'ok'
   return 'neutral'
 }
 
@@ -205,6 +256,7 @@ type DeliveryResult={channel:string;status:string;detail:string}
 export default function Settings({close,date,standalone=false}:{close:()=>void;date:string;standalone?:boolean}){
   const [state,set]=useState<SettingsState>(),[tab,pick]=useState<TabId>('外观'),[message,setMessage]=useState(''),[messageTone,setMessageTone]=useState<Exclude<StatusTone,'neutral'>>(),[busy,wait]=useState(false)
   function notice(text:string,tone?:Exclude<StatusTone,'neutral'>){setMessage(text);setMessageTone(tone)}
+  const systemDark=useSystemDark()
   const [startDate,setStartDate]=useState(date),[end,setEnd]=useState(date)
   const [day,setDay]=useState<Awaited<ReturnType<typeof client.day>>>()
   const [monthMarks,setMonthMarks]=useState<{date:string;kind:'leave'|'holiday';label:string}[]>([])
@@ -216,7 +268,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   useEffect(()=>{
     if(!batch)return
     let current=true
-    client.reminders(0,batch).then(result=>{if(current){showRows(result);setPage(0)}}).catch(error=>{if(current)notice(String(error))})
+    client.reminders(0,batch).then(result=>{if(current){showRows(result);setPage(0)}}).catch(error=>{if(current)notice(String(error),'danger')})
     return ()=>{current=false}
   },[batch])
   const [page,setPage]=useState(0),[history,setHistory]=useState<Awaited<ReturnType<typeof client.remoteHistory>>>([])
@@ -227,6 +279,9 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const [briefPreview,setBriefPreview]=useState<BriefPreviewData|null>(null)
   const [deliveryResults,setDeliveryResults]=useState<DeliveryResult[]|null>(null)
   const [bindOpen,setBindOpen]=useState(true)
+  const [confirmClearAI,setConfirmClearAI]=useState(false)
+  const [confirmUnbind,setConfirmUnbind]=useState(false)
+  const [pendingFileAction,setPendingFileAction]=useState<'restore'|'import'|null>(null)
   const [formNonce,setFormNonce]=useState(0)
   const box=useRef<HTMLDialogElement>(null),active=useRef(false),locked=useRef(false)
   const bindDetailsRef=useRef<HTMLDetailsElement>(null)
@@ -252,7 +307,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   useEffect(()=>{
     if(tab!=='日期')return
     let live=true
-    refreshDatePanel(startDate).catch(e=>{if(live)notice(String(e))})
+    refreshDatePanel(startDate).catch(e=>{if(live)notice(String(e),'danger')})
     return ()=>{live=false}
   },[startDate,tab])
 
@@ -260,7 +315,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
     active.current=true
     if(!standalone)box.current?.showModal()
     const start=standalone&&window.bridge?.connect?window.bridge.connect().then(()=>client.read()):client.read()
-    start.then(s=>{if(active.current)set(s)}).catch(e=>{if(active.current)notice(String(e))})
+    start.then(s=>{if(active.current)set(s)}).catch(e=>{if(active.current)notice(String(e),'danger')})
     if(!standalone)return ()=>{active.current=false}
     const onKey=(e:KeyboardEvent)=>{
       if(e.key==='Escape'&&!(e.target instanceof Element&&e.target.closest('input,select,textarea')))close()
@@ -270,17 +325,17 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   },[standalone,close])
 
   useEffect(()=>{
-    if(tab!=='远程')return
+    if(tab!=='远程'||!window.calendarSettings?.onRemote)return
     let live=true
     const off=window.calendarSettings.onRemote(data=>{if(live)status(data.status)})
     return ()=>{live=false;off()}
   },[tab])
 
   useEffect(()=>{
-    if(tab!=='帮助'||!window.calendarSettings.onUpdateProgress)return
+    if(tab!=='帮助'||!window.calendarSettings?.onUpdateProgress)return
     let live=true
     const off=window.calendarSettings.onUpdateProgress(data=>{
-      if(live){setUpdatePct(data.percent);notice(`正在下载并校验更新（${data.percent}%）…`)}
+      if(live){setUpdatePct(data.percent);notice(`正在下载并校验更新（${data.percent}%）…`,'accent')}
     })
     return ()=>{live=false;off()}
   },[tab])
@@ -289,6 +344,15 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
     if(state)setBindOpen(Boolean(state.remote.pendingSave)||!Boolean(state.remote.bound))
   },[state?.version,state?.remote.bound,state?.remote.pendingSave])
 
+  function selectTab(next:TabId,el?:HTMLButtonElement){
+    pick(next)
+    notice('')
+    setConfirmClearAI(false)
+    setConfirmUnbind(false)
+    setPendingFileAction(null)
+    el?.scrollIntoView?.({inline:'nearest',block:'nearest'})
+  }
+
   async function run(task:()=>Promise<unknown>,success='已保存',bumpForm=false){
     if(locked.current)return
     locked.current=true;wait(true);notice('')
@@ -296,7 +360,15 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
       const result=await task()
       if(active.current){
         if(result&&typeof result==='object'&&'version' in result){
-          set(result as SettingsState);setHistory([]);showRows(undefined);status('');setBriefPreview(null);setDeliveryResults(null)
+          set(result as SettingsState)
+          setHistory([])
+          showRows(undefined)
+          status('')
+          setBriefPreview(null)
+          setDeliveryResults(null)
+          setConfirmClearAI(false)
+          setConfirmUnbind(false)
+          setPendingFileAction(null)
           if(bumpForm)setFormNonce(n=>n+1)
         }
         const updateReceipt=result&&typeof result==='object'&&'newer' in result&&'tag' in result
@@ -347,6 +419,8 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const canSave=Boolean(v&&tab!=='外观'&&tab!=='日期'&&tab!=='数据'&&tab!=='帮助')
   const instantTab=tab==='外观'||tab==='日期'
   const currentTheme=normalizeTheme(v?.appearance.theme)
+  const currentAppearanceMode=normalizeAppearanceMode(v?.appearance.appearance_mode)
+  const resolvedColorMode=resolveColorMode(currentAppearanceMode,systemDark)
   const rangeDays=diffDaysInclusive(startDate,end)
   const meta=TAB_META[tab]
   const liveRemoteStatus=v?(remoteStatus||String(v.remote.status||'')):''
@@ -356,8 +430,8 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const remoteEnabled=Boolean(v?.remote.remote_enabled)
   const remoteError=/失败|错误|断开|超时|异常|失效/.test(liveRemoteStatus)
   const remoteOnline=remoteBound&&remoteEnabled&&/在线|已连接|正常|运行中/.test(liveRemoteStatus)&&!remoteError
-  const remoteHeroTone=remoteError?'danger':remoteOnline?'ok':remoteBound?'accent':'neutral'
-  const remoteHeroTitle=!remoteBound?'尚未绑定设备':!remoteEnabled?'远程服务已关闭':remoteOnline?'实时在线':remoteError?'连接异常':'已绑定'
+  const remoteHeroTone:StatusTone=remotePendingSave?'warn':remoteError?'danger':remoteOnline?'ok':remoteBound?'accent':'neutral'
+  const remoteHeroTitle=remotePendingSave?'待完成本地保存':!remoteBound?'尚未绑定设备':!remoteEnabled?'远程服务已关闭':remoteOnline?'实时在线':remoteError?'连接异常':'已绑定'
 
   const content=(
     <>
@@ -380,10 +454,10 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                 className="settings-nav-item"
                 aria-pressed={tab===t}
                 title={TAB_META[t].title}
-                onClick={()=>{pick(t);notice('')}}
+                onClick={e=>selectTab(t,e.currentTarget)}
               >
                 <TabIcon size={15} className="settings-nav-icon"/>
-                <span>{t==='帮助'?'关于':t}</span>
+                <span>{t}</span>
               </button>
             )
           })}
@@ -459,7 +533,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                       </div>
                       <input type="hidden" name="theme" value={currentTheme}/>
                       <div className="theme-picker-grid" role="group" aria-label="选择主题风格">
-                        {THEME_PREVIEWS.map(([item])=>{
+                        {THEME_PREVIEWS.map(item=>{
                           const activeTheme=currentTheme===item.id
                           return (
                             <button
@@ -470,7 +544,13 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                               aria-pressed={activeTheme}
                               onClick={()=>{if(currentTheme!==item.id)applyAppearanceNow({theme:item.id})}}
                             >
-                              <div className="theme-mini-canvas" aria-hidden="true">
+                              <div
+                                className="theme-mini-canvas"
+                                data-theme={item.id}
+                                data-color-mode={resolvedColorMode}
+                                data-material="solid"
+                                aria-hidden="true"
+                              >
                                 <div className="theme-mini-bar">
                                   <span className="theme-mini-title"/>
                                   <span className="theme-mini-pill"/>
@@ -483,7 +563,9 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                               </div>
                               <div className="theme-preview-meta">
                                 <span className="theme-preview-name">{item.name}</span>
-                                <span className="theme-preview-caption">{item.caption}</span>
+                                <span className="theme-preview-caption">
+                                  {resolvedColorMode==='dark'?item.darkCaption:item.lightCaption}
+                                </span>
                               </div>
                               {activeTheme&&<span className="theme-preview-badge" aria-hidden="true"><CheckIcon size={11}/></span>}
                             </button>
@@ -502,7 +584,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                           <select
                             className="setting-select"
                             name="appearance_mode"
-                            value={normalizeAppearanceMode(v.appearance.appearance_mode)}
+                            value={currentAppearanceMode}
                             onChange={e=>applyAppearanceNow({appearance_mode:e.target.value})}
                           >
                             {OPTION_ITEMS.appearance_mode.map(([val,text])=><option key={val} value={val}>{text}</option>)}
@@ -915,10 +997,10 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                                   const r=await client.preview(slot,briefPatch,priv)
                                   if(active.current){
                                     setBriefPreview({slot,...r})
-                                    notice([r.at,r.count+' 项',r.progress,...r.titles].filter(Boolean).join(' · '))
+                                    notice([r.at,r.count+' 项',r.progress,...r.titles].filter(Boolean).join(' · '),'accent')
                                   }
                                 }catch(error){
-                                  if(active.current)notice(String(error))
+                                  if(active.current)notice(String(error),'danger')
                                 }
                               }}
                             >
@@ -1010,15 +1092,18 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                     </div>
                     {deliveryResults!==null&&(
                       <div className="delivery-results">
-                        {deliveryResults.length>0?deliveryResults.map((r,i)=>(
-                          <div key={i} className="delivery-row">
-                            <span className="status-pill" data-tone="neutral">{deliveryChannelLabel(r.channel)}</span>
-                            <span className="status-pill" data-tone={deliveryStatusTone(r.status)}>
-                              {deliveryStatusLabel(r.status)}
-                            </span>
-                            <span className="delivery-detail">{r.detail}</span>
-                          </div>
-                        )):<p className="bento-desc">暂无试发记录。</p>}
+                        {deliveryResults.length>0?deliveryResults.map((r,i)=>{
+                          const tone=deliveryStatusTone(r.status)
+                          return (
+                            <div key={i} className="delivery-row" data-tone={tone}>
+                              <span className="status-pill" data-tone="neutral">{deliveryChannelLabel(r.channel)}</span>
+                              <span className="status-pill" data-tone={tone}>
+                                {deliveryStatusLabel(r.status)}
+                              </span>
+                              <span className="delivery-detail">{r.detail}</span>
+                            </div>
+                          )
+                        }):<p className="bento-desc">暂无试发记录。</p>}
                       </div>
                     )}
                   </section>
@@ -1037,7 +1122,24 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
 
                     {rows?(
                       <>
-                        {batch&&<button type="button" onClick={()=>{setBatch('');void run(async()=>{const result=await client.reminders();if(active.current){showRows(result);setPage(0)}},'已读取全部提醒')}}>查看全部提醒</button>}
+                        {batch&&(
+                          <div className="batch-filter-bar">
+                            <span>当前仅显示通知批次：<strong className="tabular-nums">{batch}</strong></span>
+                            <button
+                              type="button"
+                              className="btn-secondary btn-xs"
+                              onClick={()=>{
+                                setBatch('')
+                                void run(async()=>{
+                                  const result=await client.reminders()
+                                  if(active.current){showRows(result);setPage(0)}
+                                },'已读取全部提醒')
+                              }}
+                            >
+                              查看全部提醒
+                            </button>
+                          </div>
+                        )}
                         <div className="metric-strip">
                           <div className="metric-tile" data-tone={attentionCount>0?'danger':'neutral'}>
                             <strong className="tabular-nums">{attentionCount}</strong>
@@ -1178,6 +1280,10 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                           placeholder={v.provider.hasKey?'留空保留已有密钥':'输入模型服务 API Key'}
                         />
                       </label>
+                      <div className="security-hint">
+                        <ShieldCheckIcon size={14}/>
+                        <span>密钥仅保存在本机受保护凭据区，留空提交将保留当前密钥且不会明文回显。</span>
+                      </div>
                       <CheckField name="consent" label="允许将消息发送至模型服务" checked={Boolean(v.provider.consent)}/>
                     </section>
 
@@ -1202,7 +1308,8 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                           测试已保存配置
                         </button>
                         <button type="button" className="btn-secondary btn-sm" onClick={()=>void run(client.copyToken,'本机 API Token 已复制')}>
-                          复制本机 Token
+                          <CopyIcon size={12}/>
+                          <span>复制本机 Token</span>
                         </button>
                         <button type="button" className="btn-secondary btn-sm" onClick={()=>void run(()=>client.save('saveProvider',v.version,{api_key:''}),'已移除密钥')}>
                           移除密钥
@@ -1210,11 +1317,23 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                         <button
                           type="button"
                           className="btn-danger-ghost btn-sm"
-                          onClick={()=>{if(confirm('重置 AI 配置、清除模型密钥并关闭远程服务？'))void run(()=>client.clearProvider(v.version),'已重置 AI 配置')}}
+                          onClick={()=>setConfirmClearAI(true)}
                         >
                           清除 AI 设置
                         </button>
                       </div>
+                      {confirmClearAI&&(
+                        <DangerConfirmBar
+                          prompt="重置 AI 配置、清除模型密钥并关闭依赖的远程服务？"
+                          confirmLabel="确认重置"
+                          busy={busy}
+                          onCancel={()=>setConfirmClearAI(false)}
+                          onConfirm={()=>{
+                            setConfirmClearAI(false)
+                            void run(()=>client.clearProvider(v.version),'已重置 AI 配置')
+                          }}
+                        />
+                      )}
                     </section>
                   </div>
                 </>
@@ -1230,10 +1349,17 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                           {liveRemoteStatus||(remoteBound?'已绑定到本机。':'填写下方服务器地址与激活码完成设备绑定，再开启右上角「启用」。')}
                         </p>
                       </div>
-                      <span className="status-pill" data-tone={remoteBound?'ok':'neutral'}>
-                        {remoteBound?'已绑定':'未绑定'}
+                      <span className="status-pill" data-tone={remotePendingSave?'warn':remoteBound?'ok':'neutral'}>
+                        {remotePendingSave?'待本地保存':remoteBound?'已绑定':'未绑定'}
                       </span>
                     </div>
+
+                    {remotePendingSave&&(
+                      <div className="remote-pending-callout" role="alert">
+                        <AlertTriangleIcon size={15}/>
+                        <span>服务器已完成激活，但本地配置保存尚未完成。请直接点击下方「重试本地保存」完成绑定，无需重新申请激活码。</span>
+                      </div>
+                    )}
 
                     <hr className="bento-divider"/>
 
@@ -1244,7 +1370,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                       </div>
                       <div className="remote-kv-row">
                         <dt>设备状态</dt>
-                        <dd>{remoteBound?'已绑定到本机':'等待激活码绑定'}</dd>
+                        <dd>{remotePendingSave?'等待重试本地保存':remoteBound?'已绑定到本机':'等待激活码绑定'}</dd>
                       </div>
                       <div className="remote-kv-row">
                         <dt>AI 助理</dt>
@@ -1290,10 +1416,10 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                     <summary className="bento-details-summary">
                       <span className="bento-details-title">
                         <ChevronDownIcon size={14} className="bento-chevron"/>
-                        <span>{remoteBound?'设备绑定信息（已折叠）':'设备绑定（激活码）'}</span>
+                        <span>{remotePendingSave?'设备绑定（待完成本地保存）':remoteBound?'设备绑定信息（已折叠）':'设备绑定（激活码）'}</span>
                       </span>
                       <span className="bento-details-hint">
-                        {remoteBound?'点击展开可重新绑定':'使用服务器地址与一次性激活码'}
+                        {remotePendingSave?'点击下方按钮重试保存':remoteBound?'点击展开可重新绑定':'使用服务器地址与一次性激活码'}
                       </span>
                     </summary>
                     <div className="bento-details-body">
@@ -1365,7 +1491,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                           {history.map((r,i)=>(
                             <div key={i} className="history-row">
                               <span className="status-pill" data-tone="accent">{r.channel}</span>
-                              <span className="status-pill" data-tone={/失败|错误/.test(r.result)?'danger':/成功|完成/.test(r.result)?'ok':'neutral'}>
+                              <span className="status-pill" data-tone={/失败|错误/.test(r.result)?'danger':/不确定|超时/.test(r.result)?'warn':/已提交/.test(r.result)?'accent':/成功|完成/.test(r.result)?'ok':'neutral'}>
                                 {r.result}
                               </span>
                               <span className="history-meta">{r.upload}</span>
@@ -1434,8 +1560,6 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                           placeholder="正常使用激活码绑定无需填写，留空保留当前凭证"
                         />
                       </label>
-                      <p className="bento-desc">仅用于早期调试或兼容手动下发的访问凭证；修改后需点击右下角「保存当前页」生效。</p>
-                      <hr className="bento-divider"/>
                       <div className="action-row">
                         <button
                           type="button"
@@ -1447,14 +1571,40 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                         >
                           测试连接
                         </button>
-                        <button
-                          type="button"
-                          className="btn-danger-ghost btn-sm"
-                          disabled={!remoteBound}
-                          onClick={()=>{if(confirm('解绑并停止当前设备的远程服务？'))void run(()=>client.unbind(v.version),'已解绑')}}
-                        >
-                          清除绑定信息
-                        </button>
+                        <span className="bento-desc">修改 Token 或兜底周期后，需点击右下角「应用修改」生效。</span>
+                      </div>
+
+                      <div className="danger-zone">
+                        <div className="danger-zone-head">
+                          <AlertTriangleIcon size={16} className="danger-zone-icon"/>
+                          <div className="danger-zone-copy">
+                            <strong>危险操作 · 清除设备绑定</strong>
+                            <p>解绑后将立即停止远程队列轮询，并清除本机设备绑定状态与访问凭证；恢复远程控制需重新申请激活码。</p>
+                          </div>
+                        </div>
+                        {confirmUnbind?(
+                          <DangerConfirmBar
+                            prompt="确定解绑并停止当前设备的远程服务？"
+                            confirmLabel="确认解绑"
+                            busy={busy}
+                            onCancel={()=>setConfirmUnbind(false)}
+                            onConfirm={()=>{
+                              setConfirmUnbind(false)
+                              void run(()=>client.unbind(v.version),'已解绑')
+                            }}
+                          />
+                        ):(
+                          <div className="action-row">
+                            <button
+                              type="button"
+                              className="btn-danger-ghost btn-sm"
+                              disabled={!remoteBound}
+                              onClick={()=>setConfirmUnbind(true)}
+                            >
+                              清除绑定信息
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </details>
@@ -1462,31 +1612,76 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
               )}
 
               {tab==='数据'&&(
-                <section className="bento-card">
-                  <div className="bento-card-head">
-                    <h3>数据存储与备份</h3>
-                    <span className="status-pill" data-tone={v.storage==='SQLite'?'ok':'warn'}>
-                      当前存储 · {v.storage}
-                    </span>
-                  </div>
-                  <p className="bento-desc">建议定期创建备份。执行恢复或导入前系统会自动核验文件并保护当前档案。</p>
-                  <div className="action-row">
-                    {([
-                      ['backup','创建备份'],
-                      ['restore','恢复备份'],
-                      ['import','导入旧 JSON'],
-                    ] as [string,string][]).map(([action,text])=>(
+                <>
+                  <section className="bento-card">
+                    <div className="bento-card-head">
+                      <h3>存储引擎与安全备份</h3>
+                      <span className="status-pill" data-tone={v.storage==='SQLite'?'ok':'warn'}>
+                        当前存储 · {v.storage}
+                      </span>
+                    </div>
+                    <div className="storage-trust-row">
+                      <ShieldCheckIcon size={15}/>
+                      <span>当前日历档案使用事务型本地存储引擎。建议在重要调整或更换设备前定期创建独立备份文件。</span>
+                    </div>
+                    <div className="action-row">
                       <button
                         type="button"
-                        key={action}
-                        className={action==='backup'?'btn-primary btn-sm':'btn-secondary btn-sm'}
-                        onClick={()=>void run(()=>client.file(action),'文件操作已完成')}
+                        className="btn-primary btn-sm"
+                        onClick={()=>void run(()=>client.file('backup'),'文件操作已完成')}
                       >
-                        {text}
+                        <DownloadIcon size={13}/>
+                        <span>创建备份</span>
                       </button>
-                    ))}
-                  </div>
-                </section>
+                    </div>
+                  </section>
+
+                  <section className="bento-card danger-zone-card">
+                    <div className="bento-card-head">
+                      <div className="bento-head-left">
+                        <AlertTriangleIcon size={16} className="danger-zone-icon"/>
+                        <h3>数据恢复与旧版档案导入</h3>
+                      </div>
+                      <span className="status-pill" data-tone="danger">高风险 · 需二次确认</span>
+                    </div>
+                    <p className="bento-desc">
+                      恢复备份将替换当前日历数据，导入旧 JSON 仅用于迁移早期档案。执行前系统会核验文件并自动创建保护副本，但原撤销历史与待确认 AI 操作将失效。
+                    </p>
+                    <div className="action-row">
+                      <button
+                        type="button"
+                        className="btn-danger-ghost btn-sm"
+                        onClick={()=>setPendingFileAction('restore')}
+                      >
+                        <UploadIcon size={13}/>
+                        <span>恢复备份</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-danger-ghost btn-sm"
+                        onClick={()=>setPendingFileAction('import')}
+                      >
+                        <UploadIcon size={13}/>
+                        <span>导入旧 JSON</span>
+                      </button>
+                    </div>
+                    {pendingFileAction&&(
+                      <DangerConfirmBar
+                        prompt={pendingFileAction==='restore'
+                          ?'确认从备份文件恢复并替换当前 SQLite 日历档案？随后可在文件选择器与系统核验框中再次确认。'
+                          :'确认导入旧版 JSON 档案？系统将在核验目标档案状态并创建保护副本后写入数据。'}
+                        confirmLabel="继续选择文件"
+                        busy={busy}
+                        onCancel={()=>setPendingFileAction(null)}
+                        onConfirm={()=>{
+                          const action=pendingFileAction
+                          setPendingFileAction(null)
+                          void run(()=>client.file(action),'文件操作已完成')
+                        }}
+                      />
+                    )}
+                  </section>
+                </>
               )}
 
               {tab==='帮助'&&(
@@ -1505,14 +1700,29 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
 
                   <section className="bento-card">
                     <div className="bento-card-head">
-                      <h3>Desktop Calendar · v{v.productVersion}</h3>
-                      {window.calendarSettings.checkUpdate&&(
-                        <button type="button" className="btn-primary btn-sm" onClick={()=>void run(async()=>{
-                          setUpdatePct(null)
-                          const r=await client.checkUpdate()
-                          if(r&&active.current)setUpdateCheck(r)
-                          return r
-                        },'版本检查完成').then(()=>{})}>检查更新</button>
+                      <div className="bento-head-left">
+                        <h3>Desktop Calendar · v{v.productVersion}</h3>
+                        {updateCheck&&(
+                          <span className="status-pill" data-tone={updateCheck.newer?'accent':'ok'}>
+                            {updateCheck.newer?`发现新版本 ${updateCheck.tag}`:'已是最新版本'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="action-row">
+                      {window.calendarSettings?.checkUpdate&&(
+                        <button
+                          type="button"
+                          className="btn-primary btn-sm"
+                          onClick={()=>void run(async()=>{
+                            setUpdatePct(null)
+                            const r=await client.checkUpdate()
+                            if(r&&active.current)setUpdateCheck(r)
+                            return r
+                          },'版本检查完成')}
+                        >
+                          检查更新
+                        </button>
                       )}
                       <button
                         type="button"
@@ -1521,15 +1731,34 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                       >
                         版本与更新日志
                       </button>
-                      {window.calendarSettings.projectHome&&(
-                        <button type="button" className="btn-secondary btn-sm" onClick={()=>void run(async()=>client.home(),'已打开项目主页')}>GitHub 项目主页</button>
+                      {window.calendarSettings?.projectHome&&(
+                        <button type="button" className="btn-secondary btn-sm" onClick={()=>void run(async()=>client.home(),'已打开项目主页')}>
+                          GitHub 项目主页
+                        </button>
                       )}
-                      {window.calendarSettings.productUpdate&&(
-                        <button type="button" className="btn-secondary btn-sm" onClick={()=>{
-                          if(confirm('退出桌面月历并打开独立修复工具（用于修复程序文件或重装当前版本）？'))void run(async()=>client.update(),'已打开修复工具')
-                        }}>修复或重装…</button>
+                      {window.calendarSettings?.productUpdate&&(
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          onClick={()=>{
+                            if(confirm('退出桌面月历并打开独立修复工具（用于修复程序文件或重装当前版本）？'))void run(async()=>client.update(),'已打开修复工具')
+                          }}
+                        >
+                          修复或重装…
+                        </button>
                       )}
                     </div>
+                    {updatePct!==null&&(
+                      <div className="update-progress-wrap">
+                        <div className="update-progress-head tabular-nums">
+                          <span>正在下载并校验更新安装包…</span>
+                          <span>{updatePct}%</span>
+                        </div>
+                        <div className="update-progress-track">
+                          <div className="update-progress-fill" style={{width:`${Math.max(0,Math.min(100,updatePct))}%`}}/>
+                        </div>
+                      </div>
+                    )}
                     {updateCheck&&(
                       <div className="release-viewer">
                         {!updateCheck.newer?(
@@ -1543,17 +1772,25 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                               <span className="bento-desc tabular-nums">
                                 当前 v{updateCheck.current} → {updateCheck.tag}{updatePct!==null?` · 下载进度 ${updatePct}%`:''}
                               </span>
-                              {window.calendarSettings.installUpdate&&(
-                                <button type="button" className="btn-primary btn-sm" onClick={()=>{
-                                  if(!confirm(`确认下载并安装 ${updateCheck.tag}？下载与 SHA-256 校验期间月历继续运行；校验通过后将自动退出并启动更新器。`))return
-                                  setUpdatePct(0)
-                                  void run(async()=>{
-                                    try{return await client.installUpdate(updateCheck.tag)}
-                                    finally{if(active.current)setUpdatePct(null)}
-                                  },'校验通过，正在启动更新器…')
-                                }}>下载并安装更新</button>
+                              {window.calendarSettings?.installUpdate&&(
+                                <button
+                                  type="button"
+                                  className="btn-primary btn-sm"
+                                  onClick={()=>{
+                                    if(!confirm(`确认下载并安装 ${updateCheck.tag}？下载与 SHA-256 校验期间月历继续运行；校验通过后将自动退出并启动更新器。`))return
+                                    setUpdatePct(0)
+                                    void run(async()=>{
+                                      try{return await client.installUpdate(updateCheck.tag)}
+                                      finally{if(active.current)setUpdatePct(null)}
+                                    },'校验通过，正在启动更新器…')
+                                  }}
+                                >
+                                  下载并安装更新
+                                </button>
                               )}
-                              <button type="button" className="btn-secondary btn-sm" onClick={()=>{setUpdateCheck(undefined);setUpdatePct(null);notice('')}}>稍后再说</button>
+                              <button type="button" className="btn-secondary btn-sm" onClick={()=>{setUpdateCheck(undefined);setUpdatePct(null);notice('')}}>
+                                稍后再说
+                              </button>
                             </div>
                             <pre className="release-notes">{updateCheck.notes||'此版本未附带详细说明。'}</pre>
                           </>

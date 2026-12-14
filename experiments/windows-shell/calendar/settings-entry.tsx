@@ -13,7 +13,7 @@ export function SettingsEntry({date,open:controlledOpen,onOpenChange,renderTrigg
     onOpenChange?.(next)
   }
   return <>
-    {renderTrigger?renderTrigger(()=>setOpened(true)):<button onClick={()=>setOpened(true)}>设置</button>}
+    {renderTrigger?renderTrigger(()=>setOpened(true)):<button type="button" onClick={()=>setOpened(true)}>设置</button>}
     {opened&&<Suspense fallback={null}><Settings date={date} close={()=>setOpened(false)}/></Suspense>}
   </>
 }
