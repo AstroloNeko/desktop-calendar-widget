@@ -36,6 +36,9 @@ import {
 } from './icons'
 import './workspace.css'
 import {QuickAddBar} from './quick-add'
+import {MemoNoteIcon} from './icons'
+import {getSharedMemoController} from './memo-client'
+import {QuickMemoPanel} from './memo-panel'
 
 const names:Record<Mode,string>={calendar:'月历',flow:'月度排期',timeline:'时间轴'}
 const WEEKDAY_SHORT=['周日','周一','周二','周三','周四','周五','周六']
@@ -69,12 +72,15 @@ export default function Workspace(){
   const [width,setWidth]=useState(280),[opened,open]=useState(true)
   const [catOpen,setCatOpen]=useState(true)
   const [settingsOpen,setSettingsOpen]=useState(false)
+  const [memoDropOpen,setMemoDropOpen]=useState(false)
+  const memoController=useMemo(()=>typeof window!=='undefined'&&window.calendarMemos?getSharedMemoController():null,[])
   const [message,msg]=useState(''),[retry,again]=useReducer(n=>n+1,0)
   const layer=useWindowLayer()
   const [pinned,pin]=useState(false)
   const [currentDay,setCurrentDay]=useState(today)
   const layout=useRef<HTMLDivElement>(null), drag=useRef<AbortController|null>(null)
   const catDropRef=useRef<HTMLDetailsElement>(null)
+  const memoDropRef=useRef<HTMLDivElement>(null)
   const monthInputRef=useRef<HTMLInputElement>(null)
   const m=view.month
   useEffect(()=>{
@@ -103,14 +109,29 @@ export default function Workspace(){
   useEffect(()=>{
     const closeOutside=(e:MouseEvent)=>{
       if(catDropRef.current?.open&&e.target instanceof Node&&!catDropRef.current.contains(e.target))catDropRef.current.open=false
+      if(memoDropOpen&&e.target instanceof Node&&memoDropRef.current&&!memoDropRef.current.contains(e.target)){
+        void memoController?.flushNow()
+        setMemoDropOpen(false)
+      }
     }
     const closeEsc=(e:KeyboardEvent)=>{
       if(e.key==='Escape'&&catDropRef.current?.open)catDropRef.current.open=false
+      if(e.key==='Escape'&&memoDropOpen){
+        void memoController?.flushNow()
+        setMemoDropOpen(false)
+      }
     }
     document.addEventListener('click',closeOutside)
     document.addEventListener('keydown',closeEsc)
     return ()=>{document.removeEventListener('click',closeOutside);document.removeEventListener('keydown',closeEsc)}
-  },[])
+  },[memoDropOpen,memoController])
+  useEffect(()=>{
+    if(!memoController||!window.calendarHost)return
+    return window.calendarHost.onActive(active=>{
+      if(!active)void memoController.flushNow()
+      else void memoController.activate()
+    })
+  },[memoController])
   const categoryKey=JSON.stringify(filters)
   const visible=useMemo(()=>categoryFilter(filters,focus),[filters,focus])
   const filteredDeadline=useMemo(()=>{
@@ -312,7 +333,10 @@ export default function Workspace(){
           aria-expanded={catOpen}
           aria-label={catOpen?'收起分类栏':'展开分类栏'}
           title={catOpen?'收起分类栏':'展开分类栏'}
-          onClick={()=>setCatOpen(v=>!v)}
+          onClick={()=>{
+            if(catOpen)void memoController?.flushNow()
+            setCatOpen(v=>!v)
+          }}
         ><SidebarLeftIcon size={15}/></button>
         <details ref={catDropRef} className="cat-dropdown">
           <summary className="hdr-btn cat-drop-summary" aria-label="工作分类筛选">
@@ -328,6 +352,26 @@ export default function Workspace(){
             {renderCategoryItems(true)}
           </div>
         </details>
+        {memoController&&<div ref={memoDropRef} className="memo-narrow-wrap">
+          <button
+            type="button"
+            className="hdr-btn memo-narrow-btn"
+            aria-expanded={memoDropOpen}
+            aria-haspopup="dialog"
+            aria-label="快捷备忘录"
+            title="快捷备忘录"
+            onClick={()=>{
+              if(memoDropOpen)void memoController.flushNow()
+              setMemoDropOpen(v=>!v)
+            }}
+          >
+            <MemoNoteIcon size={12}/>
+            <span>备忘录</span>
+          </button>
+          {memoDropOpen&&<div className="memo-narrow-popover" role="dialog" aria-label="快捷备忘录">
+            <QuickMemoPanel controller={memoController} forceExpanded variant="popover"/>
+          </div>}
+        </div>}
         <div className="month-trigger">
           <button
             type="button"
@@ -434,7 +478,7 @@ export default function Workspace(){
           onUndo={()=>void management.runHistory('undo')}
           onRedo={()=>void management.runHistory('redo')}
         />
-        <button type="button" className="win-icon-btn" title="返回 Compact" aria-label="返回 Compact" onClick={()=>window.compactShell?.act('switch')}>
+        <button type="button" className="win-icon-btn" title="返回 Compact" aria-label="返回 Compact" onClick={()=>{void memoController?.flushNow();window.compactShell?.act('switch')}}>
           <CompactWindowIcon size={14}/>
         </button>
         <button
@@ -447,7 +491,7 @@ export default function Workspace(){
         >
           {layer.maximized?<RestoreIcon size={14}/>:<MaximizeIcon size={14}/>}
         </button>
-        <button type="button" className="win-icon-btn" title="隐藏" aria-label="隐藏" onClick={()=>window.compactShell?.act('hide')}>
+        <button type="button" className="win-icon-btn" title="隐藏" aria-label="隐藏" onClick={()=>{void memoController?.flushNow();window.compactShell?.act('hide')}}>
           <MinimizeIcon size={14}/>
         </button>
       </nav>
@@ -457,12 +501,15 @@ export default function Workspace(){
     {management.overlay}
 
     <div className={'work-layout'+(catOpen?' with-cat':'')+(opened?' with-side':'')} ref={layout} style={{'--side':width+'px'} as CSSProperties}>
-      {catOpen&&<aside className="cat-sidebar" aria-label="工作分类">
-        <div className="cat-header">
-          <span>工作分类</span>
-          <span className="cat-header-meta tabular-nums">{filters===null?'全部':`${activeCatCount}/${allCatIds.length}`}</span>
+      {catOpen&&<aside className="cat-sidebar" aria-label="工作分类与备忘录">
+        <div className="cat-section">
+          <div className="cat-header">
+            <span>工作分类</span>
+            <span className="cat-header-meta tabular-nums">{filters===null?'全部':`${activeCatCount}/${allCatIds.length}`}</span>
+          </div>
+          {renderCategoryItems(false)}
         </div>
-        {renderCategoryItems(false)}
+        {memoController&&<QuickMemoPanel controller={memoController}/>}
       </aside>}
 
       <div className="work-main">

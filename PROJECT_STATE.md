@@ -2,6 +2,19 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
+## M3.2-B 快捷备忘录界面及交互 · 2026-12-15（Pending Acceptance）
+
+Neon 在 `5bb27a03`（M3.2-A）基线上完成 **M3.2-B Global 左侧栏快捷备忘录界面与交互**，严格复用 SQLite v1 受保护存储与 [memo-api.ts](experiments/windows-shell/calendar/memo-api.ts) 中 `window.calendarMemos` 五个 Global-only 接口；未修改任何 Python 模块、SQLite Schema、Bridge/Electron Main、Compact 挂件或正式版本号 `v0.15.0`，保留原有 `.gitignore` 修改，未启用 Frosted。分阶段备份保存在 `build/m3-2b-backup/`，视觉截图与实时隔离指标保存在 `build/m3-2b/`（`9` 张 PNG + `visual-metrics.json`）。
+
+- **独立纯文本状态机与异常隔离**：新增 [memo-client.ts](experiments/windows-shell/calendar/memo-client.ts)，实现 Unicode 码点（$\le 2000$）/ NUL / 孤立代理对 / 非空白校验、`MemoErrorCode` 白名单脱敏与 Electron IPC 包装剥离、乱序 `memoState` 丢弃、单在途写入队列与在途继续输入草稿合并（不覆盖最新输入）、`replayed`/非最新 `committedRevision` 重读核对、`memo_conflict` / `memo_operation_conflict` / `memo_not_found` 草稿保留与人工解决、`memo_stale_session` 停止旧队列不跨档自动提交、`execution_uncertain`/断线停止盲重试并同世代查 `memoReceipt`（含 32 条窗口逐出识别）、跨恢复 `epoch` 隔离旧草稿并禁止跨世代查回执，以及错误读取保留原列表不空覆；模块内存单例保持全局隐藏重挂连续性（零 `localStorage` / 持久缓存）。
+- **左侧栏协调布局与四套 Solid**：新增 [memo-panel.tsx](experiments/windows-shell/calendar/memo-panel.tsx)、[memo-panel.css](experiments/windows-shell/calendar/memo-panel.css) 与 [icons.tsx](experiments/windows-shell/calendar/icons.tsx) `MemoNoteIcon`，接入 [workspace.tsx](experiments/windows-shell/calendar/workspace.tsx) 与 [workspace.css](experiments/windows-shell/calendar/workspace.css)。支持默认折叠零冷启 IPC、按需首展读取、纯文本多行预览与自动换行（204px 窄栏零横溢）、1 秒防抖与 IME 组合输入保护、空白编辑不误删、两步内联确认删除、收起/隐藏/切回 Compact 前安全落盘、编辑区内保留原生 `Ctrl+Z`（`Ctrl+Enter` 立即保存、`Escape` 收回列表）以及 $\le 980\text{px}$ 窄屏顶栏弹出入口。
+- **冻结源码离线验证（全绿，未跑完整 L3 与 Python 重测）**：
+  - `tsc --noEmit`、`vite build`（50 模块，468 ms）与 `vite build --mode product`（`--mode product` 已最后执行供开发版启动）均通过；
+  - 前端与 Bridge 定向单测：`memo-client.test.mjs` / `quick-add` / `editor-client` / `model` / `day.test.mjs` **27/27**（4.38s）、`tailwind.test.mjs` **3/3**（5.91s）、`test-bridge-modes.js` + `test-product-main.js` **16/16**（0.24s）、`test-bridge.js` **7/7**（7.87s）全部通过；
+  - 性能防退化（`bench.mjs --global 100` / `--compact 100`）全部通过：Global `clickQueries=0`、`resizeQueries=0`、`dragQueries=0`、`dayQueries=0`、`visibilityCycles=3`、`releasePreferenceWrites=1`；Compact 切日 `projectionRequests=0`、单事项更新 `projections=0`、`pythonIdlePercent=0`；
+  - 无头 Chrome 隔离实测（`build/m3-2b/visual-metrics.json`）：冷启折叠态备忘录 IPC = **0**；首次展开 = `1` 次 `memoState`；中文 IME 组合期输入 = `0` 次写 IPC；1s 防抖保存 = `1` 次 `memoCreate` + `1` 次确认 `memoState`；期间日历 IPC = **0**、`.work-center` DOM 变更 = **0**、编辑区内 `Ctrl+Z` 日历撤销 = **0**、四象限及 `860×680` 窄窗横溢均为 `false`。
+- **状态与后续**：M3.2 整体标记 **Pending Acceptance**，等待用户真实桌面联合人工验收（含冷启按需加载、IME、防抖保存、异常/隐藏连续性与 M3.1 快录协同）。
+
 ## M3.2-A 快捷备忘录数据基础及 Bridge · 2026-12-15（定向离线验证完成）
 
 用户确认 M3.1 GO，主工作树 main 从 Neon 移交 Astra。基线 `b242aef`。方案 B+ 使用 SQLite Schema v1 的单个受保护偏好行，备忘录独立修订号与有限回执随档案备份，不推进日历游标，不发布日历变更，不进入通用设置。仅 Global 主框架开放五个具名方法。保留 [M1 十二条不变量](docs/architecture/m1-foundation.md#m1-数据安全硬性验收条件)。

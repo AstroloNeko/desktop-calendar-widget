@@ -325,3 +325,10 @@ export const ShieldCheckIcon = (p: IconProps) => (
     <path d="M5.7 8.1l1.5 1.5 3.1-3.2" />
   </Svg>
 )
+
+export const MemoNoteIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="2.4" width="10" height="11.2" rx="1.6" />
+    <path d="M5.4 6h5.2M5.4 8.6h5.2M5.4 11.2h3.2" />
+  </Svg>
+)
