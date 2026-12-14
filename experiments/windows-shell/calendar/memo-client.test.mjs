@@ -433,3 +433,52 @@ test('QuickMemoPanel SSR escapes plain text and renders all interaction states c
   assert.match(editHtml, /class="memo-textarea"/)
   assert.match(editHtml, /\/2000/)
 })
+
+test('activate loads collapsed preview (up to 3 plain-text escaped items) without auto-expanding, and openMemo expands into editor', async t => {
+  const server = await createServer({
+    root: import.meta.dirname,
+    server: {middlewareMode: true, hmr: false},
+    optimizeDeps: {noDiscovery: true, include: []},
+    appType: 'custom',
+  })
+  t.after(() => server.close())
+  const {QuickMemoPanel} = await server.ssrLoadModule('/memo-panel.tsx')
+
+  let stateCalls = 0
+  const items = [
+    {id: '1'.repeat(32), content: '确认 Q4 回归测试名单\n包含<script>xss</script>', created_at: '2026-12-15T04:00:00+00:00', updated_at: '2026-12-15T04:00:00+00:00'},
+    {id: '2'.repeat(32), content: '同步 Win11 材质参数给客户端', created_at: '2026-12-15T03:00:00+00:00', updated_at: '2026-12-15T03:00:00+00:00'},
+    {id: '3'.repeat(32), content: '第三条：周四下午沟通视觉走查', created_at: '2026-12-15T02:00:00+00:00', updated_at: '2026-12-15T02:00:00+00:00'},
+    {id: '4'.repeat(32), content: '第四条不应出现在折叠预览中', created_at: '2026-12-15T01:00:00+00:00', updated_at: '2026-12-15T01:00:00+00:00'},
+  ]
+  const api = {
+    memoState: async () => {
+      stateCalls++
+      return {session: SESSION_A, epoch: EPOCH_1, revision: 4, items}
+    },
+    memoCreate: async () => { throw new Error('unused') },
+    memoUpdate: async () => { throw new Error('unused') },
+    memoDelete: async () => { throw new Error('unused') },
+    memoReceipt: async () => { throw new Error('unused') },
+  }
+  const ctrl = new MemoController({api})
+  await ctrl.activate()
+  assert.equal(stateCalls, 1)
+  assert.equal(ctrl.getSnapshot().expanded, false)
+  assert.equal(ctrl.getSnapshot().items.length, 4)
+
+  const previewHtml = renderToStaticMarkup(createElement(QuickMemoPanel, {controller: ctrl}))
+  assert.match(previewHtml, /aria-expanded="false"/)
+  assert.match(previewHtml, /class="memo-collapsed-preview"/)
+  assert.equal((previewHtml.match(/class="memo-preview-row"/g) ?? []).length, 3)
+  assert.match(previewHtml, /展开全部 4 条/)
+  assert.doesNotMatch(previewHtml, /第四条不应出现在折叠预览中/)
+  assert.doesNotMatch(previewHtml, /<script>xss/)
+  assert.match(previewHtml, /&lt;script&gt;xss&lt;\/script&gt;/)
+
+  // Clicking a collapsed preview row opens that memo in expanded editor mode
+  await ctrl.openMemo('2'.repeat(32))
+  assert.equal(ctrl.getSnapshot().expanded, true)
+  assert.equal(ctrl.getSnapshot().mode, 'edit')
+  assert.equal(ctrl.getSnapshot().draft?.text, '同步 Win11 材质参数给客户端')
+})

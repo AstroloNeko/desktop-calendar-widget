@@ -34,4 +34,10 @@ test('both agendas display the projected time and progress for the selected day'
     assert.match(completed,/data-done="true"/)
     assert.doesNotMatch(completed,/已完成/)
   }
+
+  // Compact timeRight alignment puts projected time on top row and progress in subtitle
+  const stitchCompact=renderToStaticMarkup(createElement(Agenda,{compact:true,timeRight:true,date:'2026-08-03',rows:[row],i:1}))
+  assert.match(stitchCompact,/class="agenda-time tabular-nums">14:00</)
+  assert.match(stitchCompact,/class="agenda-sub">第2\/6天</)
+  assert.doesNotMatch(stitchCompact,/已完成/)
 })

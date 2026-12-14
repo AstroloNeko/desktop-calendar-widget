@@ -244,7 +244,7 @@ export function QuickAddBar({
       style={{'--item-color': effective.color} as CSSProperties}
       onClick={() => setPopoverOpen(p => p === 'options' ? 'none' : 'options')}
     >
-      <i className="quick-opts-dot" aria-hidden="true"/>
+      {Boolean(draft.customColor) && <i className="quick-opts-dot" aria-hidden="true"/>}
       {draft.kind === 'urgent'
         ? <span className="quick-opts-urgent">急</span>
         : <MoreHorizontalIcon size={13}/>}
@@ -479,7 +479,7 @@ export function QuickAddBar({
         name="quickTitle"
         autoComplete="off"
         aria-label="事项标题"
-        placeholder={`快速添加到 ${shortCnDate(date)}，回车保存`}
+        placeholder="快速记录日程，回车保存…"
         maxLength={200}
         value={title}
         onChange={e => onTitleChange(e.target.value)}
@@ -495,9 +495,9 @@ export function QuickAddBar({
           })
         }}
       />
-      {categoryStrip}
       {staleNotice}
       {ddlToggleButton}
+      {categoryStrip}
       {optionsTriggerButton}
       <button
         type="submit"

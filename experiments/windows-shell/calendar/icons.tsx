@@ -332,3 +332,23 @@ export const MemoNoteIcon = (p: IconProps) => (
     <path d="M5.4 6h5.2M5.4 8.6h5.2M5.4 11.2h3.2" />
   </Svg>
 )
+
+export const ExpandDiagonalIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9.5 2.5h4v4M13.5 2.5L9.2 6.8" />
+    <path d="M6.5 13.5h-4v-4M2.5 13.5l4.3-4.3" />
+  </Svg>
+)
+
+export const CheckCircleIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="8" cy="8" r="5.6" />
+    <path d="M5.6 8.1l1.7 1.7 3.2-3.4" />
+  </Svg>
+)
+
+export const CircleIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="8" cy="8" r="5.6" />
+  </Svg>
+)

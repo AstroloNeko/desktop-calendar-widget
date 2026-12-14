@@ -282,9 +282,7 @@ export class MemoController {
       await this.verifyUncertain()
       return
     }
-    if (this.state.expanded) {
-      await this.loadState()
-    }
+    await this.loadState()
   }
 
   async setExpanded(next: boolean): Promise<void> {

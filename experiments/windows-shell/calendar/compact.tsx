@@ -146,18 +146,37 @@ function formatCnMd(isoDateTime:string){
   return m && d ? `${m}月${d}日` : isoDateTime.slice(5,10)
 }
 
-export function Deadlines({group,title,variant='pinned',edit}:{
+function formatOverdueDays(isoEnd:string,nowDate?:string){
+  const targetStr=isoEnd.slice(0,10)
+  const baseStr=nowDate?.slice(0,10)
+  if(!targetStr||!baseStr)return '已逾期'
+  const t=Date.parse(targetStr+'T00:00:00Z')
+  const n=Date.parse(baseStr+'T00:00:00Z')
+  if(Number.isNaN(t)||Number.isNaN(n))return '已逾期'
+  const diff=Math.round((n-t)/86400000)
+  return diff>=1?`已逾期 ${diff} 天`:'已逾期'
+}
+
+export function Deadlines({group,title,variant='pinned',now,edit,onMore}:{
   group?:DeadlineGroup
   title:string
-  variant?:'pinned'|'regular'
+  variant?:'pinned'|'regular'|'inline'|'expanded'
+  now?:string
   edit:(row:{id:string;kind:string})=>void
+  onMore?:()=>void
 }){
   if(!group?.total)return null
 
+  const inline=variant==='inline'
+  const rows=inline?group.rows.slice(0,3):group.rows
   const items=<div className="deadlines-list">
-    {group.rows.map(r=>{
+    {rows.map(r=>{
       const md=formatCnMd(r.end)
-      const tierBadge=r.tier==='overdue'?'已逾期':r.tier==='due_soon'?'24小时内':''
+      const tierBadge=r.tier==='overdue'
+        ? formatOverdueDays(r.end,now)
+        : r.tier==='due_soon'
+          ? '24h 内到期'
+          : ''
       return <button
         type="button"
         key={r.id}
@@ -171,12 +190,23 @@ export function Deadlines({group,title,variant='pinned',edit}:{
           <span className="deadline-title" title={r.title}>{r.title}</span>
         </span>
         <span className="deadline-meta">
-          <time dateTime={r.end} className="deadline-time tabular-nums">{md}</time>
-          {tierBadge&&<span className="deadline-badge">{tierBadge}</span>}
+          {!inline&&<time dateTime={r.end} className="deadline-time tabular-nums">{md}</time>}
+          {tierBadge&&<span className="deadline-badge tabular-nums">{tierBadge}</span>}
         </span>
       </button>
     })}
+    {inline&&group.total>rows.length&&onMore&&(
+      <button type="button" className="deadlines-inline-more" onClick={onMore}>
+        查看全部 {group.total} 项紧急 DDL ›
+      </button>
+    )}
   </div>
+
+  if(inline){
+    return <section className="deadlines deadlines-pinned deadlines-inline" aria-label={title}>
+      {items}
+    </section>
+  }
 
   if(variant==='regular'){
     return <details className="deadlines deadlines-regular">
@@ -189,6 +219,16 @@ export function Deadlines({group,title,variant='pinned',edit}:{
       </summary>
       {items}
     </details>
+  }
+
+  if(variant==='expanded'){
+    return <section className="deadlines deadlines-regular deadlines-expanded" aria-label={title}>
+      <div className="deadlines-head">
+        <h3>{title}</h3>
+        <span className="deadlines-count tabular-nums">{group.total} 项</span>
+      </div>
+      {items}
+    </section>
   }
 
   return <section className="deadlines deadlines-pinned" aria-label={title}>

@@ -94,11 +94,12 @@ export const Day=memo(function Day({date,state,showHolidays,deadline,rows,dots,d
   </button>
 })
 
-export const Agenda=memo(function Agenda({date,rows,i,compact,selectedId,edit,remove,toggle,inspect}:{
+export const Agenda=memo(function Agenda({date,rows,i,compact,timeRight,selectedId,edit,remove,toggle,inspect}:{
   date:string
   rows:Row[]
   i:number
   compact?:boolean
+  timeRight?:boolean
   selectedId?:string
   edit:(r:Row)=>void
   remove:(r:Row)=>void
@@ -125,10 +126,17 @@ export const Agenda=memo(function Agenda({date,rows,i,compact,selectedId,edit,re
               : r.kind==='todo'
                 ? {cls:'todo',text:'待办'}
                 : null
-        const metaParts=[
-          r.timeLabel, r.progress?.[i],
-          r.deadline===i&&r.kind!=='ddl'?'末日截止':''
-        ].filter(Boolean)
+        const metaParts=timeRight
+          ? [r.progress?.[i], r.deadline===i&&r.kind!=='ddl'?'末日截止':''].filter(Boolean)
+          : [r.timeLabel, r.progress?.[i], r.deadline===i&&r.kind!=='ddl'?'末日截止':''].filter(Boolean)
+        const side=<div className="agenda-side">
+          {badge&&<span className={'kind-badge kind-'+badge.cls}>{badge.text}</span>}
+          {timeRight&&r.timeLabel&&<time className="agenda-time tabular-nums">{r.timeLabel}</time>}
+          <div className="agenda-actions">
+            <button type="button" className="icon-act" title="编辑" aria-label={'编辑 '+r.title} onClick={()=>edit(r)}><EditIcon size={12}/></button>
+            {!routine&&<button type="button" className="icon-act danger" title="删除" aria-label={'删除 '+r.title} onClick={()=>remove(r)}><TrashIcon size={12}/></button>}
+          </div>
+        </div>
 
         return <article
           data-done={done}
@@ -149,17 +157,19 @@ export const Agenda=memo(function Agenda({date,rows,i,compact,selectedId,edit,re
           >
             {done&&<CheckIcon size={10}/>}
           </button>
-          <div className="agenda-main">
-            <div className="agenda-title" title={r.title}>{r.title}</div>
-            {metaParts.length>0&&<small className="agenda-sub">{metaParts.join(' · ')}</small>}
-          </div>
-          <div className="agenda-side">
-            {badge&&<span className={'kind-badge kind-'+badge.cls}>{badge.text}</span>}
-            <div className="agenda-actions">
-              <button type="button" className="icon-act" title="编辑" aria-label={'编辑 '+r.title} onClick={()=>edit(r)}><EditIcon size={12}/></button>
-              {!routine&&<button type="button" className="icon-act danger" title="删除" aria-label={'删除 '+r.title} onClick={()=>remove(r)}><TrashIcon size={12}/></button>}
+          {timeRight ? <div className="agenda-main">
+            <div className="agenda-row-top">
+              <div className="agenda-title" title={r.title}>{r.title}</div>
+              {side}
             </div>
-          </div>
+            {metaParts.length>0&&<small className="agenda-sub">{metaParts.join(' · ')}</small>}
+          </div> : <>
+            <div className="agenda-main">
+              <div className="agenda-title" title={r.title}>{r.title}</div>
+              {metaParts.length>0&&<small className="agenda-sub">{metaParts.join(' · ')}</small>}
+            </div>
+            {side}
+          </>}
         </article>
       })}
       {last>0&&<footer className="agenda-pager">

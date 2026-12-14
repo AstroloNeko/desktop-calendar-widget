@@ -1,4 +1,4 @@
-import {lazy,Profiler,Suspense,useCallback,useEffect,useLayoutEffect,useReducer,useRef,useState} from 'react'
+import {lazy,Profiler,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useReducer,useRef,useState,type CSSProperties} from 'react'
 import {createRoot} from 'react-dom/client'
 import {View,type API,type Row} from './model'
 import {applyInitialRootAppearance,settingsClient,useResolvedAppearance} from './settings-client'
@@ -13,17 +13,19 @@ import {QuickAddBar} from './quick-add'
 import type {QuickCategory} from './quick-add-model'
 import {Deadlines,IconButton,WindowMenu,useCompactInfo,useWindowLayer} from './compact'
 import {
+  CheckCircleIcon,
+  CheckIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  HabitIcon,
-  LayersIcon,
+  CircleIcon,
+  EditIcon,
+  ExpandDiagonalIcon,
   MinimizeIcon,
   PinIcon,
   PlusIcon,
   SearchIcon,
   SettingsIcon,
-  WorkbenchIcon,
 } from './icons'
 
 declare global {interface Window {bridge:API}}
@@ -53,9 +55,9 @@ function App(){
   const [title,setTitle]=useState(''),[message,msg]=useState('')
   const [report,setReport]=useState(''),[measuring,measure]=useState(false)
   const [settingsOpen,setSettingsOpen]=useState(false)
+  const [agendaTab,setAgendaTab]=useState<'agenda'|'ddl'|'habits'>('agenda')
   const firstCommit=useRef(0), alive=useRef(false)
   const cold=useRef<Promise<unknown>|null>(null)
-  const scrollToPinnedRef=useRef(false)
   const m=view.month
   const management=useManagement(view.pending?undefined:m?.cursor,selected,msg)
   const compact=Boolean(window.compactShell)
@@ -63,12 +65,6 @@ function App(){
   const {info,error:infoError}=useCompactInfo(view.ddlVersion,Boolean(m))
   const {prefs,theme,colorMode,compactDensity}=useResolvedAppearance(info?.theme)
   const agendaOpen=!compact||(prefs?.agenda_open??info?.agendaOpen??true)
-
-  useEffect(()=>{
-    if(!compact||!agendaOpen||!scrollToPinnedRef.current)return
-    scrollToPinnedRef.current=false
-    requestAnimationFrame(()=>document.querySelector('.deadlines-pinned')?.scrollIntoView({block:'nearest'}))
-  },[compact,agendaOpen])
 
   const quick=(patch:Parameters<typeof settingsClient.quick>[0])=>settingsClient.quick(patch).catch(e=>msg(String(e)))
   function toggleAgenda(){
@@ -107,20 +103,32 @@ function App(){
   }
   const i=m?.dates.indexOf(selected)??-1
   const selectedRows=m?.cells[i]??empty
-  const selectedTotal=selectedRows.length
-  const selectedDone=i>=0?selectedRows.filter(r=>r.done.includes(i)).length:0
-  const selectedRemaining=selectedTotal-selectedDone
+  const eventRows=useMemo(()=>selectedRows.filter(r=>r.kind!=='habit'),[selectedRows])
+  const habitRows=useMemo(()=>selectedRows.filter(r=>r.kind==='habit'),[selectedRows])
+  const eventTotal=eventRows.length
+  const eventDone=i>=0?eventRows.filter(r=>r.done.includes(i)).length:0
+  const eventRemaining=eventTotal-eventDone
+  const habitDoneCount=i>=0?habitRows.filter(r=>r.done.includes(i)).length:0
   const isSelectedToday=selected===now
-  const heroSubtitle=selectedTotal===0
-    ? '当天暂无安排'
-    : `${isSelectedToday?'今日':'当日'} ${selectedTotal} 项 · ${selectedRemaining} 未完成`
+  const dayWord=isSelectedToday?'今日':'当日'
+  const heroSubtitle=eventTotal>0
+    ? (eventRemaining===0
+        ? `${dayWord} ${eventTotal} 项已全部完成`
+        : eventDone>0
+          ? `${dayWord} ${eventRemaining} 项待办 · ${eventDone} 项已完成`
+          : `${dayWord} ${eventRemaining} 项待办`)
+    : habitRows.length>0
+      ? `${dayWord}暂无日程 · 习惯 ${habitDoneCount}/${habitRows.length}`
+      : '当天暂无安排'
   const pinnedTotal=info?.pinned.total??0
+  const regularDdlTotal=info?.regular.total??0
+  const upcomingDdlTotal=pinnedTotal+regularDdlTotal
   const pinnedRows=info?.pinned.rows??[]
   const overdueCount=pinnedRows.filter(r=>r.tier==='overdue').length
   const dueSoonCount=pinnedRows.filter(r=>r.tier==='due_soon').length
   const pinnedTruncated=pinnedTotal>pinnedRows.length
   const heroDdlText=pinnedTotal===0
-    ? 'DDL 列表'
+    ? (regularDdlTotal>0?`临近 ${regularDdlTotal} 项`:'DDL 列表')
     : pinnedTruncated
       ? (overdueCount>0?`逾期 ${overdueCount}+ · 共 ${pinnedTotal} 项`:`紧急 DDL ${pinnedTotal} 项`)
       : overdueCount>0 && dueSoonCount>0
@@ -131,6 +139,8 @@ function App(){
             ? `24h 内 ${dueSoonCount} 项`
             : `紧急 DDL ${pinnedTotal} 项`
   const layerText=layer.pinned?'置顶':layer.autoLower?'桌面层':'普通'
+  const compactHeaderTitle=`${(view.date||now).slice(0,4)}年 ${(view.date||now).slice(5,7)}月`
+  const maxHabitPills=compactDensity==='compact'?2:3
   const showSystemFooter=!compact||Boolean(view.error||message||infoError||!m||window.bridge.fixtureDate)
 
   const openSettings=useCallback(()=>{
@@ -152,14 +162,17 @@ function App(){
   }
 
   const handleHeroDdlClick=()=>{
-    if(pinnedTotal===0){
+    if(upcomingDdlTotal===0){
       window.dispatchEvent(new Event('calendar-ddl'))
       return
     }
     if(!agendaOpen){
-      scrollToPinnedRef.current=true
+      setAgendaTab('ddl')
       toggleAgenda()
-      setTimeout(()=>{scrollToPinnedRef.current=false},1000)
+      return
+    }
+    if(agendaTab!=='ddl'){
+      setAgendaTab('ddl')
       return
     }
     window.dispatchEvent(new Event('calendar-ddl'))
@@ -173,7 +186,7 @@ function App(){
     <header>
       <div className={compact?'header-left':'header-title'}>
         {!compact&&<small>桌面月历</small>}
-        <h1 className="tabular-nums">{(view.date||now).slice(0,7).replace('-',' 年 ')} 月</h1>
+        <h1 className="tabular-nums">{compact?compactHeaderTitle:(view.date||now).slice(0,7).replace('-',' 年 ')+' 月'}</h1>
         {compact&&<div className="nav-cluster" role="group" aria-label="月份导航">
           <IconButton className="icon-btn" label="上个月" onClick={()=>move(-1)}><ChevronLeftIcon size={14}/></IconButton>
           <IconButton className="today-btn" label="回到今天" onClick={()=>go(now)}>今</IconButton>
@@ -182,19 +195,16 @@ function App(){
       </div>
       <nav aria-label="月历操作">
         {compact ? <>
-          <button
-            type="button"
-            className="layer-pill"
-            data-pinned={layer.pinned?'true':undefined}
-            title={layer.pinned?'窗口已置顶，点击取消置顶':'当前'+layerText+'模式，点击置顶'}
-            aria-pressed={layer.pinned}
+          <IconButton
+            className="icon-btn pin-btn"
+            label={layer.pinned?`窗口已置顶 · 点击恢复${layer.autoLower?'桌面层':'普通窗口'}`:`当前${layerText}模式 · 点击置顶`}
+            pressed={layer.pinned}
             onClick={()=>void quick({window_mode:layer.pinned?'desktop':'pinned'})}
           >
-            {layer.pinned?<PinIcon size={12}/>:<LayersIcon size={12}/>}
-            <span>{layerText}</span>
-          </button>
+            <PinIcon size={14}/>
+          </IconButton>
           <IconButton className="icon-btn" label="打开 Global 工作台" onClick={()=>window.compactShell?.act('switch')}>
-            <WorkbenchIcon size={14}/>
+            <ExpandDiagonalIcon size={14}/>
           </IconButton>
           <WindowMenu
             theme={theme}
@@ -228,9 +238,9 @@ function App(){
             <div className="hero-date-row">
               <strong className="hero-date tabular-nums">{shortCnDate(selected)}</strong>
               <span className="hero-weekday">{weekdayCn(selected)}</span>
-              {isSelectedToday
-                ? <span className="hero-today-tag">今天</span>
-                : <button type="button" className="hero-today-btn" title="跳转到今天" onClick={()=>go(now)}>回到今天</button>}
+              {!isSelectedToday && (
+                <button type="button" className="hero-today-btn" title="跳转到今天" onClick={()=>go(now)}>回到今天</button>
+              )}
             </div>
             <span className="hero-summary tabular-nums">{heroSubtitle}</span>
           </div>
@@ -238,7 +248,7 @@ function App(){
             type="button"
             className="hero-ddl-pill"
             data-urgent={pinnedTotal>0?'true':undefined}
-            title={pinnedTotal===0?'打开 DDL 列表':agendaOpen?'打开 DDL 列表':'展开日程并定位紧急 DDL'}
+            title={upcomingDdlTotal===0?'打开 DDL 列表':agendaOpen&&agendaTab==='ddl'?'打开完整 DDL 列表':'查看临近 DDL'}
             onClick={handleHeroDdlClick}
           >
             {pinnedTotal>0&&<span className="hero-ddl-dot" aria-hidden="true"/>}
@@ -286,43 +296,189 @@ function App(){
 
         {management.overlay}
 
-        <section className="compact-agenda-card" data-open={agendaOpen?'true':'false'} aria-label="日程与截止列表">
+        <section className="compact-agenda-card" data-open={agendaOpen?'true':'false'} data-tab={agendaTab} aria-label="日程与截止列表">
           <div className="agenda-header">
-            <button type="button" className="agenda-toggle" aria-expanded={agendaOpen} onClick={toggleAgenda}>
-              <ChevronDownIcon size={13} className="agenda-chevron"/>
-              <span className="agenda-date tabular-nums">{shortCnDate(selected)} · {weekdayCn(selected)}</span>
-              <span className="agenda-count tabular-nums">{selectedRows.length} 项</span>
-            </button>
+            <div className="agenda-header-main">
+              <button
+                type="button"
+                className="agenda-toggle"
+                aria-expanded={agendaOpen}
+                aria-label={agendaOpen?'收起日程卡片':'展开日程卡片'}
+                title={agendaOpen?'收起日程卡片':'展开日程卡片'}
+                onClick={toggleAgenda}
+              >
+                <ChevronDownIcon size={12} className="agenda-chevron"/>
+                {!agendaOpen && (
+                  <span className="agenda-collapsed-summary tabular-nums">
+                    {dayWord}日程 {eventTotal} · 临近 DDL {upcomingDdlTotal} · 习惯 {habitDoneCount}/{habitRows.length}
+                  </span>
+                )}
+              </button>
+              {agendaOpen && <div className="agenda-tabs" role="tablist" aria-label="日程视图切换">
+                <button
+                  type="button"
+                  role="tab"
+                  className="agenda-tab"
+                  aria-selected={agendaTab==='agenda'}
+                  onClick={()=>setAgendaTab('agenda')}
+                >
+                  <span className="tabular-nums">{dayWord}日程 {eventTotal}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  className="agenda-tab"
+                  aria-selected={agendaTab==='ddl'}
+                  data-urgent={pinnedTotal>0?'true':undefined}
+                  onClick={()=>setAgendaTab('ddl')}
+                >
+                  <span className="tabular-nums">临近 DDL {upcomingDdlTotal}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  className="agenda-tab"
+                  aria-selected={agendaTab==='habits'}
+                  onClick={()=>setAgendaTab('habits')}
+                >
+                  <span className="tabular-nums">习惯 {habitDoneCount}/{habitRows.length}</span>
+                </button>
+              </div>}
+            </div>
             <div className="agenda-header-actions">
-              {management.selectedIds.length>0 && <>
+              {management.selectedIds.length>0 ? <>
                 <button type="button" className="btn-batch" onClick={()=>management.open('batch','new',management.selectedIds)}>
                   批量 ({management.selectedIds.length})
                 </button>
                 <button type="button" className="btn-quiet" onClick={management.clearSelection}>取消</button>
-              </>}
-              <button type="button" className="btn-quiet" disabled={!m} title="管理习惯清单" onClick={()=>management.open('routines')}>
-                <HabitIcon size={12}/><span>习惯</span>
-              </button>
-              <button type="button" className="btn-accent-icon" disabled={!m} title="完整新建事项" aria-label="完整新建事项" onClick={()=>management.open('event')}>
-                <PlusIcon size={14}/>
-              </button>
+              </> : (
+                <button type="button" className="agenda-full-add" disabled={!m} onClick={()=>management.open('event')}>
+                  <PlusIcon size={12}/><span>完整新增</span>
+                </button>
+              )}
             </div>
           </div>
 
-          {agendaOpen && <div className="compact-agenda-body">
-            <Deadlines variant="pinned" edit={management.openRow} title="紧急 DDL" group={info?.pinned}/>
-            {m&&<Agenda
-              key={selected}
-              date={selected}
-              i={i}
-              compact={compact}
-              rows={selectedRows}
-              edit={edit}
-              remove={management.removeRow}
-              toggle={management.toggleDone}
-            />}
-            <Deadlines variant="regular" edit={management.openRow} title="后续截止" group={info?.regular}/>
-          </div>}
+          {agendaOpen && agendaTab==='agenda' && <>
+            <div className="compact-agenda-body">
+              <Deadlines variant="inline" edit={management.openRow} title="紧急 DDL" group={info?.pinned} now={now} onMore={()=>setAgendaTab('ddl')}/>
+              {m&&<Agenda
+                key={selected}
+                date={selected}
+                i={i}
+                compact={compact}
+                timeRight
+                rows={eventRows}
+                edit={edit}
+                remove={management.removeRow}
+                toggle={management.toggleDone}
+              />}
+            </div>
+            <div className="compact-habits-bar" role="group" aria-label="每日习惯快速打卡">
+              <button type="button" className="habits-bar-label" title="查看全部每日习惯" onClick={()=>setAgendaTab('habits')}>
+                每日习惯
+              </button>
+              <div className="habits-bar-pills">
+                {habitRows.length===0 ? (
+                  <button type="button" className="habit-chip-empty" disabled={!m} onClick={()=>management.open('routines')}>
+                    <PlusIcon size={11}/><span>添加习惯</span>
+                  </button>
+                ) : <>
+                  {habitRows.slice(0,maxHabitPills).map(r=>{
+                    const done=i>=0&&r.done.includes(i)
+                    return <button
+                      key={r.id}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={done}
+                      className="habit-chip"
+                      data-done={done?'true':undefined}
+                      title={(done?'取消打卡：':'打卡：')+r.title}
+                      onClick={()=>void management.toggleDone(r,i)}
+                    >
+                      {done?<CheckCircleIcon size={12} className="habit-chip-icon"/>:<CircleIcon size={12} className="habit-chip-icon"/>}
+                      <span className="habit-chip-title">{r.title}</span>
+                    </button>
+                  })}
+                  {habitRows.length>maxHabitPills && (
+                    <button type="button" className="habit-chip-more tabular-nums" title={`查看全部 ${habitRows.length} 个习惯`} onClick={()=>setAgendaTab('habits')}>
+                      +{habitRows.length-maxHabitPills}
+                    </button>
+                  )}
+                </>}
+              </div>
+            </div>
+          </>}
+
+          {agendaOpen && agendaTab==='ddl' && <>
+            <div className="compact-agenda-body">
+              {upcomingDdlTotal===0 ? (
+                <div className="agenda-empty">
+                  <p>近期暂无临近截止事项</p>
+                  <small>可通过上方快录栏切换 ◆ DDL 快速创建</small>
+                </div>
+              ) : <>
+                <Deadlines variant="pinned" edit={management.openRow} title="紧急 DDL" group={info?.pinned} now={now}/>
+                <Deadlines variant="expanded" edit={management.openRow} title="后续截止" group={info?.regular} now={now}/>
+              </>}
+            </div>
+            <div className="compact-tab-foot">
+              <span className="tab-foot-meta tabular-nums">紧急 {pinnedTotal} · 后续 {regularDdlTotal}</span>
+              <button type="button" className="tab-foot-link" onClick={()=>window.dispatchEvent(new Event('calendar-ddl'))}>
+                查看全部 DDL ›
+              </button>
+            </div>
+          </>}
+
+          {agendaOpen && agendaTab==='habits' && <>
+            <div className="compact-agenda-body">
+              {habitRows.length===0 ? (
+                <div className="agenda-empty">
+                  <p>当天暂无每日习惯</p>
+                  <small>点击右下角「管理习惯」添加每日例行事项</small>
+                </div>
+              ) : (
+                <div className="compact-habits-list" role="list" aria-label={selected+' 每日习惯'}>
+                  {habitRows.map(r=>{
+                    const done=i>=0&&r.done.includes(i)
+                    return <div
+                      key={r.id}
+                      role="listitem"
+                      className="compact-habit-row"
+                      data-record={r.id}
+                      data-entity="routine"
+                      data-done={done?'true':undefined}
+                      style={{'--item-color':r.color} as CSSProperties}
+                    >
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={done}
+                        className="agenda-check"
+                        aria-label={(done?'取消打卡 ':'打卡 ')+r.title}
+                        onClick={()=>void management.toggleDone(r,i)}
+                      >
+                        {done&&<CheckIcon size={10}/>}
+                      </button>
+                      <button type="button" className="compact-habit-main" onClick={()=>void management.toggleDone(r,i)}>
+                        <span className="compact-habit-title" title={r.title}>{r.title}</span>
+                        {r.progress?.[i]&&<small className="compact-habit-sub tabular-nums">{r.progress[i]}</small>}
+                      </button>
+                      <button type="button" className="icon-act" title="编辑习惯" aria-label={'编辑 '+r.title} onClick={()=>management.openRow(r)}>
+                        <EditIcon size={12}/>
+                      </button>
+                    </div>
+                  })}
+                </div>
+              )}
+            </div>
+            <div className="compact-tab-foot">
+              <span className="tab-foot-meta tabular-nums">已完成 {habitDoneCount} / {habitRows.length}</span>
+              <button type="button" className="tab-foot-link" disabled={!m} onClick={()=>management.open('routines')}>
+                管理习惯 ›
+              </button>
+            </div>
+          </>}
         </section>
       </> : <>
         <section className="grid">

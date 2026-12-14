@@ -21,6 +21,12 @@ export interface QuickMemoPanelProps {
   variant?: 'sidebar' | 'popover'
 }
 
+export const MEMO_COLLAPSED_PREVIEW_LIMIT = 3
+
+export function formatCollapsedMemoPreview(content: string): string {
+  return content.replace(/\s*\r?\n+\s*/g, ' ').trim()
+}
+
 export function formatMemoTimestamp(iso: string): string {
   const dt = new Date(iso)
   if (Number.isNaN(dt.getTime())) return ''
@@ -97,6 +103,7 @@ export function QuickMemoPanel({
   }, [controller, forceExpanded])
 
   const expanded = forceExpanded || snap.expanded
+  const previewItems = snap.items.slice(0, MEMO_COLLAPSED_PREVIEW_LIMIT)
   const statusText = getMemoStatusLabel(snap)
   const hasAttentionDot = Boolean(
     snap.draft?.dirty || snap.uncertainOp || snap.isolatedDraft || snap.saveStatus === 'conflict' || snap.saveStatus === 'error',
@@ -170,6 +177,57 @@ export function QuickMemoPanel({
           <PlusIcon size={12}/>
         </button>
       </div>
+
+      {!expanded && variant === 'sidebar' && (
+        <div className="memo-collapsed-preview">
+          {snap.loading && !snap.loaded && snap.items.length === 0 ? (
+            <p className="memo-preview-hint">正在读取备忘…</p>
+          ) : previewItems.length > 0 ? (
+            <>
+              <div className="memo-preview-list" role="list" aria-label="最新备忘预览">
+                {previewItems.map(item => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="listitem"
+                    className="memo-preview-row"
+                    title={item.content}
+                    onClick={() => void controller.openMemo(item.id)}
+                  >
+                    <span className="memo-preview-bullet" aria-hidden="true">•</span>
+                    <span className="memo-preview-text">{formatCollapsedMemoPreview(item.content)}</span>
+                  </button>
+                ))}
+              </div>
+              {snap.items.length > previewItems.length && (
+                <button
+                  type="button"
+                  className="memo-preview-more tabular-nums"
+                  onClick={() => void controller.setExpanded(true)}
+                >
+                  展开全部 {snap.items.length} 条 ›
+                </button>
+              )}
+            </>
+          ) : snap.feedback?.kind === 'error' ? (
+            <button
+              type="button"
+              className="memo-preview-error"
+              onClick={() => void controller.setExpanded(true)}
+            >
+              备忘读取异常，点击查看 ›
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="memo-preview-empty"
+              onClick={() => void controller.startNew()}
+            >
+              点击 + 记下灵感或临时待办…
+            </button>
+          )}
+        </div>
+      )}
 
       {expanded && (
         <div className="memo-body">
