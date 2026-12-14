@@ -111,6 +111,7 @@ function App(){
   const go=(date:string)=>{
     compactMonth=date
     choose(date)
+    msg('')
     if(!view.month || view.date.slice(0,7)!==date.slice(0,7))void view.load(date)
   }
   const move=(n:number)=>{const d=new Date((view.date||now).slice(0,7)+'-01T12:00:00');d.setMonth(d.getMonth()+n);go(iso(d))}
@@ -138,15 +139,18 @@ function App(){
   const pinnedRows=info?.pinned.rows??[]
   const overdueCount=pinnedRows.filter(r=>r.tier==='overdue').length
   const dueSoonCount=pinnedRows.filter(r=>r.tier==='due_soon').length
+  const pinnedTruncated=pinnedTotal>pinnedRows.length
   const heroDdlText=pinnedTotal===0
     ? 'DDL 列表'
-    : overdueCount>0 && dueSoonCount>0
-      ? `逾期 ${overdueCount} · 24h ${dueSoonCount}`
-      : overdueCount>0
-        ? `逾期 ${overdueCount} 项`
-        : dueSoonCount>0
-          ? `24h 内 ${dueSoonCount} 项`
-          : `紧急 DDL ${pinnedTotal} 项`
+    : pinnedTruncated
+      ? (overdueCount>0?`逾期 ${overdueCount}+ · 共 ${pinnedTotal} 项`:`紧急 DDL ${pinnedTotal} 项`)
+      : overdueCount>0 && dueSoonCount>0
+        ? `逾期 ${overdueCount} · 24h ${dueSoonCount}`
+        : overdueCount>0
+          ? `逾期 ${overdueCount} 项`
+          : dueSoonCount>0
+            ? `24h 内 ${dueSoonCount} 项`
+            : `紧急 DDL ${pinnedTotal} 项`
   const kindLabel=KIND_LABELS.find(x=>x.id===kind)?.label??'一般'
   const layerText=layer.pinned?'置顶':layer.autoLower?'桌面层':'普通'
   const showSystemFooter=!compact||Boolean(view.error||message||infoError||!m||window.bridge.fixtureDate)
@@ -177,6 +181,7 @@ function App(){
     if(!agendaOpen){
       scrollToPinnedRef.current=true
       toggleAgenda()
+      setTimeout(()=>{scrollToPinnedRef.current=false},1000)
       return
     }
     window.dispatchEvent(new Event('calendar-ddl'))
@@ -205,7 +210,7 @@ function App(){
             data-pinned={layer.pinned?'true':undefined}
             title={layer.pinned?'窗口已置顶，点击取消置顶':'当前'+layerText+'模式，点击置顶'}
             aria-pressed={layer.pinned}
-            onClick={()=>void quick({window_mode:prefs?.window_mode==='pinned'?'desktop':'pinned'})}
+            onClick={()=>void quick({window_mode:layer.pinned?'desktop':'pinned'})}
           >
             {layer.pinned?<PinIcon size={12}/>:<LayersIcon size={12}/>}
             <span>{layerText}</span>
@@ -478,6 +483,7 @@ function App(){
       {(!compact||view.error||infoError||!m)&&<button onClick={()=>void view.load(view.date||now)}>刷新 / 重连</button>}
       {import.meta.env.MODE!=='product'&&(!compact||window.bridge.fixtureDate)&&<button disabled={!m||measuring} onClick={()=>void run()}>{measuring?'测量中…':'测量切日与空闲资源'}</button>}
       <output role="status" aria-live="polite">{view.error||message||infoError||(view.pending?'正在读取…':compact?'':'合成档案')}</output>
+      {compact&&message&&!view.error&&!infoError&&<button type="button" className="system-footer-dismiss" aria-label="关闭提示" title="关闭提示" onClick={()=>msg('')}>×</button>}
     </footer>}
     {report&&<pre>{report}</pre>}
   </main>

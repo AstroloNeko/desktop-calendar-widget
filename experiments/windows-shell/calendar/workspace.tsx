@@ -40,6 +40,7 @@ const names:Record<Mode,string>={calendar:'月历',flow:'月度排期',timeline:
 const WEEKDAY_SHORT=['周日','周一','周二','周三','周四','周五','周六']
 const empty:Row[]=[]
 const api=window.bridge as WorkspaceAPI
+const clampSidebarWidth=(n:number)=>Math.max(200,Math.min(540,Math.round(n)))
 
 function shortCnDate(d:string){
   const m=Number(d.slice(5,7)), day=Number(d.slice(8,10))
@@ -93,7 +94,7 @@ export default function Workspace(){
     if(!session)return
     let active=true
     api.workspaceState().then(s=>{if(active){
-      configure(s);setMode(Object.hasOwn(names,s.mode)?s.mode:'timeline');setWidth(s.width);open(s.opened)
+      configure(s);setMode(Object.hasOwn(names,s.mode)?s.mode:'timeline');setWidth(clampSidebarWidth(s.width));open(s.opened)
     }}).catch(e=>{if(active)msg(String(e))})
     return ()=>{active=false}
   },[session,retry,view.settingsVersion])
@@ -164,7 +165,7 @@ export default function Workspace(){
   const saveSidebar=(size:number,show:boolean)=>{
     if(m)void api.setSidebar({width:String(size),open:show?'yes':'no',cursor:m.cursor}).catch(e=>msg(String(e)))
   }
-  const clamp=(n:number)=>Math.max(200,Math.min(540,Math.round(n)))
+  const clamp=clampSidebarWidth
   const finishWidth=(n:number)=>{const size=clamp(n);setWidth(size);saveSidebar(size,opened)}
   function startDrag(event:ReactPointerEvent<HTMLButtonElement>){
     if(!layout.current||event.button!==0)return
@@ -185,6 +186,17 @@ export default function Workspace(){
     event.currentTarget.setPointerCapture(id)
   }
   const allCatIds=useMemo(()=>[...(settings?.categories??[]).map(x=>x.id),null],[settings?.categories])
+  useEffect(()=>{
+    if(!settings?.categories)return
+    const live=new Set(allCatIds)
+    filter(old=>{
+      if(old===null)return null
+      const kept=old.filter(id=>live.has(id))
+      if(kept.length===old.length)return old
+      const allSelected=kept.length===allCatIds.length&&allCatIds.every(x=>kept.includes(x))
+      return allSelected?null:kept
+    })
+  },[settings?.categories,allCatIds])
   const isCatChecked=(id:string|null)=>filters===null||filters.includes(id)
   const toggleCat=(id:string|null)=>{
     const current=filters??allCatIds
@@ -282,9 +294,11 @@ export default function Workspace(){
   </>
 
   const openMonthPicker=()=>{
-    const el=monthInputRef.current
+    const el=monthInputRef.current as (HTMLInputElement & {showPicker?:()=>void}) | null
     if(!el)return
-    try{(el as HTMLInputElement & {showPicker?:()=>void}).showPicker?.()}catch{}
+    if(typeof el.showPicker==='function'){
+      try{el.showPicker();return}catch{}
+    }
     el.focus()
   }
 
@@ -326,6 +340,7 @@ export default function Workspace(){
           </button>
           <input
             ref={monthInputRef}
+            tabIndex={-1}
             className="month-picker tabular-nums"
             aria-label="月份"
             type="month"
@@ -364,8 +379,15 @@ export default function Workspace(){
               else if(r.id==='today')navigate(today())
             }}
             renderTrigger={openGroup=>(
-              <button type="button" className="cmd-search-btn" onClick={()=>openGroup('search')}>
-                <SearchIcon size={13}/>搜索 / 命令
+              <button
+                type="button"
+                className="cmd-search-btn"
+                aria-label="搜索或打开命令面板"
+                title="搜索 / 命令 (Ctrl+K)"
+                onClick={()=>openGroup('search')}
+              >
+                <SearchIcon size={13}/>
+                <span className="cmd-search-label">搜索<span className="cmd-search-extra"> / 命令</span></span>
               </button>
             )}
           />
@@ -374,7 +396,7 @@ export default function Workspace(){
       </div>
 
       <nav className="header-actions" aria-label="工作台操作">
-        <button type="button" className="btn-primary" disabled={!canEdit} onClick={()=>management.open('event')}><PlusIcon size={13}/>完整新增</button>
+        <button type="button" className="btn-primary" disabled={!canEdit} aria-label="完整新增事项" title="完整新增事项" onClick={()=>management.open('event')}><PlusIcon size={13}/><span>完整新增</span></button>
         <button type="button" className="hdr-btn" disabled={!canEdit} aria-label="习惯清单" title="习惯清单" onClick={()=>management.open('routines')}><HabitIcon size={13}/><span>习惯清单</span></button>
         <button
           type="button"

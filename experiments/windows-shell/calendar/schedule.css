@@ -615,16 +615,16 @@
   --_badge-urgent-bg: var(--urgent-bg);
   --_badge-urgent-border: var(--urgent-border);
   --_badge-urgent-size: 14px;
-  --_badge-urgent-size-sm: 12px;
+  --_badge-urgent-size-sm: 11px;
   --_badge-urgent-font: 9.5px;
-  --_badge-urgent-font-sm: 8.5px;
+  --_badge-urgent-font-sm: 8px;
   --_badge-ddl-bg: var(--ddl-bg);
   --_badge-ddl-border: var(--ddl-border);
   --_badge-ddl-fg: var(--ddl-fg);
   --_badge-ddl-size: 14px;
-  --_badge-ddl-size-sm: 12px;
+  --_badge-ddl-size-sm: 11px;
   --_badge-ddl-font: 9px;
-  --_badge-ddl-font-sm: 8.5px;
+  --_badge-ddl-font-sm: 8px;
 
   flex: 1 1 auto;
   min-height: 0;
@@ -667,19 +667,19 @@
   --_seg-done-fg-light: var(--text-done);
   --_seg-done-fg-dark: var(--text-done);
   --_seg-done-opacity: 0.84;
-  --_badge-urgent-bg: transparent;
-  --_badge-urgent-border: transparent;
-  --_badge-urgent-size: auto;
-  --_badge-urgent-size-sm: auto;
-  --_badge-urgent-font: 11px;
-  --_badge-urgent-font-sm: 10px;
-  --_badge-ddl-bg: transparent;
-  --_badge-ddl-border: transparent;
+  --_badge-urgent-bg: color-mix(in srgb, var(--surface-card) 86%, transparent);
+  --_badge-urgent-border: color-mix(in srgb, var(--urgent-fg) 30%, transparent);
+  --_badge-urgent-size: 15px;
+  --_badge-urgent-size-sm: 11px;
+  --_badge-urgent-font: 9.5px;
+  --_badge-urgent-font-sm: 8px;
+  --_badge-ddl-bg: color-mix(in srgb, var(--surface-card) 86%, transparent);
+  --_badge-ddl-border: color-mix(in srgb, var(--ddl-ring) 32%, transparent);
   --_badge-ddl-fg: var(--ddl-ring);
-  --_badge-ddl-size: auto;
-  --_badge-ddl-size-sm: auto;
-  --_badge-ddl-font: 11px;
-  --_badge-ddl-font-sm: 10px;
+  --_badge-ddl-size: 15px;
+  --_badge-ddl-size-sm: 11px;
+  --_badge-ddl-font: 9px;
+  --_badge-ddl-font-sm: 8px;
 }
 
 [data-theme="slate"][data-color-mode="dark"] .axis-scroll,
@@ -1035,8 +1035,9 @@ button.axis-name[data-done="true"] .axis-meta,
 .axis-segment[data-span="single"],
 .workspace .work-center section.axis-scroll .axis-segment[data-span="single"] {
   justify-content: center;
-  padding: 0 3px;
-  gap: 2px;
+  margin: 0 2px;
+  padding: 0 2px;
+  gap: 1px;
 }
 
 .axis-segment[data-ink="light"],
@@ -1163,6 +1164,7 @@ button.axis-name[data-done="true"] .axis-meta,
 .workspace .work-center section.axis-scroll .axis-segment[data-span="single"] .axis-urgent {
   width: var(--_badge-urgent-size-sm);
   height: var(--_badge-urgent-size-sm);
+  padding: 0;
   font-size: var(--_badge-urgent-font-sm);
 }
 
@@ -1170,6 +1172,7 @@ button.axis-name[data-done="true"] .axis-meta,
 .workspace .work-center section.axis-scroll .axis-segment[data-span="single"] .axis-ddl {
   width: var(--_badge-ddl-size-sm);
   height: var(--_badge-ddl-size-sm);
+  padding: 0;
   font-size: var(--_badge-ddl-font-sm);
 }
 

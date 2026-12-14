@@ -578,6 +578,14 @@
   background: var(--status-holiday-bg);
 }
 
+.compact .day[data-date-status="leave"]:hover:not([aria-pressed="true"]):not([aria-current="date"]) {
+  background: color-mix(in srgb, var(--status-leave-bg) 56%, var(--state-hover));
+}
+
+.compact .day[data-date-status="holiday"]:hover:not([aria-pressed="true"]):not([aria-current="date"]) {
+  background: color-mix(in srgb, var(--status-holiday-bg) 56%, var(--state-hover));
+}
+
 .compact .day[data-date-status="leave"]::before,
 .compact .day[data-date-status="holiday"]::before {
   content: "";
@@ -1731,6 +1739,25 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.compact > footer.system-footer .system-footer-dismiss {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-xs);
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.compact > footer.system-footer .system-footer-dismiss:hover {
+  background: var(--state-hover);
+  color: var(--text-primary);
 }
 
 .compact > pre {
