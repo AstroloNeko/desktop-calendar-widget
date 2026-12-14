@@ -2,6 +2,15 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
+## M2-A1 · 2026-12-14
+
+Neon 在 `63d710f`（最后产品代码 `db2da0e`）基线上完成 **M2-A1：统一设计 Token 与共享组件验证**，尚未进入 M2-A2（等待单独授权）。保留用户原有 `.gitignore` 修改，未修改正式版本、Python 业务层、Electron Main 或其他页面，未推送或发布。修改前原件与差异备份保存在 `build/m2-a1-backup/`。
+
+- **四象限 Solid Design Tokens 与材质正交边界**：[tokens.css](experiments/windows-shell/calendar/tokens.css) 建立 `Modern / Slate × Light / Dark` 四套完整语义变量（Modern Light 暖纸与主强调色 `#4d5bce`，Modern Dark 暖炭与按钮 `#5663d4` / 强调文字 `#949ff5`，Slate Light 冷岩灰 `#f1f5f9` / `#4f46e5`，Slate Dark 深海岩蓝 `#141c2b` / `#192233` 与 `#4f46e5` / `#93a4ff`）。将 `[data-material="solid"]` 剥离至末尾独立材质抽象层，确保不会覆盖 `[data-color-mode="dark"]`；在 `[data-theme], [data-color-mode]` 边界重新绑定全部旧版兼容别名；预留 `[data-material="frosted"]` 透明度与高光变量接口（零 `backdrop-filter`，默认未启用）。
+- **Tailwind 语义别名与共享 `WindowMenu` 验证**：[tailwind.css](experiments/windows-shell/calendar/tailwind.css) 在保持 `tw:` 前缀、禁用 Preflight 及 `@source "./*.tsx"` 的前提下扩展 `@theme inline` 语义色与圆角别名（`--radius-ui-*` 避免循环引用）。[compact.tsx](experiments/windows-shell/calendar/compact.tsx) 与 [compact.css](experiments/windows-shell/calendar/compact.css) 对齐共享 `WindowMenu` 语义状态样式（保持首项为主题切换契约）。[bench.mjs](experiments/windows-shell/calendar/bench.mjs) 同步 Modern `--accent` 契约断言（`#6273d9` → `#4d5bce`）。
+- **离线构建与无头浏览器核验**：`npm.cmd run build`（`tsc --noEmit && vite build`，42 模块，937 ms）与 `npm.cmd exec --offline -- vite build --mode product`（41 模块，436 ms）通过；[tailwind.test.mjs](experiments/windows-shell/calendar/tailwind.test.mjs)、`day.test.mjs`、`model.test.mjs` 串行 **12/12 通过**（含无头 Chrome CDP 核验四象限计算色、默认/Hover/Selected/Danger/`kbd`/强调按钮对比度均 $\ge 4.5:1$、`focus-visible` 2px 轮廓、Disabled 语义文字色与 Frosted 预留 alpha）；`node bench.mjs --compact 100` 通过（30 次切日 0 次投影查询、Modern/Slate 切换与 1x/1.5x/2x Compact 几何通过）；Python L1 `test_ui_theme.py -k legacy_theme` 1/1 通过。
+- **未重构页面影响与后续衔接**：未改造页面在当前默认 `light + solid` 下沿用完整旧变量别名；[settings.css](experiments/windows-shell/calendar/settings.css) 主题预览缩略图硬编码 `#6273d9` 及 `workspace.css`/`editor.css`/`chat.css` 个别浅色硬编码阴影与混合色留待 M2-B/D 对齐。真实桌面 L4 与整体回归待后续检查点及 Alpha 验收统一处理。
+
 ## CLEAN-002 / CLEAN-003 · Neon 接手入口 · 2026-12-14
 
 M1 最后产品检查点 `db2da0ea254b70c6640e742e6aa96b5a686f0990` 在本地 main，未推送或发布。M2 尚未开始，等待单独授权。交接时复核实际 HEAD 和工作区，保持根工作树单一写入会话。

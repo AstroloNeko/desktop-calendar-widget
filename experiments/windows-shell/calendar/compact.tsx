@@ -87,46 +87,53 @@ export function WindowMenu({theme,layer,canEdit,mode='compact',summaryClassName=
     <summary className={summaryClassName} title="窗口菜单" aria-label="窗口菜单">
       <MoreHorizontalIcon size={14}/>
     </summary>
-    <div role="menu" aria-label="窗口菜单">
+    <div role="menu" aria-label="窗口菜单" className="window-menu-panel">
       {/* First button MUST stay theme toggle for contract compatibility */}
-      <button type="button" role="menuitem" onClick={run(changeTheme)}>
+      <button type="button" role="menuitem" className="window-menu-item" onClick={run(changeTheme)}>
         <span>主题 · {theme==='modern'?'Modern':'Slate'}</span>
-        <kbd>切换</kbd>
+        <kbd className="window-menu-kbd tw:tabular-nums">切换</kbd>
       </button>
-      {onOpenSettings&&<button type="button" role="menuitem" onClick={run(onOpenSettings)}><span>设置</span></button>}
-      <button type="button" role="menuitem" onClick={()=>act('switch')}>
+      {onOpenSettings&&<button type="button" role="menuitem" className="window-menu-item" onClick={run(onOpenSettings)}><span>设置</span></button>}
+      <button type="button" role="menuitem" className="window-menu-item" onClick={()=>act('switch')}>
         <span>{mode==='global'?'返回 Compact 挂件':'打开 Global 工作台'}</span>
       </button>
-      <button type="button" role="menuitem" onClick={()=>act('chat')}>
+      <button type="button" role="menuitem" className="window-menu-item" onClick={()=>act('chat')}>
         <span>独立 AI 助理</span>
       </button>
       <hr/>
-      {onCategories&&<button type="button" role="menuitem" disabled={!canEdit} onClick={run(onCategories)}>
+      {onCategories&&<button type="button" role="menuitem" className="window-menu-item" disabled={!canEdit} onClick={run(onCategories)}>
         <span>管理事项分类…</span>
       </button>}
-      {onUndo&&<button type="button" role="menuitem" disabled={!canEdit} onClick={run(onUndo)}>
+      {onUndo&&<button type="button" role="menuitem" className="window-menu-item" disabled={!canEdit} onClick={run(onUndo)}>
         <span>撤销</span>
-        <kbd>Ctrl+Z</kbd>
+        <kbd className="window-menu-kbd tw:tabular-nums">Ctrl+Z</kbd>
       </button>}
-      {onRedo&&<button type="button" role="menuitem" disabled={!canEdit} onClick={run(onRedo)}>
+      {onRedo&&<button type="button" role="menuitem" className="window-menu-item" disabled={!canEdit} onClick={run(onRedo)}>
         <span>重做</span>
-        <kbd>Ctrl+Y</kbd>
+        <kbd className="window-menu-kbd tw:tabular-nums">Ctrl+Y</kbd>
       </button>}
       <hr/>
-      <button type="button" role="menuitem" aria-pressed={layer.pinned} onClick={run(pin)}>
+      <button
+        type="button"
+        role="menuitem"
+        className="window-menu-item"
+        aria-pressed={layer.pinned}
+        data-selected={layer.pinned?'true':undefined}
+        onClick={run(pin)}
+      >
         <span>{layer.pinned?'取消窗口置顶':'窗口置顶'}</span>
       </button>
-      {mode==='compact'&&<button type="button" role="menuitem" disabled={layer.pinned} onClick={()=>act('auto-lower')}>
+      {mode==='compact'&&<button type="button" role="menuitem" className="window-menu-item" disabled={layer.pinned} onClick={()=>act('auto-lower')}>
         <span>{layer.autoLower?'切换为普通窗口':'启用桌面归位'}</span>
       </button>}
-      <button type="button" role="menuitem" onClick={run(opacity)}>
+      <button type="button" role="menuitem" className="window-menu-item" onClick={run(opacity)}>
         <span>切换窗口透明度</span>
       </button>
       <hr/>
-      {'disconnect' in window.bridge&&<button type="button" role="menuitem" onClick={()=>act('backend')}>
+      {'disconnect' in window.bridge&&<button type="button" role="menuitem" className="window-menu-item" onClick={()=>act('backend')}>
         <span>后端诊断</span>
       </button>}
-      <button type="button" role="menuitem" className="menu-danger" onClick={()=>act('quit')}>
+      <button type="button" role="menuitem" className="window-menu-item menu-danger" onClick={()=>act('quit')}>
         <span>退出桌面月历</span>
       </button>
     </div>

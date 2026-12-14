@@ -48,8 +48,7 @@
 }
 
 .compact .day:focus-visible,
-.compact .deadline-row:focus-visible,
-.compact .window-menu > div button:focus-visible {
+.compact .deadline-row:focus-visible {
   outline-offset: -2px;
 }
 
@@ -205,6 +204,7 @@
 /* --- Window Menu Popover --- */
 .window-menu {
   position: relative;
+  -webkit-app-region: no-drag;
 }
 
 .window-menu summary {
@@ -216,64 +216,103 @@
   display: none;
 }
 
-.window-menu > div {
+.window-menu > .window-menu-panel {
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
   z-index: var(--z-menu);
-  min-width: 184px;
+  min-width: 196px;
   padding: 4px;
   background: var(--surface-popover);
   border: 1px solid var(--border-popover);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-popover);
   display: grid;
-  gap: 1px;
+  gap: 2px;
+  -webkit-app-region: no-drag;
 }
 
-.window-menu > div button {
+.window-menu .window-menu-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  height: 27px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 9px;
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-primary);
-  font-size: var(--text-sm);
+  font: var(--text-sm)/1 var(--font-sans);
   text-align: left;
   white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
   transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
 }
 
-.window-menu > div button:hover:not(:disabled) {
+.window-menu .window-menu-item:hover:not(:disabled) {
   background: var(--state-hover);
+  color: var(--text-primary);
 }
 
-.window-menu > div button:active:not(:disabled) {
+.window-menu .window-menu-item:active:not(:disabled) {
   background: var(--state-pressed);
 }
 
-.window-menu > div button:disabled {
-  color: var(--text-disabled);
-  opacity: 0.7;
+.window-menu .window-menu-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
-.window-menu > div button.menu-danger:hover:not(:disabled) {
+.window-menu .window-menu-item[aria-pressed="true"] {
+  background: var(--state-selected);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.window-menu .window-menu-item[aria-pressed="true"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--state-selected) 80%, var(--state-hover));
+  color: var(--accent-text);
+}
+
+.window-menu .window-menu-item:disabled {
+  color: var(--text-disabled);
+  opacity: 1;
+  cursor: default;
+}
+
+.window-menu .window-menu-item.menu-danger {
+  color: var(--danger-fg);
+}
+
+.window-menu .window-menu-item.menu-danger:hover:not(:disabled) {
   background: var(--danger-bg);
   color: var(--danger-fg);
 }
 
-.window-menu > div kbd {
-  font: var(--text-2xs)/1 var(--font-sans);
+.window-menu .window-menu-kbd {
+  padding: 2px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-secondary);
+  border: 1px solid var(--border-subtle);
+  font: var(--text-2xs)/1.1 var(--font-sans);
   font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
-.window-menu > div hr {
+.window-menu .window-menu-item[aria-pressed="true"] .window-menu-kbd {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.window-menu .window-menu-item:disabled .window-menu-kbd {
+  color: var(--text-disabled);
+}
+
+.window-menu > .window-menu-panel hr {
   border: 0;
   border-top: 1px solid var(--border-subtle);
   margin: 3px 4px;

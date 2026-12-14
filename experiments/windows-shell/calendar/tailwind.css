@@ -4,7 +4,58 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none) prefix(tw);
 @source "./*.tsx";
 
-/* Resolve the active surface on the element, including nested theme scopes. */
+/* Map semantic aliases directly to tokens.css variables on the active theme scope. */
 @theme inline {
+  /* Surfaces */
   --color-shell: var(--bg-window);
+  --color-header: var(--surface-header);
+  --color-panel: var(--surface-panel);
+  --color-card: var(--surface-card);
+  --color-card-hover: var(--surface-card-hover);
+  --color-secondary: var(--surface-secondary);
+  --color-subtle: var(--surface-subtle);
+  --color-sidebar: var(--surface-sidebar);
+  --color-input: var(--surface-input);
+  --color-popover: var(--surface-popover);
+
+  /* Ink */
+  --color-ink: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+  --color-ink-disabled: var(--text-disabled);
+  --color-on-accent: var(--text-on-accent);
+
+  /* Borders */
+  --color-border-window: var(--border-window);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-grid: var(--border-grid);
+  --color-border-control: var(--border-control);
+  --color-border-popover: var(--border-popover);
+
+  /* Accent & Interaction States */
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-border: var(--accent-border);
+  --color-state-hover: var(--state-hover);
+  --color-state-pressed: var(--state-pressed);
+  --color-state-selected: var(--state-selected);
+
+  /* Semantic Status */
+  --color-ddl: var(--ddl-fg);
+  --color-ddl-bg: var(--ddl-bg);
+  --color-ddl-border: var(--ddl-border);
+  --color-danger: var(--danger-fg);
+  --color-danger-bg: var(--danger-bg);
+  --color-success: var(--success-fg);
+  --color-success-bg: var(--success-bg);
+  --color-urgent: var(--urgent-fg);
+  --color-urgent-bg: var(--urgent-bg);
+
+  /* Radii (distinct token names to avoid circular CSS variable references) */
+  --radius-ui-xs: var(--radius-xs);
+  --radius-ui-sm: var(--radius-sm);
+  --radius-ui-md: var(--radius-md);
+  --radius-ui-lg: var(--radius-lg);
 }

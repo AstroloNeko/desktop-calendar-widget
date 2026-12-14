@@ -1,99 +1,101 @@
 /* ==========================================================================
-   Desktop Calendar — Unified Design System Tokens (Phase 4G-1A)
+   Desktop Calendar — Unified Design System Tokens (M2-A1)
    Orthogonal dimensions:
-     [data-theme="modern" | "slate"]      (reserved: "frosted")
-     [data-color-mode="light"]            (reserved: "dark")
-     [data-material="solid"]              (reserved: "mica" | "acrylic")
-   Single source of truth for Compact, Global, Editor, Chat & Settings.
+     [data-theme="modern" | "slate"]
+     [data-color-mode="light" | "dark"]
+     [data-material="solid" | "frosted"]  (frosted values reserved; solid active)
+   Material selectors never override palette color tokens so Dark Mode stays
+   isolated from Light Solid defaults.
    ========================================================================== */
 
+/* 1. Structural Defaults & Modern Light Solid (Warm Paper + Periwinkle Indigo) */
 :root,
 [data-theme="modern"],
-[data-theme="modern"][data-color-mode="light"],
-[data-theme="modern"][data-material="solid"] {
-  /* --- Surface Ladder (Modern: warm paper elevation) --- */
-  --bg-window: #f5f4ef;
-  --surface-header: #faf9f6;
+[data-theme="modern"][data-color-mode="light"] {
+  /* --- Surface Ladder --- */
+  --bg-window: #f3f1ec;
+  --surface-header: #f6f4ef;
   --surface-panel: #faf9f6;
   --surface-card: #ffffff;
-  --surface-card-hover: #fafafe;
-  --surface-card-done: #f3f2ed;
-  --surface-secondary: #efeee9;
-  --surface-subtle: #ecebe5;
-  --surface-sidebar: #f3f2ee;
+  --surface-card-hover: #faf9fc;
+  --surface-card-done: #f3f1ec;
+  --surface-secondary: #ece9e2;
+  --surface-subtle: #eae7e0;
+  --surface-sidebar: #f3f1ec;
   --surface-input: #ffffff;
   --surface-popover: #ffffff;
-  --surface-bubble-user: #eaedf9;
+  --surface-bubble-user: #eef0fb;
   --surface-bubble-assistant: #ffffff;
-  --bg-weekend-col: #f8f5f3;
-  --bg-outside-col: #f3f2ee;
+  --bg-weekend-col: #f6f4ef;
+  --bg-outside-col: #faf9f6;
   --bg-today-col: color-mix(in srgb, var(--accent) 6%, transparent);
 
   /* --- Ink & Typography Hierarchy --- */
-  --text-primary: #25262b;
-  --text-secondary: #5c606a;
-  --text-muted: #696d78;
-  --text-outside: #a4a7b0;
-  --text-disabled: #8f929b;
-  --text-done: #858891;
+  --text-primary: #1f2128;
+  --text-secondary: #535661;
+  --text-muted: #626673;
+  --text-outside: #8c8f99;
+  --text-disabled: #8a8d96;
+  --text-done: #7a7e8a;
   --text-on-accent: #ffffff;
 
   /* --- Borders & Hairlines --- */
-  --border-window: #d4d3cd;
-  --border-subtle: #e5e4de;
-  --border-grid: #e9e7e1;
-  --border-control: #d3d1ca;
-  --border-control-hover: #bcbab2;
-  --border-input: #d2d0c9;
-  --border-popover: #d4d3cd;
+  --border-window: #d6d2c8;
+  --border-subtle: #e5e2da;
+  --border-grid: #e8e5dd;
+  --border-control: #d6d2c8;
+  --border-control-hover: #beb9ad;
+  --border-input: #d6d2c8;
+  --border-popover: #d6d2c8;
 
-  /* --- Accent & Interaction States (exact #6273d9 contract for Modern) --- */
-  --accent: #6273d9;
-  --accent-hover: #5364ca;
-  --accent-pressed: #4656b8;
-  --accent-soft: #eaedf9;
-  --accent-border: #c5cdf0;
-  --state-hover: #ecebe7;
-  --state-pressed: #e2e1dc;
-  --state-selected: #eef0f9;
-  --focus-ring: color-mix(in srgb, var(--accent) 82%, transparent);
+  /* --- Accent & Interaction States (Stitch Modern Light #4D5BCE) --- */
+  --accent: #4d5bce;
+  --accent-hover: #3f4cba;
+  --accent-pressed: #3541a6;
+  --accent-text: #4451bf;
+  --accent-soft: #eef0fb;
+  --accent-border: #c6cdf2;
+  --state-hover: #eae7e0;
+  --state-pressed: #e0dcd3;
+  --state-selected: #eef0fb;
+  --focus-ring: color-mix(in srgb, var(--accent) 85%, transparent);
 
   /* --- Calendar, DDL & Semantic Status --- */
-  --weekend-fg: #a65252;
-  --today-bg: #ebedfa;
-  --ddl-fg: #c63c49;
-  --ddl-ring: #d9515d;
-  --ddl-bg: #fcecef;
-  --ddl-border: #efc7cb;
-  --ddl-panel-bg: #fbf4f3;
-  --ddl-panel-border: #ebcbca;
-  --ddl-overdue-bg: #fae6e7;
-  --ddl-overdue-fg: #b6303d;
-  --ddl-soon-bg: #fbf1e3;
-  --ddl-soon-fg: #8c5416;
-  --urgent-fg: #9c5914;
-  --urgent-bg: #fbf1e4;
-  --urgent-border: #ecd1ae;
-  --habit-fg: #2a6f59;
+  --weekend-fg: #a65353;
+  --today-bg: #eef0fb;
+  --ddl-fg: #b52d39;
+  --ddl-ring: #c83b47;
+  --ddl-bg: #fdf2f3;
+  --ddl-border: #f3c8cc;
+  --ddl-panel-bg: #fcf3f3;
+  --ddl-panel-border: #f0c9cd;
+  --ddl-overdue-bg: #fae5e7;
+  --ddl-overdue-fg: #a62531;
+  --ddl-soon-bg: #fbf1e2;
+  --ddl-soon-fg: #875012;
+  --urgent-fg: #945310;
+  --urgent-bg: #fbf0e1;
+  --urgent-border: #ebd0ac;
+  --habit-fg: #266b52;
   --habit-bg: #eaf5f0;
-  --habit-border: #cde5da;
-  --todo-fg: #4e5b96;
-  --todo-bg: #eef0fa;
-  --todo-border: #d4daf2;
-  --status-leave-fg: #965c16;
-  --status-leave-bg: #f6efe4;
-  --status-holiday-fg: #a44d39;
-  --status-holiday-bg: #f6edea;
-  --status-festival-fg: #6b57a8;
-  --status-workday-fg: #586173;
-  --dot-done: #c4c6cd;
-  --danger-fg: #c23643;
-  --danger-bg: #fcebed;
-  --danger-border: #efc4c9;
-  --success-fg: #257054;
+  --habit-border: #c9e3d7;
+  --todo-fg: #4451bf;
+  --todo-bg: #eef0fb;
+  --todo-border: #cfd5f4;
+  --status-leave-fg: #8e5614;
+  --status-leave-bg: #f6efe3;
+  --status-holiday-fg: #a24a36;
+  --status-holiday-bg: #f6ece9;
+  --status-festival-fg: #664fa6;
+  --status-workday-fg: #535a6b;
+  --dot-done: #c2c4cc;
+  --danger-fg: #b52d39;
+  --danger-bg: #fdf2f3;
+  --danger-border: #f3c8cc;
+  --success-fg: #246d51;
   --success-bg: #eaf6f0;
-  --success-border: #c5e4d5;
-  --info-bg: #eef1fb;
+  --success-border: #c4e3d4;
+  --info-bg: #eef0fb;
 
   /* --- Typography Scale & Windows Native Font Stack --- */
   --font-sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
@@ -117,9 +119,9 @@
   --radius-md: 8px;
   --radius-lg: 10px;
   --radius-pill: 999px;
-  --shadow-card: 0 1px 2px rgba(37, 38, 43, 0.04);
-  --shadow-popover: 0 8px 22px rgba(37, 38, 43, 0.13), 0 1px 3px rgba(37, 38, 43, 0.07);
-  --shadow-dialog: 0 18px 44px rgba(37, 38, 43, 0.18), 0 2px 8px rgba(37, 38, 43, 0.08);
+  --shadow-card: 0 1px 2px rgba(31, 33, 40, 0.04);
+  --shadow-popover: 0 8px 22px rgba(31, 33, 40, 0.13), 0 1px 3px rgba(31, 33, 40, 0.07);
+  --shadow-dialog: 0 18px 44px rgba(31, 33, 40, 0.18), 0 2px 8px rgba(31, 33, 40, 0.08);
 
   /* --- Controlled Layering (z-index) --- */
   --z-sticky: 10;
@@ -133,91 +135,68 @@
   --dur-normal: 130ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
-  /* --- Theme Personality Switches (Modern: DDL ring + explicit control edges + solid timeline bars) --- */
+  /* --- Theme Personality Switches (Modern: DDL ring + explicit control edges) --- */
   --ddl-ring-width: 1.5px;
   --ddl-selected-shadow: inset 0 0 0 1.5px var(--surface-panel), 0 0 0 1.5px var(--ddl-ring);
   --ddl-dot-display: none;
   --ddl-day-cell-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ddl-ring) 58%, transparent);
   --btn-secondary-border: var(--border-control);
-  --scrollbar-thumb: rgba(110, 112, 120, 0.28);
-  --scrollbar-thumb-hover: rgba(110, 112, 120, 0.48);
+  --scrollbar-thumb: rgba(108, 112, 125, 0.28);
+  --scrollbar-thumb-hover: rgba(108, 112, 125, 0.48);
   --dialog-backdrop: rgba(24, 26, 32, 0.28);
-
-  /* --- Legacy Token Aliases (compatibility for Workspace, Editor, Chat, Settings) --- */
-  --background: var(--bg-window);
-  --surface: var(--surface-panel);
-  --text: var(--text-primary);
-  --muted: var(--text-secondary);
-  --line: var(--border-subtle);
-  --selected: var(--state-selected);
-  --hover: var(--state-hover);
-  --pressed: var(--state-pressed);
-  --control: var(--surface-secondary);
-  --disabled: var(--text-disabled);
-  --today: var(--today-bg);
-  --weekend: var(--weekend-fg);
-  --deadline: var(--ddl-fg);
-  --habit: var(--habit-fg);
-  --shadow: rgba(37, 38, 43, 0.16);
-  --radius: var(--radius-md);
-  --control-radius: var(--radius-sm);
-  --font: var(--font-sans);
-  --body-size: var(--text-base);
+  --shadow: rgba(31, 33, 40, 0.16);
 
   color-scheme: light;
 }
 
-/* ==========================================================================
-   Slate Theme Override (crisp indigo ink, quiet borderless controls, DDL dot)
-   ========================================================================== */
+/* 2. Slate Light Solid (Cool Slate + Crisp Indigo #4F46E5 + Quiet Controls) */
 [data-theme="slate"],
-[data-theme="slate"][data-color-mode="light"],
-[data-theme="slate"][data-material="solid"] {
-  --bg-window: #fafaf8;
-  --surface-header: #fcfcfa;
-  --surface-panel: #fcfcfa;
-  --surface-card: #fdfcf9;
-  --surface-card-hover: #f5f7fa;
-  --surface-card-done: #f3f5f8;
-  --surface-secondary: #f0f1ef;
-  --surface-subtle: #f4f5f3;
-  --surface-sidebar: #f6f7f9;
+[data-theme="slate"][data-color-mode="light"] {
+  --bg-window: #f1f5f9;
+  --surface-header: #f4f7fa;
+  --surface-panel: #f8fafc;
+  --surface-card: #ffffff;
+  --surface-card-hover: #f8fafc;
+  --surface-card-done: #f1f5f9;
+  --surface-secondary: #e9eef5;
+  --surface-subtle: #f1f5f9;
+  --surface-sidebar: #f1f5f9;
   --surface-input: #ffffff;
   --surface-popover: #ffffff;
   --surface-bubble-user: #eef2ff;
-  --surface-bubble-assistant: #fdfcf9;
-  /* Signature Slate Global column tints (warm apricot weekend + cool slate outside-month) */
-  --bg-weekend-col: #fbf4ed;
-  --bg-outside-col: #edf0f3;
+  --surface-bubble-assistant: #ffffff;
+  --bg-weekend-col: #f4f6fa;
+  --bg-outside-col: #edf1f6;
   --bg-today-col: color-mix(in srgb, var(--accent) 6%, transparent);
 
   --text-primary: #0f172a;
   --text-secondary: #475569;
-  --text-muted: #64748b;
-  --text-outside: #94a3b8;
-  --text-disabled: #68798d;
-  --text-done: #94a3b8;
+  --text-muted: #5b697e;
+  --text-outside: #8594a8;
+  --text-disabled: #7d8da1;
+  --text-done: #7d8da1;
   --text-on-accent: #ffffff;
 
-  --border-window: #dce3ec;
+  --border-window: #cbd5e1;
   --border-subtle: #e2e8f0;
-  --border-grid: #edf1f5;
-  --border-control: #dbe3ed;
-  --border-control-hover: #cbd5e1;
-  --border-input: #dbe3ed;
-  --border-popover: #dbe3ed;
+  --border-grid: #e8eef5;
+  --border-control: #d5dee9;
+  --border-control-hover: #bdcad9;
+  --border-input: #d5dee9;
+  --border-popover: #d5dee9;
 
-  /* Exact #4f46e5 contract for Slate */
   --accent: #4f46e5;
   --accent-hover: #4338ca;
   --accent-pressed: #3730a3;
+  --accent-text: #4338ca;
   --accent-soft: #eef2ff;
   --accent-border: #c7d2fe;
-  --state-hover: #eceff5;
-  --state-pressed: #e2e7f0;
+  --state-hover: #e8edf5;
+  --state-pressed: #dde5f0;
   --state-selected: #eef2ff;
+  --focus-ring: color-mix(in srgb, var(--accent) 85%, transparent);
 
-  --weekend-fg: #af4854;
+  --weekend-fg: #9f3e4b;
   --today-bg: #eef2ff;
   --ddl-fg: #b91c1c;
   --ddl-ring: #dc2626;
@@ -238,14 +217,14 @@
   --todo-fg: #4338ca;
   --todo-bg: #eef2ff;
   --todo-border: #c7d2fe;
-  --status-leave-fg: #b45309;
+  --status-leave-fg: #9a4a0c;
   --status-leave-bg: #f8f1e6;
-  --status-holiday-fg: #be4a35;
+  --status-holiday-fg: #b5422e;
   --status-holiday-bg: #f9efed;
   --status-festival-fg: #6d28d9;
   --status-workday-fg: #475569;
   --dot-done: #cbd5e1;
-  --danger-fg: #dc2626;
+  --danger-fg: #b91c1c;
   --danger-bg: #fef2f2;
   --danger-border: #fecaca;
   --success-fg: #047857;
@@ -253,6 +232,7 @@
   --success-border: #a7f3d0;
   --info-bg: #eef2ff;
 
+  --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 12px;
@@ -260,7 +240,6 @@
   --shadow-popover: 0 8px 24px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06);
   --shadow-dialog: 0 18px 44px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08);
 
-  /* Slate personality: top-right red dot + quiet borderless controls + soft pastel task bars */
   --ddl-ring-width: 0px;
   --ddl-selected-shadow: none;
   --ddl-dot-display: block;
@@ -269,15 +248,297 @@
   --scrollbar-thumb: rgba(100, 116, 139, 0.28);
   --scrollbar-thumb-hover: rgba(100, 116, 139, 0.48);
   --dialog-backdrop: rgba(15, 23, 42, 0.30);
-
   --shadow: rgba(15, 23, 42, 0.15);
+
+  color-scheme: light;
 }
 
-/* Reserved future extension hooks:
-   [data-theme="frosted"] { ... }
-   [data-color-mode="dark"] { ... }
-   [data-material="mica"], [data-material="acrylic"] { ... }
-*/
+/* 3. Modern Dark Solid (Warm Charcoal Paper + #5663D4 / #949FF5) */
+[data-color-mode="dark"],
+[data-theme="modern"][data-color-mode="dark"] {
+  --bg-window: #1e1d1a;
+  --surface-header: #1e1d1a;
+  --surface-panel: #211f1c;
+  --surface-card: #262420;
+  --surface-card-hover: #2d2a25;
+  --surface-card-done: #211f1c;
+  --surface-secondary: #322f2a;
+  --surface-subtle: #24221e;
+  --surface-sidebar: #1e1d1a;
+  --surface-input: #211f1c;
+  --surface-popover: #292722;
+  --surface-bubble-user: #282b42;
+  --surface-bubble-assistant: #262420;
+  --bg-weekend-col: #22201c;
+  --bg-outside-col: #1a1916;
+  --bg-today-col: color-mix(in srgb, var(--accent) 14%, transparent);
+
+  --text-primary: #f0ede6;
+  --text-secondary: #b8b3a8;
+  --text-muted: #999489;
+  --text-outside: #78736a;
+  --text-disabled: #767167;
+  --text-done: #868177;
+  --text-on-accent: #ffffff;
+
+  --border-window: #47433c;
+  --border-subtle: #36332e;
+  --border-grid: #302d28;
+  --border-control: #47433c;
+  --border-control-hover: #5c574e;
+  --border-input: #47433c;
+  --border-popover: #47433c;
+
+  --accent: #5663d4;
+  --accent-hover: #5e6bd6;
+  --accent-pressed: #4b57c4;
+  --accent-text: #949ff5;
+  --accent-soft: #282b42;
+  --accent-border: #48508a;
+  --state-hover: #35322c;
+  --state-pressed: #3e3b34;
+  --state-selected: #2d314d;
+  --focus-ring: color-mix(in srgb, var(--accent-text) 85%, transparent);
+
+  --weekend-fg: #d48a8a;
+  --today-bg: #282b42;
+  --ddl-fg: #e6828a;
+  --ddl-ring: #d9737b;
+  --ddl-bg: #332224;
+  --ddl-border: #5c3539;
+  --ddl-panel-bg: #2d2021;
+  --ddl-panel-border: #533135;
+  --ddl-overdue-bg: #3b2326;
+  --ddl-overdue-fg: #f0959c;
+  --ddl-soon-bg: #352b1d;
+  --ddl-soon-fg: #e8b75d;
+  --urgent-fg: #e8b75d;
+  --urgent-bg: #352b1d;
+  --urgent-border: #634d2c;
+  --habit-fg: #6cd09d;
+  --habit-bg: #1e3128;
+  --habit-border: #2f5745;
+  --todo-fg: #949ff5;
+  --todo-bg: #282b42;
+  --todo-border: #48508a;
+  --status-leave-fg: #e2b262;
+  --status-leave-bg: #332a1e;
+  --status-holiday-fg: #e39582;
+  --status-holiday-bg: #342420;
+  --status-festival-fg: #b49ef2;
+  --status-workday-fg: #b8b3a8;
+  --dot-done: #5c5850;
+  --danger-fg: #ee8c93;
+  --danger-bg: #3a2326;
+  --danger-border: #68383d;
+  --success-fg: #6cd09d;
+  --success-bg: #1e3128;
+  --success-border: #2f5745;
+  --info-bg: #282b42;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-popover: 0 12px 28px rgba(0, 0, 0, 0.48), 0 1px 4px rgba(0, 0, 0, 0.28);
+  --shadow-dialog: 0 22px 52px rgba(0, 0, 0, 0.56), 0 2px 10px rgba(0, 0, 0, 0.34);
+
+  --ddl-ring-width: 1.5px;
+  --ddl-selected-shadow: inset 0 0 0 1.5px var(--surface-panel), 0 0 0 1.5px var(--ddl-ring);
+  --ddl-dot-display: none;
+  --ddl-day-cell-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ddl-ring) 58%, transparent);
+  --btn-secondary-border: var(--border-control);
+  --scrollbar-thumb: rgba(184, 179, 168, 0.26);
+  --scrollbar-thumb-hover: rgba(184, 179, 168, 0.44);
+  --dialog-backdrop: rgba(10, 9, 8, 0.56);
+  --shadow: rgba(0, 0, 0, 0.42);
+
+  color-scheme: dark;
+}
+
+/* 4. Slate Dark Solid (Deep Navy-Slate #141C2B / #192233 + Coral DDL) */
+[data-theme="slate"][data-color-mode="dark"] {
+  --bg-window: #141c2b;
+  --surface-header: #141c2b;
+  --surface-panel: #161e2e;
+  --surface-card: #192233;
+  --surface-card-hover: #212d42;
+  --surface-card-done: #161e2e;
+  --surface-secondary: #283548;
+  --surface-subtle: #1a2436;
+  --surface-sidebar: #141c2b;
+  --surface-input: #1e293b;
+  --surface-popover: #1e293b;
+  --surface-bubble-user: #222f47;
+  --surface-bubble-assistant: #192233;
+  --bg-weekend-col: #161e2e;
+  --bg-outside-col: #121926;
+  --bg-today-col: color-mix(in srgb, var(--accent-text) 12%, transparent);
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-outside: #7688a1;
+  --text-disabled: #6d7f97;
+  --text-done: #7e90a8;
+  --text-on-accent: #ffffff;
+
+  --border-window: #334155;
+  --border-subtle: #2b384d;
+  --border-grid: #253145;
+  --border-control: #334155;
+  --border-control-hover: #475569;
+  --border-input: #334155;
+  --border-popover: #3b4b63;
+
+  --accent: #4f46e5;
+  --accent-hover: #5b54ed;
+  --accent-pressed: #4338ca;
+  --accent-text: #93a4ff;
+  --accent-soft: #222e4d;
+  --accent-border: #3e4e85;
+  --state-hover: #29364d;
+  --state-pressed: #334155;
+  --state-selected: #243252;
+  --focus-ring: color-mix(in srgb, var(--accent-text) 85%, transparent);
+
+  --weekend-fg: #e2959f;
+  --today-bg: #222e4d;
+  --ddl-fg: #fb7185;
+  --ddl-ring: #f43f5e;
+  --ddl-bg: #331c27;
+  --ddl-border: #6b293b;
+  --ddl-panel-bg: #2a1a25;
+  --ddl-panel-border: #5a2635;
+  --ddl-overdue-bg: #3b1c29;
+  --ddl-overdue-fg: #fda4af;
+  --ddl-soon-bg: #332717;
+  --ddl-soon-fg: #fbbf24;
+  --urgent-fg: #fbbf24;
+  --urgent-bg: #332717;
+  --urgent-border: #61471f;
+  --habit-fg: #34d399;
+  --habit-bg: #152e2b;
+  --habit-border: #22544b;
+  --todo-fg: #93a4ff;
+  --todo-bg: #222e4d;
+  --todo-border: #3e4e85;
+  --status-leave-fg: #fbbf24;
+  --status-leave-bg: #2b2419;
+  --status-holiday-fg: #fb923c;
+  --status-holiday-bg: #2f201c;
+  --status-festival-fg: #a78bfa;
+  --status-workday-fg: #cbd5e1;
+  --dot-done: #475569;
+  --danger-fg: #fb7185;
+  --danger-bg: #361c28;
+  --danger-border: #6e2a3c;
+  --success-fg: #34d399;
+  --success-bg: #152e2b;
+  --success-border: #22544b;
+  --info-bg: #222e4d;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --shadow-card: 0 1px 2px rgba(2, 6, 23, 0.30);
+  --shadow-popover: 0 12px 30px rgba(2, 6, 23, 0.55), 0 1px 4px rgba(2, 6, 23, 0.32);
+  --shadow-dialog: 0 22px 54px rgba(2, 6, 23, 0.62), 0 2px 10px rgba(2, 6, 23, 0.38);
+
+  --ddl-ring-width: 0px;
+  --ddl-selected-shadow: none;
+  --ddl-dot-display: block;
+  --ddl-day-cell-shadow: none;
+  --btn-secondary-border: transparent;
+  --scrollbar-thumb: rgba(148, 163, 184, 0.28);
+  --scrollbar-thumb-hover: rgba(148, 163, 184, 0.46);
+  --dialog-backdrop: rgba(8, 12, 22, 0.60);
+  --shadow: rgba(2, 6, 23, 0.45);
+
+  color-scheme: dark;
+}
+
+/* Re-bind legacy token aliases on every theme / color-mode boundary for nested scopes */
+:root,
+[data-theme],
+[data-color-mode] {
+  --background: var(--bg-window);
+  --surface: var(--surface-panel);
+  --text: var(--text-primary);
+  --muted: var(--text-secondary);
+  --line: var(--border-subtle);
+  --selected: var(--state-selected);
+  --hover: var(--state-hover);
+  --pressed: var(--state-pressed);
+  --control: var(--surface-secondary);
+  --disabled: var(--text-disabled);
+  --today: var(--today-bg);
+  --weekend: var(--weekend-fg);
+  --deadline: var(--ddl-fg);
+  --habit: var(--habit-fg);
+  --radius: var(--radius-md);
+  --control-radius: var(--radius-sm);
+  --font: var(--font-sans);
+  --body-size: var(--text-base);
+}
+
+/* 5. Orthogonal Material Abstraction Layer (Frosted reserved; zero backdrop-filter) */
+:root,
+[data-material="solid"] {
+  --material-shell-alpha: 100%;
+  --material-surface-alpha: 100%;
+  --material-popover-alpha: 100%;
+  --material-specular-border: transparent;
+  --material-inner-highlight: none;
+  --surface-shell-effective: var(--bg-window);
+  --surface-panel-effective: var(--surface-panel);
+  --surface-card-effective: var(--surface-card);
+}
+
+[data-material="frosted"] {
+  --material-shell-alpha: 82%;
+  --material-surface-alpha: 86%;
+  --material-popover-alpha: 94%;
+  --material-specular-border: rgba(255, 255, 255, 0.80);
+  --material-inner-highlight: inset 1px 1px 0 0 rgba(255, 255, 255, 0.88);
+  --surface-shell-effective: color-mix(in srgb, var(--bg-window) var(--material-shell-alpha), transparent);
+  --surface-panel-effective: color-mix(in srgb, var(--surface-panel) var(--material-surface-alpha), transparent);
+  --surface-card-effective: color-mix(in srgb, var(--surface-card) var(--material-surface-alpha), transparent);
+}
+
+[data-theme="modern"][data-color-mode="light"][data-material="frosted"] {
+  --material-shell-alpha: 85%;
+  --material-surface-alpha: 85%;
+  --material-popover-alpha: 95%;
+  --material-specular-border: rgba(255, 255, 255, 0.85);
+  --material-inner-highlight: inset 1px 1px 0 0 rgba(255, 255, 255, 0.92);
+}
+
+[data-theme="slate"][data-color-mode="light"][data-material="frosted"] {
+  --material-shell-alpha: 75%;
+  --material-surface-alpha: 85%;
+  --material-popover-alpha: 94%;
+  --material-specular-border: rgba(255, 255, 255, 0.90);
+  --material-inner-highlight: inset 1px 1px 0 0 rgba(255, 255, 255, 0.95);
+}
+
+[data-theme="modern"][data-color-mode="dark"][data-material="frosted"] {
+  --material-shell-alpha: 80%;
+  --material-surface-alpha: 85%;
+  --material-popover-alpha: 92%;
+  --material-specular-border: rgba(255, 255, 255, 0.15);
+  --material-inner-highlight: inset 1px 1px 0 0 rgba(255, 248, 235, 0.08);
+}
+
+[data-theme="slate"][data-color-mode="dark"][data-material="frosted"] {
+  --material-shell-alpha: 85%;
+  --material-surface-alpha: 72%;
+  --material-popover-alpha: 92%;
+  --material-specular-border: rgba(203, 213, 225, 0.20);
+  --material-inner-highlight: inset 1px 1px 0 0 rgba(226, 232, 240, 0.14);
+}
 
 @media (prefers-reduced-motion: reduce) {
   :root {

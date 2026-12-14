@@ -274,7 +274,7 @@ async function one(count){
         }
       }
       await checkSize(696)
-      assert.equal(await theme(),'#6273d9')
+      assert.equal(await theme(),'#4d5bce')
       await evaluate("document.querySelector('.window-menu summary').click(); document.querySelector('.window-menu button').click()")
       await until("document.querySelector('main').dataset.theme==='slate'")
       assert.equal(await theme(),'#4f46e5')
