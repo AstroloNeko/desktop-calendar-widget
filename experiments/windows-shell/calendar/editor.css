@@ -449,6 +449,15 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
+.event-editor .editor-input:disabled,
+.event-editor .editor-select:disabled,
+.event-editor .editor-textarea:disabled {
+  background: var(--surface-secondary);
+  border-color: var(--border-subtle);
+  color: var(--text-disabled);
+  cursor: default;
+}
+
 /* --- Effective End Date Badge --- */
 .event-editor .editor-end-row {
   display: flex;
@@ -534,7 +543,7 @@
   transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
 }
 
-.event-editor .editor-seg-btn:hover:not(:disabled) {
+.event-editor .editor-seg-btn:not([aria-pressed="true"]):hover:not(:disabled) {
   background: var(--state-hover);
   color: var(--text-primary);
   border-color: transparent;
@@ -1225,9 +1234,9 @@
   border-color: transparent;
 }
 
-[data-theme="slate"] .event-editor .editor-input,
-[data-theme="slate"] .event-editor .editor-select,
-[data-theme="slate"] .event-editor .editor-textarea {
+[data-theme="slate"] .event-editor .editor-input:not(:disabled),
+[data-theme="slate"] .event-editor .editor-select:not(:disabled),
+[data-theme="slate"] .event-editor .editor-textarea:not(:disabled) {
   background: var(--surface-secondary);
   border-color: transparent;
 }

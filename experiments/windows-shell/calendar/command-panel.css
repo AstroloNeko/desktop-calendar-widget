@@ -139,7 +139,7 @@
   transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
 }
 
-.command-palette .palette-tabs .palette-tab:hover:not(:disabled) {
+.command-palette .palette-tabs .palette-tab:not([aria-pressed="true"]):hover:not(:disabled) {
   background: var(--state-hover);
   color: var(--text-primary);
   border-color: transparent;
@@ -298,7 +298,7 @@
   transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
 }
 
-.command-palette .palette-list .palette-item:hover:not(:disabled) {
+.command-palette .palette-list .palette-item:not([data-active="true"]):hover:not(:disabled) {
   background: var(--state-hover);
   border-color: transparent;
 }

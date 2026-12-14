@@ -520,6 +520,7 @@ export default function Editor({request:r,current,close,open}:{request:Request;c
             <button
               type="button"
               className="btn-primary btn-sm"
+              disabled={stale}
               onClick={()=>open(r.kind==='categories'?'category':'routine')}
             >
               <PlusIcon size={13}/><span>新建</span>
@@ -549,6 +550,7 @@ export default function Editor({request:r,current,close,open}:{request:Request;c
               </div>
             )}
           </div>
+          {stale&&<p className="editor-alert" role="alert">档案已变化，请关闭并重新打开。</p>}
           <footer className="editor-footer editor-list-footer">
             <button type="button" className="btn-secondary btn-sm" disabled={!page} onClick={()=>setPage(page-1)}>上一页</button>
             <span className="editor-page-num tabular-nums">{page+1} / {totalListPages}</span>

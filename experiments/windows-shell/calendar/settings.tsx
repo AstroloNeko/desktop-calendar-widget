@@ -285,6 +285,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const [formNonce,setFormNonce]=useState(0)
   const box=useRef<HTMLDialogElement>(null),active=useRef(false),locked=useRef(false)
   const bindDetailsRef=useRef<HTMLDetailsElement>(null)
+  const dateReqRef=useRef(0)
 
   useEffect(()=>{
     setStartDate(date)
@@ -292,9 +293,10 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   },[date])
 
   async function refreshDatePanel(targetStart:string){
+    const req=++dateReqRef.current
     const monthStart=targetStart.slice(0,7)+'-01'
     const [info,labels]=await Promise.all([client.day(targetStart),client.holidays(monthStart)])
-    if(!active.current)return
+    if(!active.current||req!==dateReqRef.current)return
     setDay(info)
     const monthPrefix=targetStart.slice(0,7)
     const marks=Object.entries(labels)
@@ -311,6 +313,10 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
     return ()=>{live=false}
   },[startDate,tab])
 
+  useEffect(()=>window.calendarSettings?.onAppearance?.(prefs=>{
+    set(prev=>prev?{...prev,appearance:{...prev.appearance,...prefs}}:prev)
+  }),[])
+
   useEffect(()=>{
     active.current=true
     if(!standalone)box.current?.showModal()
@@ -318,7 +324,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
     start.then(s=>{if(active.current)set(s)}).catch(e=>{if(active.current)notice(String(e),'danger')})
     if(!standalone)return ()=>{active.current=false}
     const onKey=(e:KeyboardEvent)=>{
-      if(e.key==='Escape'&&!(e.target instanceof Element&&e.target.closest('input,select,textarea')))close()
+      if(!locked.current&&e.key==='Escape'&&!(e.target instanceof Element&&e.target.closest('input,select,textarea')))close()
     }
     window.addEventListener('keydown',onKey)
     return ()=>{active.current=false;window.removeEventListener('keydown',onKey)}
@@ -440,7 +446,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
           <span className="settings-title-icon"><SettingsIcon size={15}/></span>
           <h2>设置中心</h2>
         </div>
-        <button type="button" className="dialog-close" onClick={close}>关闭</button>
+        <button type="button" className="dialog-close" disabled={busy} onClick={close}>关闭</button>
       </header>
 
       <div className="settings-shell">
@@ -763,7 +769,10 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                           type="date"
                           min={startDate}
                           value={end}
-                          onChange={e=>{if(e.target.value)setEnd(e.target.value)}}
+                          onChange={e=>{
+                            const next=e.target.value
+                            if(next)setEnd(next<startDate?startDate:next)
+                          }}
                         />
                       </label>
                     </div>
@@ -1861,7 +1870,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   }
 
   return (
-    <dialog className="settings-center" ref={box} aria-label="设置中心" onCancel={close}>
+    <dialog className="settings-center" ref={box} aria-label="设置中心" onCancel={e=>{e.preventDefault();if(!busy)close()}}>
       {content}
     </dialog>
   )

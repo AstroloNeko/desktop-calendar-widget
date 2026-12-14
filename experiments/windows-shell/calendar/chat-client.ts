@@ -66,6 +66,7 @@ export class ChatClient {
     this.update()
   }
   async read(sid=this.sid,page=this.page){
+    if(sid!==this.sid){this.receipt=null}
     if(sid!==this.sid||page!==this.page){this.busy=true;this.update()}
     this.sid=sid;this.page=page
     const ticket=++this.reading
@@ -80,6 +81,7 @@ export class ChatClient {
     this.sending=true;this.busy=true;this.error='';this.update()
     try{
       const result=await this.agent[method]({sid:snapshot.sid,version:snapshot.version,...extra})
+      if(method==='agentNew'||method==='agentClear')this.receipt=null
       if(this.active&&this.sid===snapshot.sid){this.reading++;this.sending=false;this.apply(result)}
       return !result.busy
     }catch(e){

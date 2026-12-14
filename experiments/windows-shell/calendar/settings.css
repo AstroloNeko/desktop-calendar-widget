@@ -542,9 +542,10 @@ main.standalone-settings-host {
 /* --- Setting Rows, Inputs, Selects, Checkboxes (Consistent 28px Control Height) --- */
 .settings-center .setting-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 6px 12px;
   min-height: var(--control-height, 28px);
   margin: 0;
   color: var(--text-primary);
@@ -564,6 +565,11 @@ main.standalone-settings-host {
   font-weight: 500;
   color: var(--text-primary);
   white-space: nowrap;
+}
+
+.settings-center .setting-row .setting-label {
+  min-width: 0;
+  white-space: normal;
 }
 
 .settings-center .setting-stack-field .setting-label {
@@ -993,6 +999,7 @@ main.standalone-settings-host {
 }
 
 .settings-center .brief-slot-box {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1746,7 +1753,16 @@ main.standalone-settings-host {
   gap: 8px;
 }
 
-/* --- Responsive Breakpoints: Narrow Modal / Compact (<= 680px, <= 560px, <= 460px) --- */
+/* --- Responsive Breakpoints: Medium Standalone / Narrow Modal / Compact (<= 780px, <= 680px, <= 560px, <= 460px) --- */
+@media (max-width: 780px) {
+  .settings-center .bento-grid-2,
+  .settings-center .hotkey-grid,
+  .settings-center .brief-slots-grid,
+  .settings-center .action-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 680px) {
   .settings-center .settings-shell {
     flex-direction: column;
@@ -1856,6 +1872,11 @@ main.standalone-settings-host {
     gap: 8px;
   }
 
+  .settings-center .settings-status {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+
   .settings-center .settings-footer-actions {
     margin-left: auto;
   }
@@ -1871,7 +1892,7 @@ main.standalone-settings-host {
 
 [data-theme="slate"] .settings-center .btn-secondary:hover:not(:disabled),
 [data-theme="slate"] .settings-center .dialog-close:hover:not(:disabled),
-[data-theme="slate"] .settings-center .date-pill-btn:hover:not(:disabled) {
+[data-theme="slate"] .settings-center .date-pill-btn:not([aria-pressed="true"]):hover:not(:disabled) {
   background: var(--state-hover);
   border-color: transparent;
 }

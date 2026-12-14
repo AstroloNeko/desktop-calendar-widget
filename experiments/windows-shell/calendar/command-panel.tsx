@@ -150,17 +150,27 @@ export function CommandPanel({cursor,activate,shortcut='Ctrl+K',renderTrigger}:{
     }
     if(e.key==='ArrowDown'){
       e.preventDefault()
-      if(rows.length)setActiveIdx(i=>(i+1)%rows.length)
+      if(!rows.length)return
+      const next=(safeActiveIdx+1)%rows.length
+      setActiveIdx(next)
+      if(document.activeElement!==input.current){
+        requestAnimationFrame(()=>listRef.current?.querySelector<HTMLElement>(`#palette-opt-${next}`)?.focus({preventScroll:true}))
+      }
       return
     }
     if(e.key==='ArrowUp'){
       e.preventDefault()
-      if(rows.length)setActiveIdx(i=>(i-1+rows.length)%rows.length)
+      if(!rows.length)return
+      const next=(safeActiveIdx-1+rows.length)%rows.length
+      setActiveIdx(next)
+      if(document.activeElement!==input.current){
+        requestAnimationFrame(()=>listRef.current?.querySelector<HTMLElement>(`#palette-opt-${next}`)?.focus({preventScroll:true}))
+      }
       return
     }
     if(e.key==='Enter'){
       const target=e.target instanceof Element?e.target:null
-      if(target?.closest('button')&&!target.closest('.palette-item'))return
+      if(target?.closest('button')&&!target.closest('.palette-item')&&!target.closest('.palette-tab[aria-pressed="true"]'))return
       const picked=rows[safeActiveIdx]??rows[0]
       if(picked){
         e.preventDefault()

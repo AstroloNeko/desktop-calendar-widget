@@ -335,28 +335,28 @@ export default function Chat(){
             <div className="agent-card-meta">
               <small className="agent-card-op tabular-nums">操作号 {card.operation_id}</small>
             </div>
-            {card.status==='pending'&&(
-              <nav className="agent-card-actions">
-                <button
-                  type="button"
-                  className={card.destructive?'agent-btn-danger':'agent-btn-primary'}
-                  disabled={disabled}
-                  onClick={()=>void client.decide(true)}
-                >
-                  {card.destructive?<AlertTriangleIcon size={12}/>:<CheckIcon size={12}/>}
-                  <span>{card.confirmLabel}</span>
-                </button>
-                <button
-                  type="button"
-                  className="agent-btn-quiet"
-                  disabled={disabled}
-                  onClick={()=>void client.decide(false)}
-                >
-                  取消操作
-                </button>
-              </nav>
-            )}
           </div>
+          {card.status==='pending'&&(
+            <nav className="agent-card-actions">
+              <button
+                type="button"
+                className={card.destructive?'agent-btn-danger':'agent-btn-primary'}
+                disabled={disabled}
+                onClick={()=>void client.decide(true)}
+              >
+                {card.destructive?<AlertTriangleIcon size={12}/>:<CheckIcon size={12}/>}
+                <span>{card.confirmLabel}</span>
+              </button>
+              <button
+                type="button"
+                className="agent-btn-quiet"
+                disabled={disabled}
+                onClick={()=>void client.decide(false)}
+              >
+                取消操作
+              </button>
+            </nav>
+          )}
         </section>
       )}
 
