@@ -77,7 +77,7 @@ test('tray visibility, inactive restore, global focus and shutdown order',async(
 test('Compact clamps to a small negative-coordinate display and re-locks the size',()=>{
   const {ctx,run}=shell()
   const sizes=[]
-  ctx.win={isDestroyed:()=>false,getBounds:()=>({}),getSize:()=>[372,498],getPosition:()=>[-200,300],
+  ctx.win={isDestroyed:()=>false,getBounds:()=>({x:-200,y:300,width:372,height:498}),getSize:()=>[372,498],getPosition:()=>[-200,300],
     setResizable:b=>sizes.push(b),setBounds:b=>sizes.push({...b})}
   run('resizeCompact(win,true)')
   assert.deepEqual(sizes,[true,{x:-372,y:0,width:372,height:620},false])
