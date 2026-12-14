@@ -300,9 +300,10 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       if(chatWindow && !chatWindow.isDestroyed()){cancelChatReveal?.();if(sid)chatWindow.webContents.send('agent-session',sid);if(chatWindow.isMinimized())chatWindow.restore();chatWindow.show();chatWindow.focus();return}
       const appState = shellSettings?.windowAppearance?.()
       const bg = appState?.backgroundColor || '#f3f1ec'
-      chatWindow=new BrowserWindow({title:product?'日历 AI 助理 · 桌面月历':'日历 AI 助理 · 实验档案',icon:windowIcon,width:600,height:720,show:false,backgroundColor:bg,
+      chatWindow=new BrowserWindow({title:'日历 AI 助理 · 桌面月历',icon:windowIcon,width:600,height:720,autoHideMenuBar:true,show:false,backgroundColor:bg,
         webPreferences:{preload:path.join(__dirname,'bridge-preload.js'),sandbox:true,
           contextIsolation:true,nodeIntegration:false,additionalArguments:[preloadMode,'--agent-client',...(sid?['--agent-session='+sid]:[]),...appearanceArgs(appState)]}})
+      chatWindow.removeMenu?.()
       bgCache.set(chatWindow,bg)
       chatWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}))
       chatWindow.webContents.on('will-navigate',event=>event.preventDefault())

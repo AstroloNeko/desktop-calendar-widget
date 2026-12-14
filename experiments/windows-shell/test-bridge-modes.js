@@ -192,6 +192,7 @@ test('independent settings and chat windows defer show until ready-to-show and r
       this.focused=0
       this.bgCalls=[]
       this.destroyed=false
+      this.menuRemoved=false
       this.webContents=Object.assign(new EventEmitter(),{setWindowOpenHandler(){},on(){},send(){}})
       created.push(this)
     }
@@ -200,6 +201,7 @@ test('independent settings and chat windows defer show until ready-to-show and r
     show(){this.shown++}
     focus(){this.focused++}
     setBackgroundColor(bg){this.bgCalls.push(bg)}
+    removeMenu(){this.menuRemoved=true}
     loadFile(){}
   }
   const handlers=new Map()
@@ -243,6 +245,9 @@ test('independent settings and chat windows defer show until ready-to-show and r
   // Early hide before ready-to-show suppresses delayed show
   panel.openChat('session_1234567890abcdef')
   const cWin=created[2]
+  assert.equal(cWin.opts.title,'日历 AI 助理 · 桌面月历')
+  assert.equal(cWin.opts.autoHideMenuBar,true)
+  assert.equal(cWin.menuRemoved,true)
   cWin.emit('hide')
   cWin.emit('ready-to-show')
   assert.equal(cWin.shown,0)

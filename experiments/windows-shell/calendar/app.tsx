@@ -496,7 +496,7 @@ const Workspace=lazy(()=>import('./workspace'))
 function StandaloneChat(){
   const {theme,colorMode}=useResolvedAppearance()
   useEffect(()=>{
-    document.title='disconnect' in window.bridge?'日历 AI 助理 · 实验档案':'日历 AI 助理 · 桌面月历'
+    document.title='日历 AI 助理 · 桌面月历'
   },[])
   return <main className="workspace" data-theme={theme} data-color-mode={colorMode} data-material="solid"><Suspense fallback={null}><Chat/></Suspense></main>
 }

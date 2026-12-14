@@ -30,5 +30,8 @@ test('both agendas display the projected time and progress for the selected day'
     assert.match(render(1,row),/>14:00 · 第2\/6天</)
     assert.match(render(2,row),/>14:00 · 第3\/6天</)
     assert.doesNotMatch(render(2,{...row,span:false,timeLabel:null,progress:{}}),/14:00|23:59|第3\/6天/)
+    const completed=render(1,{...row,done:[1]})
+    assert.match(completed,/data-done="true"/)
+    assert.doesNotMatch(completed,/已完成/)
   }
 })

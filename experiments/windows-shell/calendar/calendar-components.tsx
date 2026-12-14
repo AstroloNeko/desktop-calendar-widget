@@ -126,7 +126,6 @@ export const Agenda=memo(function Agenda({date,rows,i,compact,selectedId,edit,re
                 ? {cls:'todo',text:'待办'}
                 : null
         const metaParts=[
-          done?'已完成':'',
           r.timeLabel, r.progress?.[i],
           r.deadline===i&&r.kind!=='ddl'?'末日截止':''
         ].filter(Boolean)
@@ -195,7 +194,6 @@ export const Agenda=memo(function Agenda({date,rows,i,compact,selectedId,edit,re
                 ? {cls:'todo',text:'待办'}
                 : null
         const metaParts=[
-          done?'已完成':'',
           r.timeLabel, r.progress?.[i],
           r.deadline===i&&r.kind!=='ddl'?'今日截止':'',
           !badge&&!done&&!r.span?'一般':''
