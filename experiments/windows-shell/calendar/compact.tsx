@@ -157,7 +157,7 @@ export function Deadlines({group,title,variant='pinned',edit}:{
   const items=<div className="deadlines-list">
     {group.rows.map(r=>{
       const md=formatCnMd(r.end)
-      const tierLabel=r.tier==='overdue'?' · 已逾期':r.tier==='due_soon'?' · 24小时内':''
+      const tierBadge=r.tier==='overdue'?'已逾期':r.tier==='due_soon'?'24小时内':''
       return <button
         type="button"
         key={r.id}
@@ -166,8 +166,14 @@ export function Deadlines({group,title,variant='pinned',edit}:{
         style={{'--item-color':r.color} as CSSProperties}
         onClick={()=>edit({id:r.id,kind:'ddl'})}
       >
-        <span className="deadline-title" title={r.title}>{r.title}</span>
-        <time dateTime={r.end} className="deadline-time">{md}{tierLabel}</time>
+        <span className="deadline-row-main">
+          <span className="deadline-marker" aria-hidden="true">◆</span>
+          <span className="deadline-title" title={r.title}>{r.title}</span>
+        </span>
+        <span className="deadline-meta">
+          <time dateTime={r.end} className="deadline-time tabular-nums">{md}</time>
+          {tierBadge&&<span className="deadline-badge">{tierBadge}</span>}
+        </span>
       </button>
     })}
   </div>

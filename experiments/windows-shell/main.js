@@ -112,9 +112,9 @@ const bindings=require('./shortcut-bindings').shortcutBindings(globalShortcut,ac
     backendPanel?.openChat()
   }
 })
-const COMPACT_WIDTH = 372
-const COMPACT_COLLAPSED_HEIGHT = 498
-const COMPACT_EXPANDED_HEIGHT = 696
+const COMPACT_WIDTH = 460
+const COMPACT_COLLAPSED_HEIGHT = 560
+const COMPACT_EXPANDED_HEIGHT = 756
 function resizeCompact(win, expanded, position) {
   if (!win || win.isDestroyed()) return
   const current = win.getBounds()

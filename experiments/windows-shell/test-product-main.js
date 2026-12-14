@@ -77,10 +77,13 @@ test('tray visibility, inactive restore, global focus and shutdown order',async(
 test('Compact clamps to a small negative-coordinate display and re-locks the size',()=>{
   const {ctx,run}=shell()
   const sizes=[]
-  ctx.win={isDestroyed:()=>false,getBounds:()=>({x:-200,y:300,width:372,height:498}),getSize:()=>[372,498],getPosition:()=>[-200,300],
+  ctx.win={isDestroyed:()=>false,getBounds:()=>({x:-200,y:300,width:460,height:560}),getSize:()=>[460,560],getPosition:()=>[-200,300],
     setResizable:b=>sizes.push(b),setBounds:b=>sizes.push({...b})}
   run('resizeCompact(win,true)')
-  assert.deepEqual(sizes,[true,{x:-372,y:0,width:372,height:620},false])
+  assert.deepEqual(sizes,[true,{x:-460,y:0,width:460,height:620},false])
+  sizes.length=0
+  run('resizeCompact(win,false)')
+  assert.deepEqual(sizes,[true,{x:-460,y:60,width:460,height:560},false])
 })
 
 test('only successful staged updater spawn requests exit',async()=>{
@@ -138,8 +141,8 @@ test('Main syncs nativeTheme, Solid window backgrounds, system mode, and cleans 
     setBackgroundColor(bg){this.bgCalls.push(bg)}
     setResizable(){}
     setBounds(b){this.boundsCalls.push(b)}
-    getBounds(){return {x:0,y:0,width:372,height:696}}
-    getSize(){return [372,696]}
+    getBounds(){return {x:0,y:0,width:460,height:756}}
+    getSize(){return [460,756]}
     isVisible(){return true}
     isMinimized(){return false}
     isFocused(){return false}

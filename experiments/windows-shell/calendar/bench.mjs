@@ -119,7 +119,7 @@ async function one(count){
       `})
     }
     if(compact){
-      await send('Emulation.setDeviceMetricsOverride',{width:372,height:548,deviceScaleFactor:1.5,mobile:false})
+      await send('Emulation.setDeviceMetricsOverride',{width:460,height:560,deviceScaleFactor:1.5,mobile:false})
       await send('Page.addScriptToEvaluateOnNewDocument',{source:'window.compactShell={act(){},onLayer(){return ()=>{}}}'})
     }
     if(globalView){
@@ -277,28 +277,28 @@ async function one(count){
       const theme=()=>evaluate("getComputedStyle(document.querySelector('main')).getPropertyValue('--accent').trim()")
       const checkSize=async height=>{
         for(const scale of [1,1.5,2]){
-          await send('Emulation.setDeviceMetricsOverride',{width:372,height,deviceScaleFactor:scale,mobile:false})
+          await send('Emulation.setDeviceMetricsOverride',{width:460,height,deviceScaleFactor:scale,mobile:false})
           const layout=await evaluate(`(()=>{
             const root=document.documentElement
             const toggle=document.querySelector('.agenda-toggle').getBoundingClientRect()
             return {width:root.scrollWidth,height:root.scrollHeight,bottom:toggle.bottom}
           })()`)
-          assert.ok(layout.width<=372 && layout.height<=height && layout.bottom<=height,
+          assert.ok(layout.width<=460 && layout.height<=height && layout.bottom<=height,
             JSON.stringify({height,scale,layout}))
         }
       }
-      await checkSize(696)
+      await checkSize(756)
       assert.equal(await theme(),'#4d5bce')
       await evaluate("document.querySelector('.window-menu summary').click(); document.querySelector('.window-menu button').click()")
       await until("document.querySelector('main').dataset.theme==='slate'")
       assert.equal(await theme(),'#4f46e5')
       await evaluate("document.querySelector('.window-menu summary').click();document.querySelector('.agenda-toggle').click()")
       await until("!document.querySelector('.agenda')")
-      await checkSize(498)
+      await checkSize(560)
       assert.ok(await evaluate("!!document.querySelector('form input')"))
       await evaluate("document.querySelector('.agenda-toggle').click()")
       await until("!!document.querySelector('.agenda')")
-      await checkSize(696)
+      await checkSize(756)
       assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"))
     }else await evaluate(`(()=>{const el=document.querySelector('input[type=month]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'2026-08');el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))})()`)
     await until("document.querySelector('h1').textContent.includes('08') && document.querySelectorAll('.day').length===42")
