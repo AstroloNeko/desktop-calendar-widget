@@ -4,10 +4,18 @@ import './chat.css'
 import {
   AlertTriangleIcon,
   CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ClockIcon,
   ExternalWindowIcon,
+  InfoIcon,
+  ListChecksIcon,
   PlusIcon,
+  RefreshIcon,
   SendIcon,
+  ShieldCheckIcon,
   SparklesIcon,
+  TrashIcon,
 } from './icons'
 
 const statuses:Record<string,string>={
@@ -22,6 +30,12 @@ const statuses:Record<string,string>={
   committed_unverified:'已提交，等待核验',
   clarification_required:'需要补充信息',
 }
+
+const EXAMPLE_PROMPTS=[
+  '查询今天的事项',
+  '明天 15:00 新增评审会',
+  '把本周五的汇报顺延到下周一',
+] as const
 
 function statusTone(busy:boolean,status?:string):'busy'|'ok'|'warn'|'danger'|'neutral'{
   if(busy)return 'busy'
@@ -38,6 +52,7 @@ export default function Chat(){
   const [client]=useState(()=>new ChatClient(window.calendarAgent,window.bridge,refresh,sessionStorage.getItem('agent-session')||'latest'))
   const [text,setText]=useState(''),[clear,askClear]=useState(false)
   const log=useRef<HTMLDivElement>(null)
+  const inputRef=useRef<HTMLTextAreaElement>(null)
   useEffect(()=>{client.mount();return ()=>client.dispose()},[client])
   const data=client.data, card=data?.card
   useEffect(()=>{
@@ -58,10 +73,19 @@ export default function Chat(){
     }
   }
 
+  function fillPrompt(prompt:string){
+    setText(prompt)
+    if(data)drafts.set(data.sid,prompt)
+    inputRef.current?.focus()
+  }
+
   const disabled=client.busy||!data
   const standalone=Boolean(window.calendarAgent.standalone)
   const statusText=client.busy?'处理中…':statuses[data?.status??'']??data?.status??'连接中…'
   const tone=statusTone(client.busy,data?.status)
+  const cardTone=card?(card.destructive&&card.status==='pending'?'danger':statusTone(false,card.status)):'neutral'
+  const showCommittedUnverified=Boolean(data?.result.committed&&!data?.result.goal_satisfied&&data?.result.goal_satisfied!==false)
+  const showReceiptRow=Boolean(data?.result.goal_satisfied||showCommittedUnverified||client.receipt)
 
   return (
     <section
@@ -72,10 +96,15 @@ export default function Chat(){
     >
       <header className="agent-header">
         <span className="agent-brand">
-          <SparklesIcon size={14} className="agent-brand-icon"/>
+          <span className="agent-brand-icon" aria-hidden="true">
+            <SparklesIcon size={13}/>
+          </span>
           <strong>AI 助理</strong>
         </span>
-        <span className="agent-status" role="status" data-tone={tone}>{statusText}</span>
+        <span className="agent-status" role="status" data-tone={tone}>
+          <span className="agent-status-dot" aria-hidden="true"/>
+          <span>{statusText}</span>
+        </span>
       </header>
 
       <nav className="agent-toolbar" aria-label="会话操作">
@@ -86,6 +115,7 @@ export default function Chat(){
           disabled={disabled}
           onChange={e=>{setText('');void client.read(e.target.value,0)}}
         >
+          {!data?.sessions.length&&<option value="">{data?'当前对话':'正在加载会话…'}</option>}
           {data?.sessions.map(s=><option key={s.session_id} value={s.session_id}>{s.label}</option>)}
         </select>
         <div className="agent-toolbar-actions">
@@ -105,7 +135,8 @@ export default function Chat(){
             aria-pressed={clear}
             onClick={()=>askClear(!clear)}
           >
-            清除对话
+            <TrashIcon size={12}/>
+            <span>清除对话</span>
           </button>
           {!standalone&&(
             <button
@@ -125,7 +156,7 @@ export default function Chat(){
       {clear&&(
         <div className="agent-clear-bar" role="region" aria-label="确认清除会话">
           <span className="agent-clear-msg">
-            <AlertTriangleIcon size={13}/>
+            <AlertTriangleIcon size={14} className="agent-strip-icon"/>
             <span>清除此会话及待确认操作？</span>
           </span>
           <div className="agent-clear-actions">
@@ -148,37 +179,64 @@ export default function Chat(){
         <nav className="agent-pager" aria-label="消息分页">
           <button
             type="button"
-            className="agent-tool-btn"
+            className="agent-tool-btn agent-pager-btn"
             disabled={disabled||(data.page+1)*20>=data.total}
             onClick={()=>void client.read(data.sid,data.page+1)}
           >
-            更早消息
+            <ChevronLeftIcon size={12}/>
+            <span>更早消息</span>
           </button>
           <span className="agent-pager-meta tabular-nums">第 {data.page+1} 页 · 共 {data.total} 条</span>
           <button
             type="button"
-            className="agent-tool-btn"
+            className="agent-tool-btn agent-pager-btn"
             disabled={disabled||!data.page}
             onClick={()=>void client.read(data.sid,data.page-1)}
           >
-            较新消息
+            <span>较新消息</span>
+            <ChevronRightIcon size={12}/>
           </button>
         </nav>
       )}
 
       <div className="agent-log" ref={log} role="log">
+        {!data&&(
+          <div className="agent-empty agent-empty-connecting">
+            <span className="agent-empty-icon"><SparklesIcon size={18}/></span>
+            <p className="agent-empty-title">{client.error?'暂未连接到 AI 助理':'正在连接 AI 助理…'}</p>
+            <p className="agent-empty-hint">
+              {client.error?'请检查后端连接后，点击下方“重连 / 核对”恢复会话。':'正在同步对话历史与操作状态，请稍候。'}
+            </p>
+          </div>
+        )}
         {data&&!data.messages.length&&(
           <div className="agent-empty">
             <span className="agent-empty-icon"><SparklesIcon size={18}/></span>
             <p className="agent-empty-title">向 AI 助理提问</p>
-            <p className="agent-empty-hint">例如：查询今天的事项、明天 15:00 新增评审会、把本周五的汇报顺延到下周一</p>
+            <p className="agent-empty-hint">用自然语言查询日程、新建或调整事项，点击示例即可填入</p>
+            <div className="agent-empty-prompts" role="group" aria-label="示例指令">
+              {EXAMPLE_PROMPTS.map(prompt=>(
+                <button
+                  key={prompt}
+                  type="button"
+                  className="agent-prompt-chip"
+                  disabled={disabled}
+                  onClick={()=>fillPrompt(prompt)}
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
           </div>
         )}
         {data?.messages.map(m=>{
           const role=m.role==='user'?'user':'assistant'
           return (
             <article key={m.message_id} data-role={role}>
-              <strong className="agent-role">{role==='user'?'你':'助理'}</strong>
+              <strong className="agent-role">
+                {role==='assistant'&&<SparklesIcon size={11} className="agent-role-icon"/>}
+                <span>{role==='user'?'你':'助理'}</span>
+              </strong>
               <p className="agent-content">{m.content}</p>
             </article>
           )
@@ -186,53 +244,97 @@ export default function Chat(){
       </div>
 
       {data?.feedback&&data.feedback!==data.messages.at(-1)?.content&&(
-        <p className="agent-feedback" role="status">{data.feedback}</p>
+        <div className="agent-feedback" role="status">
+          <InfoIcon size={13} className="agent-strip-icon"/>
+          <span className="agent-feedback-text">{data.feedback}</span>
+        </div>
       )}
 
       {data?.errorCode&&(
-        <small className="agent-error-code tabular-nums">错误码：{data.errorCode}</small>
+        <div className="agent-error-code tabular-nums">
+          <AlertTriangleIcon size={12} className="agent-strip-icon"/>
+          <span>错误码：{data.errorCode}</span>
+        </div>
       )}
 
       {!!data?.candidates.length&&(
         <div className="agent-candidates" role="group" aria-label="候选项选择">
-          <span className="agent-candidates-label">请选择目标事项</span>
-          {data.candidates.map((c,i)=>{
-            const scheduleText=c.schedule??[c.date,c.end!==c.date&&c.end,c.time].filter(Boolean).join(' ')
-            return (
-              <button
-                key={c.id??i}
-                type="button"
-                className="agent-candidate-btn"
-                disabled={disabled||!c.id}
-                onClick={()=>void client.action('agentSelect',{candidate:c.id})}
-              >
-                <span className="agent-candidate-index tabular-nums">{i+1}</span>
-                <span className="agent-candidate-main">
-                  <span className="agent-candidate-title">{c.title}</span>
-                  {scheduleText&&<span className="agent-candidate-time tabular-nums">{scheduleText}</span>}
-                </span>
-              </button>
-            )
-          })}
+          <div className="agent-candidates-head">
+            <span className="agent-candidates-label">请选择目标事项</span>
+            <span className="agent-candidates-count tabular-nums">共 {data.candidates.length} 项</span>
+          </div>
+          <div className="agent-candidates-list">
+            {data.candidates.map((c,i)=>{
+              const scheduleText=c.schedule??[c.date,c.end!==c.date&&c.end,c.time].filter(Boolean).join(' ')
+              return (
+                <button
+                  key={c.id??i}
+                  type="button"
+                  className="agent-candidate-btn"
+                  disabled={disabled||!c.id}
+                  onClick={()=>void client.action('agentSelect',{candidate:c.id})}
+                >
+                  <span className="agent-candidate-index tabular-nums">{i+1}</span>
+                  <span className="agent-candidate-main">
+                    <span className="agent-candidate-title">{c.title}</span>
+                    {(scheduleText||c.done)&&(
+                      <span className="agent-candidate-meta">
+                        {scheduleText&&(
+                          <span className="agent-candidate-time tabular-nums">
+                            <ClockIcon size={11}/>
+                            <span>{scheduleText}</span>
+                          </span>
+                        )}
+                        {c.done&&(
+                          <span className="agent-candidate-done">
+                            <CheckIcon size={10}/>
+                            <span>已完成</span>
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronRightIcon size={12} className="agent-candidate-chevron"/>
+                </button>
+              )
+            })}
+          </div>
         </div>
       )}
 
       {card&&(
-        <section className="agent-card" data-destructive={card.destructive?'true':'false'}>
+        <section
+          className="agent-card"
+          data-destructive={card.destructive?'true':'false'}
+          aria-label={card.description}
+        >
           <div className="agent-card-head">
             <span className="agent-card-title">
-              {card.destructive&&<AlertTriangleIcon size={14} className="agent-card-warn-icon"/>}
+              {card.destructive
+                ? <AlertTriangleIcon size={14} className="agent-card-warn-icon"/>
+                : <ListChecksIcon size={14} className="agent-card-plan-icon"/>}
               <strong>{card.description}</strong>
             </span>
-            <span className="agent-card-status">{statuses[card.status]??card.status}</span>
+            <span className="agent-card-status" data-tone={cardTone}>
+              {card.status==='succeeded'&&<CheckIcon size={10}/>}
+              <span>{statuses[card.status]??card.status}</span>
+            </span>
           </div>
           <div className="agent-card-body">
+            {card.destructive&&card.status==='pending'&&(
+              <div className="agent-danger-callout" role="note">
+                <AlertTriangleIcon size={14} className="agent-strip-icon"/>
+                <span>不可逆变更，确认后将直接修改或删除日程，请仔细核对以下明细。</span>
+              </div>
+            )}
             {card.lines.length>0&&(
               <ul className="agent-card-lines">
                 {card.lines.map((line,i)=><li key={i}>{line}</li>)}
               </ul>
             )}
-            <small className="agent-card-op tabular-nums">操作号 {card.operation_id}</small>
+            <div className="agent-card-meta">
+              <small className="agent-card-op tabular-nums">操作号 {card.operation_id}</small>
+            </div>
             {card.status==='pending'&&(
               <nav className="agent-card-actions">
                 <button
@@ -241,7 +343,8 @@ export default function Chat(){
                   disabled={disabled}
                   onClick={()=>void client.decide(true)}
                 >
-                  {card.confirmLabel}
+                  {card.destructive?<AlertTriangleIcon size={12}/>:<CheckIcon size={12}/>}
+                  <span>{card.confirmLabel}</span>
                 </button>
                 <button
                   type="button"
@@ -257,14 +360,23 @@ export default function Chat(){
         </section>
       )}
 
-      {(data?.result.goal_satisfied||client.receipt)&&(
+      {showReceiptRow&&(
         <div className="agent-receipt-row">
-          {data?.result.goal_satisfied&&(
-            <small className="agent-verified"><CheckIcon size={12}/><span>业务回执已核验</span></small>
-          )}
+          {data?.result.goal_satisfied?(
+            <small className="agent-verified" data-tone="ok">
+              <ShieldCheckIcon size={13}/>
+              <span>业务回执已核验</span>
+            </small>
+          ):showCommittedUnverified?(
+            <small className="agent-verified" data-tone="warn">
+              <CheckIcon size={12}/>
+              <span>操作已提交，待核验</span>
+            </small>
+          ):<span/>}
           {client.receipt&&(
-            <button type="button" className="agent-tool-btn" onClick={()=>void client.inspectReceipt()}>
-              核对操作回执
+            <button type="button" className="agent-tool-btn agent-btn-xs" onClick={()=>void client.inspectReceipt()}>
+              <ShieldCheckIcon size={12}/>
+              <span>核对操作回执</span>
             </button>
           )}
         </div>
@@ -272,16 +384,21 @@ export default function Chat(){
 
       {client.error&&(
         <div className="agent-alert" role="alert">
-          <span className="agent-alert-text">{client.error}</span>
+          <span className="agent-alert-main">
+            <AlertTriangleIcon size={14} className="agent-strip-icon"/>
+            <span className="agent-alert-text">{client.error}</span>
+          </span>
           <button type="button" className="agent-btn-quiet agent-btn-xs" onClick={()=>void client.connect()}>
-            重连 / 核对
+            <RefreshIcon size={12}/>
+            <span>重连 / 核对</span>
           </button>
         </div>
       )}
 
       <form className="agent-composer" onSubmit={e=>{e.preventDefault();void send()}}>
-        <div className="agent-input-box">
+        <div className="agent-input-box" data-disabled={disabled?'true':undefined}>
           <textarea
+            ref={inputRef}
             aria-label="给日历助理发消息"
             placeholder="输入指令，Enter 发送，Shift+Enter 换行…"
             maxLength={4000}
@@ -290,17 +407,22 @@ export default function Chat(){
             disabled={disabled}
             onChange={e=>{setText(e.target.value);if(data)drafts.set(data.sid,e.target.value)}}
             onKeyDown={e=>{
-              if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){
+              if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){
                 e.preventDefault();void send()
               }
             }}
           />
           <div className="agent-composer-bar">
             <span className="agent-composer-hint">Enter 发送 · Shift+Enter 换行</span>
-            <button type="submit" className="agent-send-btn" disabled={disabled||!text.trim()}>
-              <SendIcon size={13}/>
-              <span>发送</span>
-            </button>
+            <div className="agent-composer-right">
+              {text.length>3200&&(
+                <span className="agent-char-count tabular-nums">{text.length}/4000</span>
+              )}
+              <button type="submit" className="agent-send-btn" disabled={disabled||!text.trim()}>
+                <SendIcon size={13}/>
+                <span>发送</span>
+              </button>
+            </div>
           </div>
         </div>
       </form>
