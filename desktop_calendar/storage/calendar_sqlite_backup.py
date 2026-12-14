@@ -44,7 +44,7 @@ def create_sqlite_backup(path,destination):
         with closing(sqlite3.connect(snapshot)) as db:
             settings={k:json.loads(v) for k,v in db.execute('SELECT key,value_json FROM preferences')}
         if _secret_keys(settings):raise LifecycleError('credential_preferences_not_exportable')
-        identity=inspect_database(snapshot);data=snapshot.read_bytes()
+        identity=inspect_database(snapshot, validate_memos=True);data=snapshot.read_bytes()
         if len(data)>LIMIT:raise LifecycleError('backup_too_large')
         manifest=dict(format='DesktopCalendarBackup',format_version=2,backend='sqlite',
             app_version=__version__,created_at=datetime.now(timezone.utc).isoformat(),

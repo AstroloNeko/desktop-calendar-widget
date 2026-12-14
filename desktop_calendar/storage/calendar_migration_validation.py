@@ -279,6 +279,9 @@ def _validate_bytes(data, result, format1):
                 from desktop_calendar.storage.calendar_legacy_migration import convert_legacy
                 raw=convert_legacy(raw,result,source_schema)
             _validate_document(raw,result)
+            from desktop_calendar.quick_memos import KEY
+            if result.valid and KEY in raw['settings']:
+                result.issue('reserved_preference','$.settings','旧 JSON 含保留的备忘录键，请保留原件并核对。')
             result.source['json_schema']=source_schema if type(source_schema) is int else None
             if result.compatibility:
                 result.compatibility['field_mapping_verified']=result.valid

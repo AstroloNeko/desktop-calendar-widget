@@ -64,6 +64,7 @@ for (const product of [true,false]) test(product ? 'production bridge' : 'labora
   vm.runInNewContext(read('bridge-panel.js'),context)
   mod.exports.bridgePanel(dir)
   vm.runInNewContext(read('bridge-preload.js'),context)
+  assert.equal(worlds.calendarMemos,undefined)
   for (const method of diagnostics) {
     assert.equal(handlers.has('bridge-'+method),!product,method)
     assert.equal(method in worlds.bridge,!product,method)
@@ -73,6 +74,41 @@ for (const product of [true,false]) test(product ? 'production bridge' : 'labora
     assert.ok(handlers.has('bridge-'+method),method)
     assert.equal(typeof worlds.bridge[method],'function',method)
   }
+})
+
+test('memo IPC restricted to Global main frame, exact requests and five named methods', async()=>{
+  const handlers=new Map(), worlds={}, calls=[]
+  const electron={app:{isPackaged:true},ipcMain:{handle:(key,fn)=>handlers.set(key,fn)},
+    ipcRenderer:new EventEmitter(),contextBridge:{exposeInMainWorld:(key,value)=>{worlds[key]=value}}}
+  class Bridge extends EventEmitter {
+    online=true
+    async request(method,p){calls.push(method); return true}
+  }
+  const mod={exports:{}}
+  const context={module:mod,__dirname:dir,process:{resourcesPath:dir,argv:['--calendar-product','--global-client']},
+    require:id=>id==='electron'?electron:id==='./bridge'?{Bridge}:id==='./package.json'?{main:'product-main.js'}:require(id)}
+  vm.runInNewContext(read('bridge-panel.js'),context)
+  vm.runInNewContext(read('bridge-preload.js'),context)
+  const panel=mod.exports.bridgePanel(dir)
+  const url=require('node:url').pathToFileURL(path.join(dir,'calendar','dist','index.html')).href
+  const win=()=>({isDestroyed:()=>false,webContents:{mainFrame:{url}}})
+  const owner=win(), compact=win()
+  panel.attachCompact(compact)
+  panel.attachGlobal(owner)
+  const invoke=(method,p,w=owner,frame=w.webContents.mainFrame)=>
+    handlers.get('bridge-'+method)({sender:w.webContents,senderFrame:frame},p)
+  const id='a'.repeat(32), base={session:id,epoch:id,operation:id}, create={...base,expectedRevision:0,content:'你好'}
+  assert.deepEqual(Object.keys(worlds.calendarMemos).sort(),['memoCreate','memoDelete','memoReceipt','memoState','memoUpdate'])
+  await assert.rejects(invoke('memoState',{},compact),/unauthorized_frame/)
+  await assert.rejects(invoke('memoState',{},owner,{url}),/unauthorized_frame/)
+  for(const extra of [{cursor:{}},{expectedRevision:-1},{content:'x'.repeat(2001)},{operation:'bad'}])
+    await assert.rejects(invoke('memoCreate',{...create,...extra}),/invalid_params/)
+  await invoke('memoState',{})
+  await invoke('memoCreate',create)
+  await invoke('memoUpdate',{...create,id})
+  await invoke('memoDelete',{...base,id,expectedRevision:1})
+  await invoke('memoReceipt',base)
+  assert.deepEqual(calls.sort(),Object.keys(worlds.calendarMemos).sort())
 })
 
 test('file operations require native consent, reviewed identity and a single apply',async()=>{

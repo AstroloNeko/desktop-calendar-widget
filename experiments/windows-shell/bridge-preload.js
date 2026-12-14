@@ -1,6 +1,12 @@
 const {contextBridge, ipcRenderer} = require('electron')
 const lab = process.argv.includes('--calendar-lab') && !process.argv.includes('--calendar-product')
 const api = {}
+if(process.argv.includes('--global-client')){
+  const memos={}
+  for(const method of ['memoState','memoReceipt','memoCreate','memoUpdate','memoDelete'])
+    memos[method]=(params={})=>ipcRenderer.invoke('bridge-'+method,params)
+  contextBridge.exposeInMainWorld('calendarMemos',memos)
+}
 if (lab) {
   api.fixtureDate = process.argv.includes('--render-fixture') ? '2026-08-01' : null
   for (const method of ['disconnect','resources','day','month','edit','delete'])

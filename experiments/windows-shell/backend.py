@@ -311,7 +311,9 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                             raise ValueError('导入旧 JSON 需要空的 SQLite 档案')
                     else:
                         raise ValueError('无效文件操作')
-                    reviewed = (action,path,fingerprint,reviewed_identity,runtime.request('health',{})['cursor'])
+                    # Memo edits intentionally leave the calendar cursor unchanged.
+                    memo_revision = runtime.request('memoState', {})['revision']
+                    reviewed = (action,path,fingerprint,reviewed_identity,runtime.request('health',{})['cursor'],memo_revision)
                     result = dict(source=str(path.resolve()), profile=str(runtime.storage_session.manager.root),
                                   storage='SQLite')
                 elif method == 'storageApply' and not params:
@@ -320,8 +322,12 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                     try:
                         if not reviewed:
                             raise ValueError('请先检查数据文件')
-                        action,path,fingerprint,reviewed_identity,cursor = reviewed
+                        action,path,fingerprint,reviewed_identity,cursor,memo_revision = reviewed
                         reviewed = None
+                        # Only this serial frame reader admits memo writes. No further
+                        # mutation frame is accepted between this check and shutdown.
+                        if memo_revision != runtime.request('memoState', {})['revision']:
+                            raise ValueError('备忘录已变化，请重新核对')
                         chat.close()
                         manager = runtime.storage_session.manager
                         try:

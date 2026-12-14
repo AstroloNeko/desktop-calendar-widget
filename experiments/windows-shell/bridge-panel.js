@@ -128,6 +128,10 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
     'remoteUnbind','retryRemoteSave','remoteHealth','remoteCheck','copyLocalToken','clearProvider','providerCheck','testDelivery','manageFile'])
   const settingsWindowMethods = new Set(['connect','appearanceState','settingsState','holidayLabels','releaseHistory',
     'dayStatus','setDayStatus','reminderStatus','cancelSnooze','remoteHistory','briefPreview','deliveryTests',...settingsActions])
+  const memoWrite=['session','epoch','operation','expectedRevision']
+  const memoShapes = {memoState:[],memoReceipt:['session','epoch','operation'],
+    memoCreate:[...memoWrite,'content'],memoUpdate:[...memoWrite,'id','content'],memoDelete:[...memoWrite,'id']}
+  Object.assign(shapes,memoShapes)
   const session=['sid','version']
   Object.assign(shapes,{settingsWindow:['date'],agentWindow:['sid'],agentState:['sid','page'],agentResult:['sid','epoch','kind','ref'],agentNew:session,agentClear:session,
     agentSend:[...session,'message','request'],agentSelect:[...session,'candidate'],
@@ -142,6 +146,8 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
           !(trusted(settingsWindow,calendarUrl) && settingsWindowMethods.has(method))) throw new Error('unauthorized_frame')
       if(settingsActions.has(method) && !trusted(compact,calendarUrl) && !trusted(globalWindow,calendarUrl) && !trusted(settingsWindow,calendarUrl))
         throw new Error('unauthorized_frame')
+      const memo=Object.hasOwn(memoShapes,method)
+      if(memo && !trusted(globalWindow,calendarUrl))throw new Error('unauthorized_frame')
       let keys=required
       if(method==='reminderStatus' && p && Object.hasOwn(p,'batch'))keys=[...required,'batch']
       if(method==='create' && p && typeof p==='object' && !Array.isArray(p)){
@@ -151,7 +157,13 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       if (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).length !== keys.length ||
           keys.some(k => !Object.hasOwn(p,k))) throw new Error('invalid_params')
       for (const k of keys) {
-        if (k === 'cursor') {
+        if(memo){
+          if(k==='expectedRevision'){
+            if(!Number.isSafeInteger(p[k])||p[k]<0)throw new Error('invalid_params')
+          }else if(k==='content'){
+            if(typeof p[k]!=='string'||!p[k].trim()||p[k].length>4000||[...p[k]].length>2000||p[k].includes('\0'))throw new Error('invalid_params')
+          }else if(typeof p[k]!=='string'||!/^[0-9a-f]{32}$/.test(p[k]))throw new Error('invalid_params')
+        }else if (k === 'cursor') {
           const c = p.cursor
           if (!c || Object.keys(c).length !== 4 || !/^[a-f0-9]{32}$/.test(c.session) ||
               !Number.isSafeInteger(c.seq) || c.seq < 0 || !(c.epoch === null || /^[a-f0-9]{32}$/.test(c.epoch)) ||
@@ -258,7 +270,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
        typeof review.profile!=='string' || !path.isAbsolute(review.profile) ||
        typeof review.source!=='string' || !path.isAbsolute(review.source))throw new Error('无法核实数据来源或目标档案，请重新检查。')
     const label={restore:'恢复备份',import:'导入旧 JSON'}[action]
-    const effect=(action==='import'?'将旧 JSON 导入当前空 SQLite 档案。':'将用所选备份替换当前日历数据。')+
+    const effect=(action==='import'?'将旧 JSON 导入当前空 SQLite 档案。':'将用所选备份替换当前日历数据和快捷备忘录，旧备份可能不含备忘录。')+
       '操作前将创建保护副本，历史提醒可能再次投递，原撤销历史及待确认的 AI 操作将失效。'
     const confirm=await dialog.showMessageBox(owner,{type:'warning',buttons:['取消','继续'],defaultId:0,cancelId:0,
       message:`确认对当前${product?'正式':'实验'}档案执行“${label}”？`,

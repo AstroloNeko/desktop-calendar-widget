@@ -34,7 +34,7 @@ def durable_new(path, data):
         stream.write(data);stream.flush();os.fsync(stream.fileno())
 
 
-def inspect_database(path):
+def inspect_database(path, *, validate_memos=False):
     """Read-only, never initializes a missing database or changes journal mode."""
     path=Path(path)
     if not path.is_file():raise LifecycleError('database_missing')
@@ -50,6 +50,14 @@ def inspect_database(path):
                 'habit_completions','habit_schedule_history','date_states','preferences','reminder_delivery_state','operation_receipts'}
             tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if tables!=expected:raise LifecycleError('unexpected_database_tables')
+            if validate_memos:
+                from desktop_calendar import quick_memos
+                row = db.execute('SELECT value_json FROM preferences WHERE key=?', (quick_memos.KEY,)).fetchone()
+                if row:
+                    try:
+                        quick_memos.decode(row[0])
+                    except quick_memos.MemoError:
+                        raise LifecycleError('memo_invalid_document') from None
             db.row_factory=sqlite3.Row
             raw=SqliteCalendarRepository._document(None,db)
             validation=ValidationResult();_validate_document(raw,validation)
@@ -61,7 +69,7 @@ def inspect_database(path):
 def empty_calendar(store):
     """Preferences do not make a fresh calendar nonempty; user data does."""
     return not (store.load_error or store.events or store.categories or store.routines
-                or store.date_states or store.notified)
+                or store.date_states or store.notified or store.repository.read_memos()['items'])
 
 
 class DirectoryLease:

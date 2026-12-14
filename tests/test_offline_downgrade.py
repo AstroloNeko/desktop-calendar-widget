@@ -73,6 +73,22 @@ class RecoveryTests(unittest.TestCase):
     def test_restored_and_protected_are_distinct(self):
         self.assert_restored(self.restore())
 
+    def test_memo_after_snapshot_is_protected_without_false_bridge_receipts(self):
+        from desktop_calendar import quick_memos
+        repo = Store(self.db, repository_factory=SqliteCalendarRepository).repository
+        try:
+            repo.commit_memo('memoCreate', dict(session='b'*32, epoch=self.state['epoch'],
+                             expectedRevision=0, operation='c'*32, content='only after upgrade'))
+        finally:
+            repo.close()
+        protection = self.restore()
+        self.assert_restored(protection)
+        with closing(sqlite3.connect(protection/'profile'/self.db.name)) as db:
+            raw = db.execute('SELECT value_json FROM preferences WHERE key=?', (quick_memos.KEY,)).fetchone()
+            self.assertEqual(quick_memos.decode(raw[0])['items'][0]['content'], 'only after upgrade')
+        with closing(sqlite3.connect(self.root/self.manager._read()['database'])) as db:
+            self.assertIsNone(db.execute('SELECT 1 FROM preferences WHERE key=?', (quick_memos.KEY,)).fetchone())
+
     def test_no_mutations_without_verified_current_protection(self):
         for failure in (patch.object(recovery,'create_snapshot',side_effect=OSError('full')),
                         patch.object(recovery,'verify_package',side_effect=LifecycleError('wrong package')),

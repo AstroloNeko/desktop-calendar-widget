@@ -17,7 +17,7 @@ def candidate_from_backup(manager, backup, token):
         return candidate_from_legacy_json(manager, data, token, format1=True)
     candidate = manager._path('candidate-' + token + '.sqlite3')
     durable_new(candidate, data)
-    identity = inspect_database(candidate)
+    identity = inspect_database(candidate, validate_memos=True)
     if identity != manifest.get('identity'):
         raise LifecycleError('backup_identity')
     return candidate, identity

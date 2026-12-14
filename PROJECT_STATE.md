@@ -2,7 +2,14 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
-## M3.1 快录栏增强 · 2026-12-15（Pending Acceptance）
+## M3.2-A 快捷备忘录数据基础及 Bridge · 2026-12-15（定向离线验证完成）
+
+用户确认 M3.1 GO，主工作树 main 从 Neon 移交 Astra。基线 `b242aef`。方案 B+ 使用 SQLite Schema v1 的单个受保护偏好行，备忘录独立修订号与有限回执随档案备份，不推进日历游标，不发布日历变更，不进入通用设置。仅 Global 主框架开放五个具名方法。保留 [M1 十二条不变量](docs/architecture/m1-foundation.md#m1-数据安全硬性验收条件)。
+
+- 验证范围为 Python 156 项、Node 23 项定向离线用例、TypeScript 检查及 v0.15.0 包内存储模块兼容验证。未跑 L3、真实窗口或发行构建。证据及 [Neon M3.2-B 实施 Prompt](docs/development/M3-2B-NEON.md) 已准备。
+- 当前未实施界面，M3.2 整体尚未验收。下一次写入权移交以用户授权为准。保留原有 `.gitignore` 修改。
+
+## M3.1 快录栏增强 · 2026-12-15（GO）
 
 Neon 在 M2 检查点 `9d0c83bc`（产品基线 `4a59a942`）上完成 **M3.1 快录栏增强**（快捷分类色点选择器 + DDL 一键切换增强），保留用户原有 `.gitignore` 修改、正式版本 `v0.15.0`、SQLite Schema v1 与 12 条数据安全不变量，零 M3.2–M3.4 功能及 Frosted 启用，零新增依赖，尚未推送或发布。分阶段备份保存在 `build/m3-1-backup/`，视觉截图与实时行为指标保存在 `build/m3-1/`（`12` 张 PNG + `visual-metrics.json`）。
 
@@ -14,7 +21,7 @@ Neon 在 M2 检查点 `9d0c83bc`（产品基线 `4a59a942`）上完成 **M3.1 �
   - 前端与 Bridge 定向单测：`quick-add` / `editor-client` / `model` / `day.test.mjs` **20/20**、`tailwind.test.mjs` **3/3**、`test-bridge-modes.js` + `test-product-main.js` **15/15**、`test-bridge.js` **7/7** 全部通过；
   - Python 定向 4 套件（`test_calendar_core.py`、`test_event_input.py`、`test_bridge_runtime.py`、`test_calendar_event_service.py`）**121/121 通过**（5.899 s）；
   - 性能防退化（`bench.mjs --compact 100` / `--global 100`）通过：切日 `projectionRequests=0`、单事项新增 `projections=0`、全局点击/拖宽/缩放查询均为 `0`、`pythonIdlePercent=0`；无头 Chrome 实测点选分类/切换 DDL/输入标题产生 `0` 次 IPC。
-- **状态与后续**：当前标记 **Pending Acceptance**，等待用户真实 Windows 桌面人工验收（Compact 三档、`◆ DDL` 快捷键入、IME 中文录入、分类同步与 Global 快录）。
+- **用户验收**：用户确认 M3.1 人工验收通过，检查点 `b242aefbf17cd2c7290fe89c3d3a24377c83303b`。
 
 ## M2-D / M2 内部 Alpha 收口 · 2026-12-15（GO）
 

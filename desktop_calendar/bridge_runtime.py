@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from calendar_core import Event
 from desktop_preferences import normalize_theme_name
-from desktop_calendar import bridge_editor, bridge_settings
+from desktop_calendar import bridge_editor, bridge_settings, quick_memos
 from desktop_calendar.bridge_projection import CalendarProjection
 from desktop_calendar.bridge_workspace import WorkspaceProjection
 from calendar_runtime import HeadlessRuntime
@@ -271,6 +271,12 @@ class BridgeRuntime(HeadlessRuntime):
         return self._call(lambda: self._request(method, params))
 
     def _request(self, method, p):
+        if method in quick_memos.METHODS:
+            import sqlite3
+            try:
+                return quick_memos.request(self, method, p)
+            except (sqlite3.Error, OSError):
+                raise quick_memos.MemoError('memo_storage_error') from None
         fields = {'health': (), 'subscribe': (), 'month': ('date',), 'day': ('date',),
                   'workspace': ('date','mode','filter','page'), 'workspaceState': (), 'setDisplay': ('mode','cursor'),
                   'setSidebar': ('width','open','cursor'),

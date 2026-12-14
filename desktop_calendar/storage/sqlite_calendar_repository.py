@@ -13,6 +13,7 @@ from pathlib import Path
 import sqlite3
 import uuid
 
+from desktop_calendar import quick_memos
 from desktop_calendar.storage.calendar_repository import RepositoryCommit, RepositoryConflictError, SnapshotToken
 from data_compat import DataCompatibilityError
 from desktop_calendar.storage.store_repository_model import StoreRepositoryModel
@@ -97,7 +98,7 @@ class SqliteCalendarRepository(StoreRepositoryModel):
         self.revision()
         return super()._get(collection, identifier)
 
-    def _document(self, db):
+    def _document(self, db, *, public_settings=False):
         raw = dict(version=9, date_states={}, settings={}, notified=[])
         for table, columns in COLUMNS.items():
             raw[table] = [{name: row[name] for name in columns}
@@ -113,7 +114,8 @@ class SqliteCalendarRepository(StoreRepositoryModel):
             row['schedule_history'] = [json.loads(r[0]) for r in db.execute(
                 'SELECT rule_json FROM habit_schedule_history WHERE routine_id=? ORDER BY order_key', (row['id'],))]
         raw['date_states'] = dict(db.execute('SELECT day,state FROM date_states'))
-        raw['settings'] = {r[0]: json.loads(r[1]) for r in db.execute('SELECT key,value_json FROM preferences')}
+        raw['settings'] = {r[0]: json.loads(r[1]) for r in db.execute('SELECT key,value_json FROM preferences')
+                           if not public_settings or r[0] != quick_memos.KEY}
         raw['notified'] = [r[0] for r in db.execute('SELECT plan_key FROM reminder_delivery_state')]
         return raw
 
@@ -121,7 +123,7 @@ class SqliteCalendarRepository(StoreRepositoryModel):
         with closing(self._connect()) as db:
             db.execute('BEGIN')
             token = self._revision(db)
-            raw = self._document(db)
+            raw = self._document(db, public_settings=True)
             db.commit()
         # Strict round-trip validation before Store's tolerant legacy loader.
         from calendar_core import Event, RoutineItem, EventCategory, DEFAULT_SETTINGS
@@ -142,7 +144,7 @@ class SqliteCalendarRepository(StoreRepositoryModel):
             db.execute('BEGIN')
             if self._revision(db) != self._loaded:
                 raise RepositoryConflictError('数据库已变化，请重新加载。')
-            raw = self._document(db)
+            raw = self._document(db, public_settings=True)
         for table in COLUMNS:
             current = store.sorted_categories() if table == 'categories' else getattr(store, table)
             expected_rows = raw[table]
@@ -173,6 +175,8 @@ class SqliteCalendarRepository(StoreRepositoryModel):
 
     def seed_initial_preferences(self, preferences):
         """Seed fresh-install defaults into an untouched revision-0 database without advancing revision."""
+        if quick_memos.KEY in preferences:
+            raise ValueError('reserved_preference')
         with closing(self._connect()) as db:
             db.execute('BEGIN IMMEDIATE')
             try:
@@ -191,6 +195,62 @@ class SqliteCalendarRepository(StoreRepositoryModel):
                     db.rollback()
                 raise
         self.legacy_store.settings.update(deepcopy(dict(preferences)))
+
+    def _memo_document(self, db):
+        if not self._loaded or self._revision(db) != self._loaded:
+            raise quick_memos.MemoError('memo_stale_session')
+        row = db.execute('SELECT value_json FROM preferences WHERE calendar_id=? AND key=?',
+                         (self._loaded.session, quick_memos.KEY)).fetchone()
+        return quick_memos.decode(row[0] if row else None)
+
+    def read_memos(self):
+        with closing(self._connect()) as db:
+            db.execute('BEGIN')
+            return self._memo_document(db)
+
+    def commit_memo(self, method, params):
+        """One protected row, its own CAS and proof. No calendar revision or Agent receipt."""
+        if self.legacy_store.load_error:
+            raise quick_memos.MemoError('memo_unavailable')
+        with closing(self._connect()) as db:
+            db.execute('BEGIN IMMEDIATE')
+            committing = False
+            try:
+                doc = self._memo_document(db)
+                rec, replayed = quick_memos.apply(doc, method, params)
+                if replayed:
+                    db.rollback()
+                else:
+                    data = encoded(doc)
+                    # Reserve space for the bounded receipt ring so even a tiny
+                    # deletion is possible after creating a near-capacity document.
+                    reserve = (quick_memos.HISTORY - len(doc['recent_operations'])) * 256
+                    if len(data.encode('utf8')) + reserve > quick_memos.MAX_BYTES:
+                        raise quick_memos.MemoError('memo_limit')
+                    db.execute('INSERT INTO preferences VALUES(?,?,?,?) ON CONFLICT(calendar_id,key) '
+                               'DO UPDATE SET value_json=excluded.value_json',
+                               (self._loaded.session, preference_scope(quick_memos.KEY), quick_memos.KEY, data))
+                    committing = True
+                    self._commit(db)
+            except BaseException:
+                if db.in_transaction:
+                    try:
+                        db.rollback()
+                    except sqlite3.Error:
+                        self.legacy_store.load_error = 'SQLite 回滚无法确认，已阻止后续写入。'
+                        raise quick_memos.MemoError('execution_uncertain') from None
+                    raise
+                if not committing:
+                    raise
+                # Lost acknowledgement: verify against a fresh connection, never replay.
+                try:
+                    doc = self.read_memos()
+                except (sqlite3.Error, OSError, ValueError):
+                    raise quick_memos.MemoError('execution_uncertain') from None
+                if rec not in doc['recent_operations']:
+                    raise quick_memos.MemoError('execution_uncertain')
+            return dict(id=rec['id'], committedRevision=rec['revision'],
+                        revision=doc['revision'], replayed=replayed)
 
     def apply_changes(self, changes, *, expected_revision=None, operation_id=None, preference_updates=None):
         try:
@@ -259,6 +319,8 @@ class SqliteCalendarRepository(StoreRepositoryModel):
             else:
                 request[key] = sorted(val) if isinstance(val,set) else val
         if preferences is not None:
+            if quick_memos.KEY in preferences:
+                raise ValueError('reserved_preference')
             request['preferences' if replace_preferences else 'preference_updates'] = preferences
         digest = hashlib.sha256(encoded(request).encode()).hexdigest()
         expected = self._loaded if expected_revision is None else expected_revision
@@ -301,7 +363,7 @@ class SqliteCalendarRepository(StoreRepositoryModel):
                 if preferences is not None:
                     new = {key: encoded(val) for key, val in preferences.items()}
                     if replace_preferences:
-                        old = {r[0]: r[1] for r in db.execute('SELECT key,value_json FROM preferences')}
+                        old = dict(db.execute('SELECT key,value_json FROM preferences WHERE key<>?', (quick_memos.KEY,)))
                         for key in old.keys() - new.keys():
                             db.execute('DELETE FROM preferences WHERE key=?', (key,))
                     else:
