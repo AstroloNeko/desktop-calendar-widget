@@ -8,6 +8,14 @@
 
 本版不引入 Windows App SDK Runtime、新 C++ 材质模块或自定义桌面采集渲染器。DesktopAcrylicController + IsInputActive 作为未来 Enhanced Frosted 独立预研候选，真正的 Liquid Glass 另列远期研究。未承诺两者可行性。
 
+## 正式工程接入 · 2026-12-15
+
+- 规划基线 1d139d5。通过 appearanceState / saveAppearance 保存 material，缺失或异常读为 solid，非法写入拒绝。沿用 SQLite 偏好事务，未改 Schema。设置与聊天独立窗保持 Solid。设置页展示主窗口实际材质状态。
+- Main 的 window-material.js 统一处理两窗，Windows build 22621 起尝试 Acrylic。受限平台、高对比度、减少透明效果、API 缺失或异常、WindowProbe 读取 DWMWA_SYSTEMBACKDROP_TYPE 失败或非 3 均回退。回退保留请求值并恢复 Solid 透明度。切换后异步探针受代次保护，失焦不写偏好。DWM 标识只证明已配置，系统仍可自行显示纯色。
+- 3 项 Python 偏好及投影、1 项构建入口、24 项 Electron Bridge / Main / 设置及 3 项材质控制测试通过。覆盖重开档案、无新增月投影及扫描、双窗回退、过期结果、可访问性变化。沙箱禁止 SQLite 临时硬链接，相关测试在宿主隔离目录重验。TypeScript、Vite 开发及 product 构建通过。未重打发行包。
+- 复验入口在 experiments/windows-shell，先构建 calendar 的 product 模式，再运行 `node_modules/.bin/electron.cmd . --compact --m33c --formal-material`。仅专项授权后运行。新建独立临时档案，禁用真实快捷键，65 秒看门狗。使用设置 DOM 事件和主进程窗口操作，无实验 CSS 注入。前两次因隐藏窗口已卸载和 Chromium 颜色表达式假设而中断，改为验证隐藏卸载与可见表面实际 alpha。
+- 最终证据 build/m33c/run-4nrk2V/{formal,shell}.jsonl（本地）。192 DPI、Modern 浅色，Compact / Global 均 hr=0、backdrop=3。主表面 CSS 色 alpha 255→217→255，实际整窗 92%→100%→92%。启用、整表保存、直接写入拒绝、切窗、托盘双击事件唤回、切回及退出通过。日志中的透明度写入拒绝是预期的负例。未验证物理托盘点击、四套视觉、实际像素模糊恢复、真机系统限制切换、完整冷启动与 GPU/DWM 成本。保持 CONDITIONAL GO。
+
 ## 首轮原始验收结论（历史）
 
 2026-12-15，源码基线 b42f66a。**聚焦窗口有条件可行，常驻桌面 Frosted 交付 NO-GO**。建议不跳过 v0.16.0，继续以 Solid 为默认和发布基线。若产品接受“聚焦时 Acrylic、失焦时纯色”，可单独评审此降级语义，再安排 Neon 适配。未决定正式版本。

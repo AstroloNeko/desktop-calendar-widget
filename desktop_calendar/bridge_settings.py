@@ -22,6 +22,7 @@ def appearance(store):
     return dict(keyboard_hotkeys=saved_local_shortcuts(saved),theme=normalize_theme_name(saved.get('theme')),
                 appearance_mode=normalize_appearance_mode(saved.get('appearance_mode')),
                 compact_density=normalize_compact_density(saved.get('compact_density')),
+                material='frosted' if saved.get('material') == 'frosted' else 'solid',
                 opacity=saved.get('opacity', 1.0),
                 agenda_open=saved.get('agenda_open', True), show_holidays=saved.get('show_holidays', True),
                 window_mode=saved.get('window_mode', 'desktop'), global_pinned=saved.get('global_pinned', False),
@@ -56,6 +57,7 @@ def validated_appearance(current,values):
     prefs = {**current, **values}
     if (prefs['theme'] not in ('modern','slate') or prefs['appearance_mode'] not in APPEARANCE_MODES
             or prefs['compact_density'] not in COMPACT_DENSITIES
+            or prefs['material'] not in ('solid', 'frosted')
             or prefs['window_mode'] not in ('desktop','pinned')
             or type(prefs['opacity']) not in (float,int) or not .5 <= prefs['opacity'] <= 1
             or any(type(prefs[k]) is not bool for k in ('agenda_open','show_holidays','global_pinned'))):

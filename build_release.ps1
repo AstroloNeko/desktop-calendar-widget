@@ -57,7 +57,7 @@ if (Test-Path -LiteralPath $defaultApp) { Remove-Item -LiteralPath $defaultApp }
 $app = (New-Item -ItemType Directory (Join-Path $appDir 'resources/app')).FullName
 Copy-Item -LiteralPath (Join-Path $projectDir 'assets/calendar.ico') -Destination $app
 Invoke-PythonBuild -Arguments @((Join-Path $projectDir 'tools/set_electron_icon.py'),(Join-Path $appDir 'DesktopCalendar.exe'),(Join-Path $app 'calendar.ico')) -FailureMessage 'Cannot apply product executable icon'
-foreach ($file in 'product-main.js','main.js','instance-guard.js','bridge.js','bridge-panel.js','bridge-preload.js','shortcut-bindings.js','tray-badge.js') {
+foreach ($file in 'product-main.js','main.js','instance-guard.js','bridge.js','bridge-panel.js','bridge-preload.js','shortcut-bindings.js','tray-badge.js','window-material.js') {
     Copy-Item -LiteralPath (Join-Path $shellDir $file) -Destination $app
 }
 $version = & $pythonExe -c "from version import __version__; print(__version__)"

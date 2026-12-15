@@ -54,7 +54,7 @@ export function IconButton({label,onClick,children,className,disabled,pressed}:{
   >{children}</button>
 }
 
-export function WindowMenu({theme,layer,canEdit,mode='compact',summaryClassName='icon-btn',changeTheme,pin,opacity,onOpenSettings,onCategories,onUndo,onRedo}:{
+export function WindowMenu({theme,layer,canEdit,mode='compact',summaryClassName='icon-btn',changeTheme,pin,opacity,opacityLocked,onOpenSettings,onCategories,onUndo,onRedo}:{
   theme:string
   layer:Layer
   canEdit:boolean
@@ -62,6 +62,7 @@ export function WindowMenu({theme,layer,canEdit,mode='compact',summaryClassName=
   summaryClassName?:string
   changeTheme:()=>void
   pin:()=>void
+  opacityLocked?:boolean
   opacity:()=>void
   onOpenSettings?:()=>void
   onCategories?:()=>void
@@ -126,7 +127,7 @@ export function WindowMenu({theme,layer,canEdit,mode='compact',summaryClassName=
       {mode==='compact'&&<button type="button" role="menuitem" className="window-menu-item" disabled={layer.pinned} onClick={()=>act('auto-lower')}>
         <span>{layer.autoLower?'切换为普通窗口':'启用桌面归位'}</span>
       </button>}
-      <button type="button" role="menuitem" className="window-menu-item" onClick={run(opacity)}>
+      <button type="button" role="menuitem" className="window-menu-item" disabled={opacityLocked} onClick={run(opacity)}>
         <span>切换窗口透明度</span>
       </button>
       <hr/>

@@ -4,7 +4,7 @@
 
 ## 当前决策 · v0.16.0 Experience Revolution · 2026-12-15
 
-目标版本已确定，尚未发布。M3.3-C 调整为 **CONDITIONAL GO**，接受原生 Acrylic 失焦时退化为纯色。Solid 默认，Frosted 可选。已授权 Astra 正式接入和 Neon 视觉适配，按单工作树依次交接。当前仅完成首轮验证与决策记录，重新聚焦、四套外观、安全回退、生命周期及 GPU/DWM 对照仍待验收。详见 [实施和验收计划](docs/development/v0.16.0-plan.md)。
+目标版本已确定，尚未发布。M3.3-C 调整为 **CONDITIONAL GO**，接受原生 Acrylic 失焦时退化为纯色。Solid 默认，Frosted 可选。Astra 已完成正式材质接线与隔离窗口定向验证。下一单元为 [Neon 视觉适配](docs/development/FROSTED-NEON.md)，按单工作树交接。重新聚焦画面、四套外观、系统降级、完整生命周期及 GPU/DWM 对照仍待联合验收。详见 [实施和验收计划](docs/development/v0.16.0-plan.md)。
 
 v1.0.0 改为主动式个人时间管理系统愿景，精确时段、智能排期和账户与本地优先同步仅作规划。允许后续 0.x 版本。下文早期版本建议以[最新路线图](ROADMAP.md)为准。
 

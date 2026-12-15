@@ -36,6 +36,14 @@ def inspect_window(command, hwnd):
             raise ValueError("Target is stale or belongs to another process")
 
     verify()
+    if command == "material":
+        # DWMWA_SYSTEMBACKDROP_TYPE confirms configuration, not visible blur.
+        read = bind(c.WinDLL("dwmapi"), "DwmGetWindowAttribute", w.LONG,
+                    handle, w.DWORD, c.POINTER(c.c_int), w.DWORD)
+        kind = c.c_int()
+        hr = read(hwnd, 38, c.byref(kind), c.sizeof(kind))
+        verify()
+        return dict(hr=hr, backdrop=kind.value)
     if command not in ("snapshot", "compact-style", "desktop", "raise"):
         raise ValueError("Unknown action")
     host = None

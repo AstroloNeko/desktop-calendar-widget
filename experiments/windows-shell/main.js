@@ -49,6 +49,8 @@ function readSystemColorMode() {
 }
 let lastSystemColorMode = readSystemColorMode()
 let applyingThemeSource = false
+let material
+const formalLab = materialLab && process.argv.includes('--formal-material')
 const windowBgCache = new WeakMap()
 
 function resolveWindowAppearance(prefs = appearance) {
@@ -63,8 +65,8 @@ function resolveWindowAppearance(prefs = appearance) {
 function setWindowBgIfChanged(win, bg) {
   if (!win || win.isDestroyed() || typeof win.setBackgroundColor !== 'function') return
   if (windowBgCache.get(win) === bg) return
-  windowBgCache.set(win, bg)
   win.setBackgroundColor(bg)
+  windowBgCache.set(win, bg)
 }
 
 function layerPayload(target) {
@@ -77,7 +79,17 @@ function layerPayload(target) {
 }
 
 function syncWindowBackgrounds(state = resolveWindowAppearance()) {
-  for (const win of wins.values()) setWindowBgIfChanged(win, state.backgroundColor)
+  if (appearance && (formalLab || !materialLab) && (appearance.material==='frosted'||(material && material.state!=='solid'))) {
+    material ??= require('./window-material').createMaterialController({
+      theme:nativeTheme, windows:wins, background:setWindowBgIfChanged, log,
+      verify:win=>sample(win,'material','acrylic'),
+      publish:value=>{
+        log('material',{value})
+        backendPanel?.publishMaterial?.(value)
+      }
+    })
+    material.apply(appearance,state.backgroundColor)
+  } else for (const win of wins.values()) setWindowBgIfChanged(win, state.backgroundColor)
   backendPanel?.syncWindowBackgrounds?.(state.backgroundColor)
 }
 
@@ -100,6 +112,7 @@ function syncNativeThemeSource(mode, { broadcastSystem = true, prevMode } = {}) 
 
 function onSystemThemeUpdated() {
   if (closing || applyingThemeSource) return
+  if (appearance?.material==='frosted') syncWindowBackgrounds()
   if (normAppearanceMode(appearance?.appearance_mode) !== 'system') return
   const next = readSystemColorMode()
   if (next === lastSystemColorMode) return
@@ -188,6 +201,7 @@ const shellSettings={
   startUpdate,
   installUpdate,
   isClosing:()=>closing,
+  materialState:()=>material?.state??'solid',
   windowAppearance:()=>resolveWindowAppearance(),
   seedAppearance(prefs){
     appearance=prefs
@@ -227,8 +241,8 @@ const shellSettings={
       const pin=target==='compact'?prefs.window_mode==='pinned':prefs.global_pinned
       if(pin)pinned.add(target);else pinned.delete(target)
       if(win.isAlwaysOnTop()!==pin)win.setAlwaysOnTop(pin)
-      if(materialLab)materialLab.sync(win,prefs.opacity,resolveWindowAppearance().backgroundColor)
-      else if(Math.abs(win.getOpacity()-prefs.opacity)>.005)win.setOpacity(prefs.opacity)
+      if(materialLab&&!formalLab)materialLab.sync(win,prefs.opacity,resolveWindowAppearance().backgroundColor)
+      else if(material?.state!=='frosted'&&Math.abs(win.getOpacity()-prefs.opacity)>.005)win.setOpacity(prefs.opacity)
       if(target==='compact'&&compactClient)resizeCompact(win,Boolean(prefs.agenda_open))
       win.webContents.send('lab-layer',layerPayload(target))
     }
@@ -374,6 +388,7 @@ function recover(reason) {
   clearTimeout(recoveryTimer)
   recoveryTimer = setTimeout(() => {
     if (!ready || closing) return
+    if(appearance?.material==='frosted')material?.apply(appearance,resolveWindowAppearance().backgroundColor,true)
     const win = wins.get(mode)
     sample(win, mode === 'compact' && win.isVisible() && !win.isMinimized() &&
       !win.isFocused() ? 'desktop' : 'snapshot', reason)
@@ -447,6 +462,9 @@ async function start() {
         sandbox: true, contextIsolation: true, nodeIntegration: false } })
     if (calendar) windowBgCache.set(win, winBg)
     wins.set(target, win)
+    if(calendar)win.webContents.on('did-finish-load',()=>{
+      if(material)win.webContents.send('calendar-material',material.state)
+    })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', event => event.preventDefault())
     win.on('close', event => {
@@ -515,7 +533,8 @@ async function start() {
   ready = true
   if (compactClient) wins.get('compact').webContents.send('lab-layer',layerPayload('compact'))
   show('compact')
-  if(materialLab)materialLab.run({wins,show,tray,backendPanel,sample,resizeCompact})
+  if(formalLab)require('./frosted/formal.cjs')({wins,show,tray,backendPanel,root,resizeCompact})
+  else if(materialLab)materialLab.run({wins,show,tray,backendPanel,sample,resizeCompact})
   if (!product && process.argv.includes('--calendar')) openCalendar()
 }
 
@@ -576,7 +595,7 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
         clearTimeout(delayedSample)
         delayedSample = setTimeout(() => sample(wins.get(mode), 'snapshot', 'manual+5s'), 5000)
         break
-      case 'opacity': win.setOpacity(win.getOpacity() < 0.95 ? 1 : 0.8); break
+      case 'opacity': if(material?.state!=='frosted')win.setOpacity(win.getOpacity() < 0.95 ? 1 : 0.8); break
       case 'hide': win.hide(); break
       case 'hotkey': {
         if (globalShortcut.isRegistered(key)) globalShortcut.unregister(key)

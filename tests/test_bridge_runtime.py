@@ -828,6 +828,27 @@ class BridgeTests(unittest.TestCase):
         r2 = self.open()
         self.assertEqual(r2.request('appearanceState', {})['appearance_mode'], 'system')
 
+    def test_material_is_independent_of_opacity_and_projections(self):
+        runtime = self.open()
+        state = runtime.request('settingsState', {})
+        self.assertEqual(state['appearance']['material'], 'solid')
+        month = {'date': '2026-12-01', 'page': '0'}
+        runtime.request('renderMonth', month)
+        for value in ['mica', None, True, {}]:
+            with self.assertRaises(ValueError):
+                runtime.request('saveAppearance', {'version': state['version'],
+                    'payload': json.dumps({'material': value})})
+        for patch in [{'opacity': .92}, {'material': 'frosted'}, {'theme': 'slate'}]:
+            state = runtime.request('saveAppearance', {'version': state['version'],
+                'payload': json.dumps(patch)})
+            self.assertEqual(self.changes[-1]['type'], 'presentation')
+        metrics = runtime.request('renderMonth', month)['metrics']
+        self.assertEqual((metrics['projections'], metrics['scans']), (0, 0))
+        runtime.stop()
+        reopened = self.open()
+        prefs = reopened.request('appearanceState', {})
+        self.assertEqual((prefs['material'], prefs['opacity']), ('frosted', .92))
+
     def test_compact_density_validation_persistence_and_zero_projection(self):
         r = self.open()
         self.assertEqual(r.request('appearanceState', {})['compact_density'], 'standard')

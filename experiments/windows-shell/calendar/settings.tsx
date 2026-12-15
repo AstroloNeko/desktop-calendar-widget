@@ -5,6 +5,7 @@ import {
   normalizeTheme,
   resolveColorMode,
   settingsClient as client,
+  useMaterial,
   useSystemDark,
   type Fields,
   type SettingsState,
@@ -276,6 +277,8 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const [release,setRelease]=useState<Awaited<ReturnType<typeof client.releases>>>()
   const [updateCheck,setUpdateCheck]=useState<import('./settings-client').UpdateCheckResult>()
   const [updatePct,setUpdatePct]=useState<number|null>(null)
+  const material=useMaterial()
+  const opacityLocked=material==='frosted'
   const [remoteStatus,status]=useState('')
   const [briefPreview,setBriefPreview]=useState<BriefPreviewData|null>(null)
   const [deliveryResults,setDeliveryResults]=useState<DeliveryResult[]|null>(null)
@@ -484,8 +487,11 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                 e.preventDefault()
                 const form=e.currentTarget
                 if(tab==='外观'||tab==='快捷键'){
+                  const appearanceFields=collect(form,v.appearance)
+                  // The disabled value describes the HWND, not a saved preference.
+                  if(opacityLocked)delete appearanceFields.opacity
                   void run(()=>client.save('saveAppearance',v.version,{
-                    ...collect(form,v.appearance),
+                    ...appearanceFields,
                     keyboard_hotkeys:collect(form,v.appearance.keyboard_hotkeys,'key-'),
                   }),'已保存',true)
                 }
@@ -609,11 +615,25 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                           </select>
                         </label>
                         <label className="setting-row">
+                          <span className="setting-label">主窗口材质</span>
+                          <select className="setting-select" name="material" value={v.appearance.material??'solid'}
+                            onChange={e=>applyAppearanceNow({material:e.target.value})}>
+                            <option value="solid">Solid（纯色）</option>
+                            <option value="frosted">Frosted（磨砂）</option>
+                          </select>
+                        </label>
+                        {v.appearance.material==='frosted'&&<p role="status">
+                          {opacityLocked?'磨砂窗口失焦时可能转为纯色。切回 Solid 可恢复原透明度。':
+                            material==='unsupported'?'当前系统或辅助功能设置不支持磨砂，已使用纯色。':
+                            material==='failed'?'无法启用磨砂，已回退纯色。可切回 Solid 后重试。':'正在检查磨砂支持。'}
+                        </p>}
+                        <label className="setting-row">
                           <span className="setting-label">窗口透明度</span>
                           <select
                             className="setting-select"
                             name="opacity"
-                            value={String(v.appearance.opacity??'1')}
+                            disabled={opacityLocked}
+                            value={opacityLocked?'1':String(v.appearance.opacity??'1')}
                             onChange={e=>applyAppearanceNow({opacity:Number(e.target.value)})}
                           >
                             {!OPTION_ITEMS.opacity.some(([val])=>val===String(v.appearance.opacity??'1'))&&v.appearance.opacity!==undefined&&(

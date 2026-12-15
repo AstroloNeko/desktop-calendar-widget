@@ -1,4 +1,4 @@
-import {useEffect,useLayoutEffect,useState} from 'react'
+import {useEffect,useLayoutEffect,useState,useSyncExternalStore} from 'react'
 
 export type AppearanceMode='light'|'dark'|'system'
 export type ColorMode='light'|'dark'
@@ -9,7 +9,15 @@ export interface AppearanceHint {
   color_mode:ColorMode
   compact_density?:CompactDensity
 }
+type MaterialState='solid'|'frosted'|'unsupported'|'failed'
+const subscribeMaterial=(notify:()=>void)=>window.calendarSettings?.onMaterial?.(notify)??(()=>{})
+const readMaterial=()=>window.calendarSettings?.materialState?.()??'solid'
+export function useMaterial(){
+  return useSyncExternalStore(subscribeMaterial,readMaterial,()=> 'solid' as const)
+}
+
 export interface Appearance {
+  material?:'solid'|'frosted'
   keyboard_hotkeys:Record<string,string>;theme:string;appearance_mode:AppearanceMode;compact_density:CompactDensity;opacity:number;agenda_open:boolean;show_holidays:boolean;window_mode:string;global_pinned:boolean
   global_view_hotkey:string;assistant_hotkey:string
 }
@@ -45,6 +53,8 @@ interface SettingsAPI {
   remoteCheck():Promise<boolean>;providerCheck():Promise<boolean>;manageFile(p:{action:string}):Promise<boolean>
   holidayLabels(p:{date:string}):Promise<Record<string,string>>
   onAppearance(fn:(prefs:Appearance)=>void):()=>void;onRemote(fn:(data:{status:string})=>void):()=>void
+  materialState?():MaterialState
+  onMaterial?(notify:()=>void):()=>void
   currentAppearanceHint?():AppearanceHint|null
   systemColorMode?():ColorMode
   onSystemColorMode?(fn:(mode:ColorMode)=>void):()=>void
@@ -109,7 +119,7 @@ export function applyRootAppearance(theme:'modern'|'slate',colorMode:ColorMode){
   const root=document.documentElement
   root.dataset.theme=theme
   root.dataset.colorMode=colorMode
-  root.dataset.material='solid'
+  root.dataset.material??='solid'
 }
 
 export function applyInitialRootAppearance(){

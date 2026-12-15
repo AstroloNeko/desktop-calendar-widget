@@ -1,7 +1,7 @@
 import {lazy,Profiler,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useReducer,useRef,useState,type CSSProperties} from 'react'
 import {createRoot} from 'react-dom/client'
 import {View,type API,type Row} from './model'
-import {applyInitialRootAppearance,settingsClient,useResolvedAppearance} from './settings-client'
+import {applyInitialRootAppearance,settingsClient,useMaterial,useResolvedAppearance} from './settings-client'
 import {useCalendarKeys} from './shortcuts'
 import {CommandPanel} from './command-panel'
 import {SettingsEntry} from './settings-entry'
@@ -64,6 +64,7 @@ function App(){
   const compact=Boolean(window.compactShell)
   const layer=useWindowLayer()
   const {info,error:infoError}=useCompactInfo(view.ddlVersion,Boolean(m))
+  const frosted=useMaterial()==='frosted'
   const {prefs,theme,colorMode,compactDensity}=useResolvedAppearance(info?.theme)
   const agendaOpen=!compact||(prefs?.agenda_open??info?.agendaOpen??true)
 
@@ -179,7 +180,7 @@ function App(){
     window.dispatchEvent(new Event('calendar-ddl'))
   }
 
-  return <main ref={management.root} {...management.handlers} data-color-mode={colorMode} data-material="solid" data-density={compact?compactDensity:undefined} className={compact?'compact':''} data-theme={theme} onKeyDown={e=>{
+  return <main ref={management.root} {...management.handlers} data-color-mode={colorMode} data-material={frosted?'frosted':'solid'} data-density={compact?compactDensity:undefined} className={compact?'compact':''} data-theme={theme} onKeyDown={e=>{
     if(!window.calendarSettings && compact && !(e.target instanceof Element && e.target.closest('dialog,input,textarea,select')) && ['PageUp','PageDown'].includes(e.key)){
       e.preventDefault();move(e.key==='PageUp'?-1:1)
     }
@@ -213,6 +214,7 @@ function App(){
             changeTheme={()=>void quick({theme:theme==='modern'?'slate':'modern'})}
             onOpenSettings={openSettings}
             pin={()=>void quick({window_mode:prefs?.window_mode==='pinned'?'desktop':'pinned'})}
+            opacityLocked={frosted}
             opacity={()=>void quick({opacity:prefs?.opacity===.92?1:.92})}
             onCategories={()=>management.open('categories')}
             onUndo={()=>void management.runHistory('undo')}

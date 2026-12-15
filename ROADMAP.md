@@ -34,7 +34,8 @@
 - [x] M3.3-A0 Open-Meteo 联网可行性有条件通过。M3.3-A 天气服务、缓存与具名 Bridge 定向离线验证通过。
 - [x] [M3.3-B 天气胶囊、设置与联合验收](docs/development/M3-3B-NEON.md)（**GO**）。2026-12-15 用户确认人工验收通过。
 - [x] [M3.3-C 首轮验证与技术决策](docs/architecture/m33c-frosted.md) **CONDITIONAL GO**。接受系统失焦纯色行为，保留历史实测。
-- [ ] Astra 正式材质接入 → Neon 视觉适配 → 联合验收 → M3.5 发布收口。
+- [x] Astra 正式材质接入及隔离档案定向验证。
+- [ ] [Neon 视觉适配](docs/development/FROSTED-NEON.md) → 联合验收 → M3.5 发布收口。
 - [ ] M3.4 智能排期转入 v1.0 产品愿景，替代此前固定排至 v1.0.x 的安排，未授权开发。
 
 ### M3.3-C 验证与发布决策

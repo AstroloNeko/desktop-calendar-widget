@@ -3,7 +3,7 @@
    Orthogonal dimensions:
      [data-theme="modern" | "slate"]
      [data-color-mode="light" | "dark"]
-     [data-material="solid" | "frosted"]  (frosted values reserved; solid active)
+     [data-material="solid" | "frosted"]  (effective main-window material)
    Material selectors never override palette color tokens so Dark Mode stays
    isolated from Light Solid defaults.
    ========================================================================== */
@@ -710,4 +710,21 @@ select optgroup {
   border: 0;
   border-top: 1px solid var(--border-subtle);
   margin: 3px 4px;
+}
+
+/* Main publishes the actual material. Keep auxiliary windows opaque. */
+html[data-material="frosted"],
+html[data-material="frosted"] body,
+html[data-material="frosted"] #root {
+  background: transparent !important;
+}
+html[data-material="frosted"] main:is(.compact,.workspace)[data-material="frosted"] {
+  background: var(--surface-shell-effective) !important;
+}
+html[data-material="frosted"] main.workspace[data-material="frosted"] {
+  --surface-header: transparent;
+  --surface-canvas: transparent;
+  --surface-canvas-dim: transparent;
+  --surface-panel: transparent;
+  --surface-sidebar: transparent;
 }

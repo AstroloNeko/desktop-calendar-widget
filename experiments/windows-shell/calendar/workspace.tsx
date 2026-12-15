@@ -9,7 +9,7 @@ import {useCalendarKeys} from './shortcuts'
 import {CommandPanel} from './command-panel'
 import {SettingsEntry} from './settings-entry'
 import {WindowMenu,useWindowLayer} from './compact'
-import {settingsClient,useResolvedAppearance} from './settings-client'
+import {settingsClient,useMaterial,useResolvedAppearance} from './settings-client'
 import {
   CalendarGridIcon,
   CheckIcon,
@@ -241,6 +241,7 @@ export default function Workspace(){
     }
     setSettingsOpen(true)
   },[date])
+  const frosted=useMaterial()==='frosted'
   const {prefs,theme,colorMode}=useResolvedAppearance(settings?.theme)
   useEffect(()=>{if(prefs)pin(Boolean(prefs.global_pinned))},[prefs?.global_pinned])
   useCalendarKeys(prefs,date,navigate,move,()=>management.open('event'),management.runHistory)
@@ -325,7 +326,7 @@ export default function Workspace(){
     el.focus()
   }
 
-  return <main ref={management.root} {...management.handlers} data-color-mode={colorMode} data-material="solid" className="workspace" data-theme={theme}>
+  return <main ref={management.root} {...management.handlers} data-color-mode={colorMode} data-material={frosted?'frosted':'solid'} className="workspace" data-theme={theme}>
     <header className="work-header">
       <div className="header-left">
         <button
@@ -475,6 +476,7 @@ export default function Workspace(){
           changeTheme={()=>void settingsClient.quick({theme:theme==='modern'?'slate':'modern'}).catch(e=>msg(String(e)))}
           onOpenSettings={openSettings}
           pin={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(String(e)))}
+          opacityLocked={frosted}
           opacity={()=>void settingsClient.quick({opacity:prefs?.opacity===.92?1:.92}).catch(e=>msg(String(e)))}
           onCategories={()=>management.open('categories')}
           onUndo={()=>void management.runHistory('undo')}

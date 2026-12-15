@@ -225,6 +225,8 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
         let keys
         try{
           const values=JSON.parse(p.payload)
+          if(shellSettings?.materialState?.()==='frosted'&&'opacity' in values)
+            throw new Error('磨砂生效时无法更改透明度，请先切回纯色。')
           if(shellSettings&&('assistant_hotkey' in values||'global_view_hotkey' in values)){
             const current=await bridge.request('settingsState')
             if(['assistant_hotkey','global_view_hotkey'].some(k=>k in values&&values[k]!==current.appearance[k]))
@@ -322,6 +324,9 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       webPreferences:{preload:path.join(__dirname,'bridge-preload.js'),sandbox:true,
         contextIsolation:true,nodeIntegration:false,additionalArguments:[preloadMode,'--settings-client',...(date?['--settings-date='+date]:[]),...(batch?['--reminder-batch='+batch]:[]),...appearanceArgs(appState)]}})
     bgCache.set(settingsWindow,bg)
+    settingsWindow.webContents.on('did-finish-load',()=>{
+      settingsWindow?.webContents.send('calendar-material',shellSettings?.materialState?.()??'solid')
+    })
     settingsWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}))
     settingsWindow.webContents.on('will-navigate',event=>event.preventDefault())
     settingsWindow.on('closed',()=>{cancelSettingsReveal?.();cancelSettingsReveal=null;settingsWindow=null})
@@ -358,6 +363,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       setChildBgIfChanged(settingsWindow, bg)
       setChildBgIfChanged(chatWindow, bg)
     },
+    publishMaterial(value) { publish('calendar-material',value) },
     publishSystemColorMode(mode) {
       publish('system-color-mode', mode)
     },
