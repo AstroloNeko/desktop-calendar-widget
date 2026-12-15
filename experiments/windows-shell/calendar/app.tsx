@@ -588,13 +588,15 @@ const Chat=lazy(()=>import('./chat'))
 const SettingsWindow=lazy(()=>import('./settings'))
 const Workspace=lazy(()=>import('./workspace'))
 function StandaloneChat(){
+  const frosted=useMaterial()==='frosted'
   const {theme,colorMode}=useResolvedAppearance()
   useEffect(()=>{
     document.title='日历 AI 助理 · 桌面月历'
   },[])
-  return <main className="workspace" data-theme={theme} data-color-mode={colorMode} data-material="solid"><Suspense fallback={null}><Chat/></Suspense></main>
+  return <main className="workspace standalone-chat-host" data-theme={theme} data-color-mode={colorMode} data-material={frosted?'frosted':'solid'}><Suspense fallback={null}><Chat/></Suspense></main>
 }
 function StandaloneSettings(){
+  const frosted=useMaterial()==='frosted'
   const {theme,colorMode}=useResolvedAppearance()
   const [date,setDate]=useState(()=>window.calendarSettings?.initialDate||today())
   useEffect(()=>{
@@ -602,7 +604,7 @@ function StandaloneSettings(){
   },[])
   useEffect(()=>window.calendarSettings?.onDate?.(d=>setDate(d)),[])
   const close=useCallback(()=>{window.close()},[])
-  return <main className="standalone-settings-host" data-theme={theme} data-color-mode={colorMode} data-material="solid">
+  return <main className="standalone-settings-host" data-theme={theme} data-color-mode={colorMode} data-material={frosted?'frosted':'solid'}>
     <Suspense fallback={null}><SettingsWindow standalone date={date} close={close}/></Suspense>
   </main>
 }

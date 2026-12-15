@@ -7,10 +7,16 @@ from desktop_preferences import (
     COMPACT_DENSITIES,
     DEFAULT_APPEARANCE_MODE,
     DEFAULT_COMPACT_DENSITY,
+    DEFAULT_MATERIAL,
     DEFAULT_THEME_NAME,
+    INITIAL_DESKTOP_PREFERENCES,
+    INITIAL_THEME_NAME,
     LEGACY_COMPACT_DENSITY,
+    LEGACY_MATERIAL,
+    MATERIALS,
     normalize_appearance_mode,
     normalize_compact_density,
+    normalize_material,
     normalize_stored_theme_name,
 )
 from desktop_calendar.ui.ui_theme import ACTIVE_THEMES, THEMES, get_theme, normalize_theme_name
@@ -28,6 +34,19 @@ class ThemeRegistryTests(unittest.TestCase):
         self.assertEqual(tuple(ACTIVE_THEMES), ("modern", "slate"))
         self.assertEqual(set(THEMES) - set(ACTIVE_THEMES), set(ARCHIVED_THEME_FALLBACKS))
         self.assertEqual(DEFAULT_THEME_NAME, "modern")
+        self.assertEqual(INITIAL_THEME_NAME, "slate")
+        self.assertEqual(MATERIALS, ("solid", "frosted"))
+        self.assertEqual(DEFAULT_MATERIAL, "frosted")
+        self.assertEqual(LEGACY_MATERIAL, "solid")
+        self.assertEqual(INITIAL_DESKTOP_PREFERENCES, {
+            "theme": "slate",
+            "appearance_mode": "light",
+            "compact_density": "compact",
+            "material": "frosted",
+        })
+        self.assertEqual(normalize_material("frosted"), "frosted")
+        for invalid_mat in ("mica", "", None, [], 1):
+            self.assertEqual(normalize_material(invalid_mat), "solid")
         self.assertEqual({name: THEMES[name].display_name for name in ARCHIVED_THEME_FALLBACKS},
                          {"aero": "Windows 7 Glass", "paper": "Paper", "frutiger": "Frutiger Aero"})
 
@@ -137,7 +156,7 @@ class ThemeRegistryTests(unittest.TestCase):
         from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
 
         self.assertEqual(COMPACT_DENSITIES, ("compact", "standard", "spacious"))
-        self.assertEqual(DEFAULT_COMPACT_DENSITY, "standard")
+        self.assertEqual(DEFAULT_COMPACT_DENSITY, "compact")
         self.assertEqual(LEGACY_COMPACT_DENSITY, "compact")
         for density in COMPACT_DENSITIES:
             self.assertEqual(normalize_compact_density(density), density)

@@ -199,7 +199,7 @@ test('preload live appearance mirror survives unmounted React and cleans system 
   assert.equal(doc.documentElement.dataset.density,'spacious')
   assert.equal(worlds.calendarSettings.systemColorMode(),'dark')
 
-  // Global client must NOT attach data-density to root documentElement
+  // Global client must NOT attach data-density to root documentElement; Settings and Agent DO apply data-material
   const globalDoc={documentElement:{dataset:{}}}
   vm.runInNewContext(read('bridge-preload.js'),{
     document:globalDoc,
@@ -207,6 +207,21 @@ test('preload live appearance mirror survives unmounted React and cleans system 
     require:id=>id==='electron'?({app:{isPackaged:true},ipcRenderer:new EventEmitter(),contextBridge:{exposeInMainWorld(){}}}):require(id)
   })
   assert.equal(globalDoc.documentElement.dataset.density,undefined)
+
+  for(const clientFlag of ['--settings-client','--agent-client']){
+    const cElectron={app:{isPackaged:true},ipcRenderer:new EventEmitter(),contextBridge:{exposeInMainWorld(){}}}
+    const cDoc={documentElement:{dataset:{}}}
+    vm.runInNewContext(read('bridge-preload.js'),{
+      document:cDoc,
+      process:{argv:['--calendar-product',clientFlag,'--initial-theme=slate','--initial-appearance-mode=light','--initial-color-mode=light','--initial-system-mode=light','--initial-material=frosted']},
+      require:id=>id==='electron'?cElectron:require(id)
+    })
+    assert.equal(cDoc.documentElement.dataset.material,'frosted',clientFlag+' should start frosted')
+    cElectron.ipcRenderer.emit('calendar-material',{},'unsupported')
+    assert.equal(cDoc.documentElement.dataset.material,'solid',clientFlag+' must fall back to solid')
+    cElectron.ipcRenderer.emit('calendar-material',{},'frosted')
+    assert.equal(cDoc.documentElement.dataset.material,'frosted',clientFlag+' recovers frosted')
+  }
 
   // Subscribe & unsubscribe verifies cleanup drops callbacks cleanly
   const seen=[]
@@ -247,9 +262,10 @@ test('independent settings and chat windows defer show until ready-to-show and r
       this.shown=0
       this.focused=0
       this.bgCalls=[]
+      this.sent=[]
       this.destroyed=false
       this.menuRemoved=false
-      this.webContents=Object.assign(new EventEmitter(),{setWindowOpenHandler(){},on(){},send(){}})
+      this.webContents=Object.assign(new EventEmitter(),{setWindowOpenHandler(){},send:(ch,v)=>this.sent.push([ch,v])})
       created.push(this)
     }
     isDestroyed(){return this.destroyed}
@@ -263,7 +279,7 @@ test('independent settings and chat windows defer show until ready-to-show and r
   const handlers=new Map()
   const electron={app:{isPackaged:false},BrowserWindow:MockWindow,ipcMain:{handle:(n,h)=>handlers.set(n,h)}}
   let appState={theme:'slate',appearanceMode:'dark',colorMode:'dark',systemColorMode:'light',backgroundColor:'#141c2b'}
-  let closing=false
+  let closing=false, matState='frosted', auxSyncs=0
   const mod={exports:{}}
   class MockBridge extends EventEmitter{online=true;async request(method){return method} async stop(){}}
   vm.runInNewContext(read('bridge-panel.js'),{
@@ -272,6 +288,8 @@ test('independent settings and chat windows defer show until ready-to-show and r
   })
   const panel=mod.exports.bridgePanel(dir,undefined,true,{
     windowAppearance:()=>appState,
+    materialState:()=>matState,
+    syncAuxiliaryMaterial:()=>{auxSyncs++},
     isClosing:()=>closing
   })
   t.after(()=>panel.stop())
@@ -288,6 +306,12 @@ test('independent settings and chat windows defer show until ready-to-show and r
   assert.equal(sWin.opts.show,false)
   assert.equal(sWin.opts.backgroundColor,'#141c2b')
   assert.ok(sWin.opts.webPreferences.additionalArguments.includes('--initial-color-mode=dark'))
+  assert.ok(sWin.opts.webPreferences.additionalArguments.includes('--initial-material=frosted'))
+  assert.equal(auxSyncs,1)
+  assert.equal(panel.auxiliaryWindows().length,1)
+  assert.equal(panel.auxiliaryWindows()[0],sWin)
+  sWin.webContents.emit('did-finish-load')
+  assert.deepEqual(sWin.sent,[['calendar-material','frosted']])
   assert.equal(sWin.shown,0)
   sWin.emit('ready-to-show')
   assert.equal(sWin.shown,1)
@@ -300,12 +324,17 @@ test('independent settings and chat windows defer show until ready-to-show and r
   // Recreate after close picks up updated appearance background
   sWin.destroyed=true
   sWin.emit('closed')
+  assert.equal(auxSyncs,2)
+  assert.equal(panel.auxiliaryWindows().length,0)
   appState={theme:'modern',appearanceMode:'light',colorMode:'light',systemColorMode:'light',backgroundColor:'#f3f1ec'}
+  matState='solid'
   panel.openSettings('2026-12-14')
   assert.equal(created[1].opts.backgroundColor,'#f3f1ec')
+  assert.ok(created[1].opts.webPreferences.additionalArguments.includes('--initial-material=solid'))
   created[1].emit('ready-to-show')
 
   // Early hide before ready-to-show suppresses delayed show
+  matState='frosted'
   panel.openChat('session_1234567890abcdef')
   const cWin=created[2]
   assert.equal(cWin.opts.title,'日历 AI 助理 · 桌面月历')
@@ -314,6 +343,10 @@ test('independent settings and chat windows defer show until ready-to-show and r
   assert.equal(cWin.opts.minHeight,480)
   assert.equal(cWin.opts.autoHideMenuBar,true)
   assert.equal(cWin.menuRemoved,true)
+  assert.ok(cWin.opts.webPreferences.additionalArguments.includes('--initial-material=frosted'))
+  cWin.webContents.emit('did-finish-load')
+  assert.deepEqual(cWin.sent,[['calendar-material','frosted']])
+  assert.equal(panel.auxiliaryWindows().length,2)
   cWin.emit('hide')
   cWin.emit('ready-to-show')
   assert.equal(cWin.shown,0)

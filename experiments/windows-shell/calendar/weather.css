@@ -357,11 +357,38 @@
 }
 
 /* ==========================================================================
-   Frosted Material Layer — Header Weather Capsule
+   Frosted Material Layer — Header Weather Capsule & Standalone Weather Card
    ========================================================================== */
 [data-theme][data-color-mode][data-material="frosted"].compact .weather-capsule,
 [data-theme][data-color-mode][data-material="frosted"].workspace .weather-capsule {
   background: var(--frosted-control);
   border-color: var(--frosted-card-border);
   box-shadow: var(--frosted-card-shadow);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .weather-setup-panel,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .weather-live-summary,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .weather-readonly-note,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .weather-empty-candidates {
+  background: var(--frosted-control-subtle);
+  border-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .weather-candidate-item {
+  background: var(--frosted-control);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .weather-candidate-item:hover:not(:disabled) {
+  background: var(--frosted-card-hover);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .weather-candidate-item[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent-soft) 88%, transparent);
+  border-color: var(--accent);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .weather-attribution {
+  border-top-color: var(--frosted-chrome-border);
 }

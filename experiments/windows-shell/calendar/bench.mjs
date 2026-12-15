@@ -119,7 +119,7 @@ async function one(count){
       `})
     }
     if(compact){
-      await send('Emulation.setDeviceMetricsOverride',{width:420,height:560,deviceScaleFactor:1.5,mobile:false})
+      await send('Emulation.setDeviceMetricsOverride',{width:372,height:560,deviceScaleFactor:1.5,mobile:false})
       await send('Page.addScriptToEvaluateOnNewDocument',{source:'window.compactShell={act(){},onLayer(){return ()=>{}}}'})
     }
     if(globalView){
@@ -144,14 +144,14 @@ async function one(count){
       assert.ok(timelineRows<=32)
       if(settings){
         await press('设置');await until("!!document.querySelector('dialog select[name=appearance_mode]')")
-        assert.equal(await evaluate("document.querySelector('dialog select[name=compact_density]')?.value"),'standard')
+        assert.equal(await evaluate("document.querySelector('dialog select[name=compact_density]')?.value"),'compact')
         assert.equal(await evaluate("document.documentElement.dataset.density"),undefined)
         await evaluate("window.calendarMutations=0;window.observer=new MutationObserver(rs=>calendarMutations+=rs.length);observer.observe(document.querySelector('.work-center'),{subtree:true,childList:true,characterData:true,attributes:true});true")
         const base=calls.length
-        await evaluate("(()=>{const s=document.querySelector('dialog select[name=compact_density]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'compact');s.dispatchEvent(new Event('change',{bubbles:true}))})()")
-        await until("document.querySelector('dialog select[name=compact_density]')?.value==='compact'")
+        await evaluate("(()=>{const s=document.querySelector('dialog select[name=compact_density]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'standard');s.dispatchEvent(new Event('change',{bubbles:true}))})()")
+        await until("document.querySelector('dialog select[name=compact_density]')?.value==='standard'")
         assert.equal(await evaluate("document.documentElement.dataset.density"),undefined)
-        assert.equal((await bridge.request('appearanceState')).compact_density,'compact')
+        assert.equal((await bridge.request('appearanceState')).compact_density,'standard')
         await evaluate("(()=>{const s=document.querySelector('dialog select[name=compact_density]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'spacious');s.dispatchEvent(new Event('change',{bubbles:true}))})()")
         await until("document.querySelector('dialog select[name=compact_density]')?.value==='spacious'")
         await evaluate("(()=>{const s=document.querySelector('dialog select[name=appearance_mode]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'dark');s.dispatchEvent(new Event('change',{bubbles:true}))})()")
@@ -306,15 +306,15 @@ async function one(count){
         const afterCalendarCalls=calls.filter(m=>['renderMonth','renderEvent','compactInfo','workspace'].includes(m)).length
         assert.equal(afterCalendarCalls,beforeCalendarCalls,`density switch ${target} triggered calendar IPC`)
       }
-      assert.equal(await evaluate("document.querySelector('main').dataset.density"),'standard')
+      assert.equal(await evaluate("document.querySelector('main').dataset.density"),'compact')
       for(const [density,width] of DENSITIES){
         await setDensity(density)
         await checkSize(width,756)
       }
-      assert.equal(await theme(),'#4d5bce')
-      await evaluate("document.querySelector('.window-menu summary').click(); document.querySelector('.window-menu button').click()")
-      await until("document.querySelector('main').dataset.theme==='slate'")
       assert.equal(await theme(),'#4f46e5')
+      await evaluate("document.querySelector('.window-menu summary').click(); document.querySelector('.window-menu button').click()")
+      await until("document.querySelector('main').dataset.theme==='modern'")
+      assert.equal(await theme(),'#4d5bce')
       await evaluate("document.querySelector('.window-menu summary').click();document.querySelector('.agenda-toggle').click()")
       await until("!document.querySelector('.agenda')")
       for(const [density,width] of DENSITIES){
@@ -324,8 +324,8 @@ async function one(count){
       assert.ok(await evaluate("!!document.querySelector('form input')"))
       await evaluate("document.querySelector('.agenda-toggle').click()")
       await until("!!document.querySelector('.agenda')")
-      await setDensity('standard')
-      await checkSize(420,756)
+      await setDensity('compact')
+      await checkSize(372,756)
       assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"))
     }else await evaluate(`(()=>{const el=document.querySelector('input[type=month]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'2026-08');el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))})()`)
     await until("document.querySelector('h1').textContent.includes('08') && document.querySelectorAll('.day').length===42")

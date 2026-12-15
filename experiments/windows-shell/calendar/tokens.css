@@ -799,13 +799,13 @@ select optgroup {
   margin: 3px 4px;
 }
 
-/* Main publishes the actual material. Keep auxiliary windows opaque. */
+/* Main publishes the actual material. Calendar, Settings, and Standalone AI windows consume Frosted; modal dialogs stay opaque. */
 html[data-material="frosted"],
 html[data-material="frosted"] body,
 html[data-material="frosted"] #root {
   background: transparent !important;
 }
-html[data-material="frosted"] main:is(.compact,.workspace)[data-material="frosted"] {
+html[data-material="frosted"] main:is(.compact,.workspace,.standalone-settings-host)[data-material="frosted"] {
   background: var(--surface-shell-effective) !important;
   border-color: var(--frosted-window-border);
   box-shadow: var(--material-inner-highlight);

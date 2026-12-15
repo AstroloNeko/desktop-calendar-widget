@@ -2,15 +2,32 @@
 
 ACTIVE_THEME_NAMES = ('modern', 'slate')
 DEFAULT_THEME_NAME = 'modern'
+INITIAL_THEME_NAME = 'slate'
 APPEARANCE_MODES = ('light', 'dark', 'system')
 DEFAULT_APPEARANCE_MODE = 'light'
 COMPACT_DENSITIES = ('compact', 'standard', 'spacious')
-DEFAULT_COMPACT_DENSITY = 'standard'
+DEFAULT_COMPACT_DENSITY = 'compact'
 LEGACY_COMPACT_DENSITY = 'compact'
+MATERIALS = ('solid', 'frosted')
+DEFAULT_MATERIAL = 'frosted'
+LEGACY_MATERIAL = 'solid'
+INITIAL_DESKTOP_PREFERENCES = {
+    'theme': INITIAL_THEME_NAME,
+    'appearance_mode': DEFAULT_APPEARANCE_MODE,
+    'compact_density': DEFAULT_COMPACT_DENSITY,
+    'material': DEFAULT_MATERIAL,
+}
 LEGACY_THEME_ALIASES = {'win7_aero': 'aero', 'gemini_reviewing': 'slate'}
 # Glass, Paper and Frutiger Aero all have light content surfaces.
 ARCHIVED_THEME_FALLBACKS = dict.fromkeys(('aero', 'paper', 'frutiger'), DEFAULT_THEME_NAME)
 SQLITE_UPGRADE_DECLINED = '.sqlite-upgrade-declined'
+
+
+def normalize_material(value: object, *, default: str = LEGACY_MATERIAL) -> str:
+    """Return a valid window material without mutating stored data."""
+    if isinstance(value, str) and value in MATERIALS:
+        return value
+    return default
 
 
 def normalize_appearance_mode(value: object) -> str:

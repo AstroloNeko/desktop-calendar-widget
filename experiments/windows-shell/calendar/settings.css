@@ -1962,3 +1962,158 @@ main.standalone-settings-host {
   border-color: var(--urgent-border);
   color: var(--urgent-fg);
 }
+
+/* ==========================================================================
+   Frosted Material Layer — Standalone Settings Window Only (v0.16.0)
+   Modal <dialog className="settings-center"> remains 100% opaque Solid.
+   Zero backdrop-filter, zero persistent CSS animations.
+   ========================================================================== */
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] {
+  background: transparent;
+  border-color: var(--frosted-window-border);
+  box-shadow: var(--material-inner-highlight);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .settings-main {
+  background: transparent;
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .settings-header {
+  background: var(--frosted-chrome);
+  border-bottom-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .settings-footer {
+  background: var(--frosted-chrome);
+  border-top-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .settings-sidebar {
+  background: var(--frosted-sidebar);
+  border-right-color: var(--frosted-chrome-border);
+  border-bottom-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .settings-sidebar .settings-nav-item:hover:not(:disabled) {
+  background: var(--frosted-hover);
+}
+
+[data-theme="modern"][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .settings-sidebar .settings-nav-item[aria-pressed="true"],
+[data-theme="modern"][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .settings-sidebar .settings-nav-item[aria-pressed="true"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-soft) 84%, transparent);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .settings-sidebar .settings-nav-item[aria-pressed="true"],
+[data-theme="slate"][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .settings-sidebar .settings-nav-item[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--frosted-card-hover);
+  border-color: var(--frosted-card-border);
+  box-shadow: var(--frosted-card-shadow);
+  color: var(--accent-text);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .settings-page-head,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .bento-divider,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .bento-details-body,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .delivery-results {
+  border-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .bento-card {
+  background: var(--frosted-card);
+  border-color: var(--frosted-card-border);
+  box-shadow: var(--frosted-card-shadow);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .bento-card.danger-zone-card {
+  border-color: var(--danger-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .theme-preview-card {
+  background: var(--frosted-control-subtle);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .theme-preview-card:hover:not(:disabled) {
+  background: var(--frosted-card);
+  border-color: var(--border-control-hover);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .theme-preview-card[aria-pressed="true"] {
+  background: var(--frosted-card-hover);
+  border-color: var(--accent);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .brief-slot-box,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .brief-preview-box,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .delivery-row:not([data-tone="danger"]),
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .history-row,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .security-hint,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .metric-tile:not([data-tone]),
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .release-notes,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .reminder-table-wrap,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .reminder-table th,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .help-list code,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .material-status-note:not([data-state="frosted"]):not([data-state="fallback"]) {
+  background: var(--frosted-control-subtle);
+  border-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .status-pill:not([data-tone="ok"]):not([data-tone="accent"]):not([data-tone="warn"]):not([data-tone="danger"]),
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .date-mark-chip:not([data-kind]) {
+  background: var(--frosted-control);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .remote-enable-toggle,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .btn-secondary,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .dialog-close,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .date-pill-btn:not([aria-pressed="true"]) {
+  background: var(--frosted-control);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .remote-enable-toggle:hover,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .btn-secondary:hover:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .dialog-close:hover:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .date-pill-btn:not([aria-pressed="true"]):hover:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .bento-details-summary:hover {
+  background: var(--frosted-card-hover);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .btn-secondary:active:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .dialog-close:active:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .date-pill-btn:active:not(:disabled) {
+  background: var(--frosted-pressed);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .setting-input:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .setting-select:not(:disabled) {
+  background: var(--frosted-input);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .setting-input:hover:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .setting-select:hover:not(:disabled) {
+  background: var(--frosted-card-hover);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .setting-input:focus,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .setting-select:focus {
+  background: var(--surface-input);
+  border-color: var(--accent);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .setting-input:disabled,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .setting-select:disabled {
+  background: var(--frosted-control-subtle);
+  border-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .setting-select option,
+[data-theme][data-color-mode][data-material="frosted"].standalone-settings-host .settings-center[data-standalone="true"] .setting-select optgroup {
+  background: var(--surface-popover);
+  color: var(--text-primary);
+}

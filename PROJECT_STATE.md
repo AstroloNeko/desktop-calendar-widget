@@ -8,6 +8,20 @@
 
 v1.0.0 改为主动式个人时间管理系统愿景，精确时段、智能排期和账户与本地优先同步仅作规划。允许后续 0.x 版本。下文早期版本建议以[最新路线图](ROADMAP.md)为准。
 
+## v0.16.0 Frosted 默认体验与设置/独立 AI 适配（Neon）· 2026-12-15（待人工实机验收）
+
+在 `640ecf5` 基线上完成首装默认外观切换、设置中心「天气」独立二级菜单拆分，以及独立设置中心与独立 AI 助理窗口 Frosted（Acrylic）原生与前端适配，未新增第三方依赖、未改 SQLite Schema v1 与 12 条数据安全不变量、未改正式版本号 `v0.15.0` 与用户原有 `.gitignore`：
+
+- **新安装首次启动默认外观**：[desktop_preferences.py](desktop_preferences.py)、[bridge_settings.py](desktop_calendar/bridge_settings.py) 与 [calendar_storage_lifecycle.py](desktop_calendar/storage/calendar_storage_lifecycle.py) 保持旧档案/迁移档案/废弃主题兼容回退 `modern + solid + light + compact` 不变；仅在全新 revision-0 数据库初始化（`_initialize_desktop`）时写入 `INITIAL_DESKTOP_PREFERENCES`（`slate + frosted + light + compact` 372 DIP）。不支持原生 Acrylic 的系统仍按既有策略失败闭合回退为 `solid`。
+- **设置中心拆分「天气」平级菜单**：[icons.tsx](experiments/windows-shell/calendar/icons.tsx) 新增 `SunIcon`，[settings.tsx](experiments/windows-shell/calendar/settings.tsx) 将 `WeatherSettingsCard` 从「外观」拆出为紧邻「外观」的平级导航页「天气」（即时生效、无无关「应用修改」提交按钮），并将「主窗口材质」更名为「窗口材质」。
+- **独立设置中心与独立 AI 助理 Frosted 适配**：扩展 [window-material.js](experiments/windows-shell/window-material.js)、[bridge-panel.js](experiments/windows-shell/bridge-panel.js)、[main.js](experiments/windows-shell/main.js)、[bridge-preload.js](experiments/windows-shell/bridge-preload.js) 与 [app.tsx](experiments/windows-shell/calendar/app.tsx)，使独立 `--settings-client` 与 `--agent-client` 共享原生 Acrylic 生命周期并保持辅助窗口独立不透明度 `1`（切回 Solid 时主窗恢复原透明度、辅助窗恢复 `1`，在途探测销毁安全忽略）。[tokens.css](experiments/windows-shell/calendar/tokens.css)、[settings.css](experiments/windows-shell/calendar/settings.css)、[weather.css](experiments/windows-shell/calendar/weather.css) 与 [chat.css](experiments/windows-shell/calendar/chat.css) 为两个独立窗口补齐四象限 Frosted 视觉层次（零 `backdrop-filter`，模态 `<dialog>` 设置框、`select option` 与浮层仍保持 100% 不透明 Solid）。
+- **离线验证记录（冻结前源码测试全绿，仅 `chat.css` 末次补充 `.standalone-chat-host` 固定尺寸规则后复跑 `vite build`、`capture_frosted.mjs` 与 `vite build --mode product`）**：
+  - Python 定向（`test_ui_theme.py`、`test_desktop_storage_startup.py`、`test_bridge_runtime.py`）：**66/66 通过**（9.653 s）；
+  - Electron/Bridge Node 定向：`test-window-material.js`（4/4）+ `test-bridge-modes.js`（10/10）+ `test-product-main.js`（7/7）**21/21 通过**，`test-settings.js` **7/7 通过**；
+  - 前端校验：`tsc --noEmit` 通过，`model` / `workspace-model` / `quick-add` / `memo-client` / `weather-client.test.mjs` **28/28 通过**，`tailwind.test.mjs` **3/3 通过**，`bench.mjs --compact 100` 与 `--settings 100` 通过（0 无关日历查询/DOM 变更/泄漏监听）；
+  - headless Chrome 审计（[capture_frosted.mjs](build/m3-3c-frosted/capture_frosted.mjs) / [visual-metrics.json](build/m3-3c-frosted/visual-metrics.json)）：`ok: true`，Compact / Global / 独立设置中心（含「天气」页）/ 独立 AI 助理四象限极黑极白对比度最低 **4.83:1**，`backdropFilterCount=0`，Solid 回退 `mainAlpha=1`。
+  - 已最后执行 `vite build --mode product`（53 modules，454 ms）供 [启动开发版.bat](启动开发版.bat) 实机验收使用。未执行 Python 全量 L3 与真实桌面窗口交互。
+
 ## v0.16.0 Frosted 视觉适配（Neon）· 2026-12-15（交付时待验，现人工视觉通过）
 
 Neon 从 Astra 检查点 `0ed9114` 接管完成 **v0.16.0 Experience Revolution Frosted 视觉适配**，严格限定在纯前端样式、设置状态展示与视觉测试契约范围：修改 [tokens.css](experiments/windows-shell/calendar/tokens.css)、[compact.css](experiments/windows-shell/calendar/compact.css)、[workspace.css](experiments/windows-shell/calendar/workspace.css)、[schedule.css](experiments/windows-shell/calendar/schedule.css)、[memo-panel.css](experiments/windows-shell/calendar/memo-panel.css)、[quick-add.css](experiments/windows-shell/calendar/quick-add.css)、[weather.css](experiments/windows-shell/calendar/weather.css)、[chat.css](experiments/windows-shell/calendar/chat.css)、[settings.tsx](experiments/windows-shell/calendar/settings.tsx)（仅 `.material-status-note` 与 `data-state` 纯展示属性）、[settings.css](experiments/windows-shell/calendar/settings.css) 与 [tailwind.test.mjs](experiments/windows-shell/calendar/tailwind.test.mjs)。未修改任何 Python 模块、SQLite Schema、Electron Main / `window-material.js`、Preload / Bridge、正式版本号 `v0.15.0` 或用户原有 `.gitignore`。

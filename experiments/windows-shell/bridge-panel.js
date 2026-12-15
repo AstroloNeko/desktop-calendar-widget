@@ -45,6 +45,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       '--initial-appearance-mode=' + state.appearanceMode,
       '--initial-color-mode=' + state.colorMode,
       '--initial-system-mode=' + state.systemColorMode,
+      '--initial-material=' + (shellSettings?.materialState?.() ?? 'solid'),
     ]
   }
   function setChildBgIfChanged(win, bg) {
@@ -324,12 +325,13 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       webPreferences:{preload:path.join(__dirname,'bridge-preload.js'),sandbox:true,
         contextIsolation:true,nodeIntegration:false,additionalArguments:[preloadMode,'--settings-client',...(date?['--settings-date='+date]:[]),...(batch?['--reminder-batch='+batch]:[]),...appearanceArgs(appState)]}})
     bgCache.set(settingsWindow,bg)
+    shellSettings?.syncAuxiliaryMaterial?.()
     settingsWindow.webContents.on('did-finish-load',()=>{
       settingsWindow?.webContents.send('calendar-material',shellSettings?.materialState?.()??'solid')
     })
     settingsWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}))
     settingsWindow.webContents.on('will-navigate',event=>event.preventDefault())
-    settingsWindow.on('closed',()=>{cancelSettingsReveal?.();cancelSettingsReveal=null;settingsWindow=null})
+    settingsWindow.on('closed',()=>{cancelSettingsReveal?.();cancelSettingsReveal=null;settingsWindow=null;shellSettings?.syncAuxiliaryMaterial?.()})
     cancelSettingsReveal = revealWhenReady(settingsWindow)
     settingsWindow.loadFile(calendarFile)
   }
@@ -342,9 +344,13 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
           contextIsolation:true,nodeIntegration:false,additionalArguments:[preloadMode,'--agent-client',...(sid?['--agent-session='+sid]:[]),...appearanceArgs(appState)]}})
       chatWindow.removeMenu?.()
       bgCache.set(chatWindow,bg)
+      shellSettings?.syncAuxiliaryMaterial?.()
+      chatWindow.webContents.on('did-finish-load',()=>{
+        chatWindow?.webContents.send('calendar-material',shellSettings?.materialState?.()??'solid')
+      })
       chatWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}))
       chatWindow.webContents.on('will-navigate',event=>event.preventDefault())
-      chatWindow.on('closed',()=>{cancelChatReveal?.();cancelChatReveal=null;chatWindow=null})
+      chatWindow.on('closed',()=>{cancelChatReveal?.();cancelChatReveal=null;chatWindow=null;shellSettings?.syncAuxiliaryMaterial?.()})
       cancelChatReveal = revealWhenReady(chatWindow)
       chatWindow.loadFile(calendarFile)
     }
@@ -362,6 +368,15 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
     syncWindowBackgrounds(bg) {
       setChildBgIfChanged(settingsWindow, bg)
       setChildBgIfChanged(chatWindow, bg)
+    },
+    auxiliaryWindows() {
+      return [settingsWindow, chatWindow].filter(w => w && !w.isDestroyed())
+    },
+    setChildBackground(win, bg) {
+      setChildBgIfChanged(win, bg)
+    },
+    windowRole(win) {
+      return win === settingsWindow ? 'settings' : win === chatWindow ? 'chat' : 'auxiliary'
     },
     publishMaterial(value) { publish('calendar-material',value) },
     publishSystemColorMode(mode) {

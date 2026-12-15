@@ -831,14 +831,18 @@ class BridgeTests(unittest.TestCase):
     def test_material_is_independent_of_opacity_and_projections(self):
         runtime = self.open()
         state = runtime.request('settingsState', {})
-        self.assertEqual(state['appearance']['material'], 'solid')
+        self.assertEqual(
+            (state['appearance']['theme'], state['appearance']['material'],
+             state['appearance']['appearance_mode'], state['appearance']['compact_density']),
+            ('slate', 'frosted', 'light', 'compact'),
+        )
         month = {'date': '2026-12-01', 'page': '0'}
         runtime.request('renderMonth', month)
         for value in ['mica', None, True, {}]:
             with self.assertRaises(ValueError):
                 runtime.request('saveAppearance', {'version': state['version'],
                     'payload': json.dumps({'material': value})})
-        for patch in [{'opacity': .92}, {'material': 'frosted'}, {'theme': 'slate'}]:
+        for patch in [{'opacity': .92}, {'material': 'solid'}, {'theme': 'modern'}, {'material': 'frosted'}]:
             state = runtime.request('saveAppearance', {'version': state['version'],
                 'payload': json.dumps(patch)})
             self.assertEqual(self.changes[-1]['type'], 'presentation')
@@ -847,37 +851,37 @@ class BridgeTests(unittest.TestCase):
         runtime.stop()
         reopened = self.open()
         prefs = reopened.request('appearanceState', {})
-        self.assertEqual((prefs['material'], prefs['opacity']), ('frosted', .92))
+        self.assertEqual((prefs['material'], prefs['opacity'], prefs['theme']), ('frosted', .92, 'modern'))
 
     def test_compact_density_validation_persistence_and_zero_projection(self):
         r = self.open()
-        self.assertEqual(r.request('appearanceState', {})['compact_density'], 'standard')
+        self.assertEqual(r.request('appearanceState', {})['compact_density'], 'compact')
         month_before = r.request('renderMonth', {'date': '2026-12-01', 'page': '0'})
         self.assertEqual(month_before['metrics']['projections'], 1)
         ws_before = r.request('workspace', {'date': '2026-12-01', 'mode': 'timeline', 'page': '0', 'filter': 'null'})
         self.assertEqual(ws_before['metrics']['monthBuilds'], 1)
 
         s = r.request('settingsState', {})
-        self.assertEqual(s['appearance']['compact_density'], 'standard')
+        self.assertEqual(s['appearance']['compact_density'], 'compact')
         self.changes.clear()
 
-        saved_compact = r.request('saveAppearance', {
+        saved_standard = r.request('saveAppearance', {
             'version': s['version'],
-            'payload': json.dumps({'compact_density': 'compact'}),
+            'payload': json.dumps({'compact_density': 'standard'}),
         })
-        self.assertEqual(saved_compact['appearance']['compact_density'], 'compact')
+        self.assertEqual(saved_standard['appearance']['compact_density'], 'standard')
         self.assertEqual(self.changes[-1]['type'], 'presentation')
 
         for invalid in ('wide', 'narrow', None, 420):
             with self.assertRaises(ValueError):
                 r.request('saveAppearance', {
-                    'version': saved_compact['version'],
+                    'version': saved_standard['version'],
                     'payload': json.dumps({'compact_density': invalid}),
                 })
-        self.assertEqual(r.request('appearanceState', {})['compact_density'], 'compact')
+        self.assertEqual(r.request('appearanceState', {})['compact_density'], 'standard')
 
         saved_spacious = r.request('saveAppearance', {
-            'version': saved_compact['version'],
+            'version': saved_standard['version'],
             'payload': json.dumps({'compact_density': 'spacious'}),
         })
         self.assertEqual(saved_spacious['appearance']['compact_density'], 'spacious')

@@ -78,10 +78,22 @@ function layerPayload(target) {
   }
 }
 
+function setManagedBg(win, bg) {
+  if (win === wins.get('compact') || win === wins.get('global')) {
+    setWindowBgIfChanged(win, bg)
+  } else {
+    backendPanel?.setChildBackground?.(win, bg)
+  }
+}
+
 function syncWindowBackgrounds(state = resolveWindowAppearance()) {
   if (appearance && (formalLab || !materialLab) && (appearance.material==='frosted'||(material && material.state!=='solid'))) {
     material ??= require('./window-material').createMaterialController({
-      theme:nativeTheme, windows:wins, background:setWindowBgIfChanged, log,
+      theme:nativeTheme,
+      windows:{values:()=>[...wins.values(), ...(backendPanel?.auxiliaryWindows?.()??[])]},
+      background:setManagedBg,
+      opacityFor:(win,opacity)=>win===wins.get('compact')||win===wins.get('global')?opacity:1,
+      log,
       verify:win=>sample(win,'material','acrylic'),
       publish:value=>{
         log('material',{value})
@@ -89,8 +101,10 @@ function syncWindowBackgrounds(state = resolveWindowAppearance()) {
       }
     })
     material.apply(appearance,state.backgroundColor)
-  } else for (const win of wins.values()) setWindowBgIfChanged(win, state.backgroundColor)
-  backendPanel?.syncWindowBackgrounds?.(state.backgroundColor)
+  } else {
+    for (const win of wins.values()) setWindowBgIfChanged(win, state.backgroundColor)
+    backendPanel?.syncWindowBackgrounds?.(state.backgroundColor)
+  }
 }
 
 function syncNativeThemeSource(mode, { broadcastSystem = true, prevMode } = {}) {
@@ -202,6 +216,7 @@ const shellSettings={
   installUpdate,
   isClosing:()=>closing,
   materialState:()=>material?.state??'solid',
+  syncAuxiliaryMaterial:()=>{if(appearance)syncWindowBackgrounds()},
   windowAppearance:()=>resolveWindowAppearance(),
   seedAppearance(prefs){
     appearance=prefs
@@ -305,7 +320,7 @@ async function probe(win, action, reason, requestedAt) {
   if (closing || win.isDestroyed()) return
   const bounds = win.getBounds()
   const display = screen.getDisplayMatching(bounds)
-  const state = { requestedAt, reason, action, window: win === wins.get('compact') ? 'compact' : 'global',
+  const state = { requestedAt, reason, action, window: win === wins.get('compact') ? 'compact' : win === wins.get('global') ? 'global' : backendPanel?.windowRole?.(win) || 'auxiliary',
     hwnd, focused: win.isFocused(), visible: win.isVisible(), minimized: win.isMinimized(),
     boundsDIP: bounds, positionPx: screen.dipToScreenPoint({ x: bounds.x, y: bounds.y }),
     display: display.id, scale: display.scaleFactor, alwaysOnTop: win.isAlwaysOnTop(), autoLower, native }

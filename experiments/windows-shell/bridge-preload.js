@@ -51,8 +51,9 @@ const normTheme=v=>v==='slate'||v==='gemini_reviewing'?'slate':'modern'
 const normMode=v=>v==='dark'||v==='system'?v:'light'
 const normColor=v=>v==='dark'?'dark':'light'
 const normDensity=v=>(v==='compact'||v==='standard'||v==='spacious')?v:'compact'
-const calendarSurface=isCompactClient||process.argv.includes('--global-client')
-let materialState='solid'
+const normMaterial=v=>['solid','frosted','unsupported','failed'].includes(v)?v:'solid'
+const frostedSurface=isCompactClient||process.argv.includes('--global-client')||process.argv.includes('--settings-client')||process.argv.includes('--agent-client')
+let materialState=normMaterial(readArg('--initial-material='))
 const materialListeners=new Set()
 ipcRenderer.on('calendar-material',(_event,value)=>{
   if(!['solid','frosted','unsupported','failed'].includes(value)||value===materialState)return
@@ -75,7 +76,7 @@ function applyHintToRoot(){
     if(!root)return
     root.dataset.theme=liveHint.theme
     root.dataset.colorMode=liveHint.color_mode
-    root.dataset.material=calendarSurface&&materialState==='frosted'?'frosted':'solid'
+    root.dataset.material=frostedSurface&&materialState==='frosted'?'frosted':'solid'
     if(isCompactClient)root.dataset.density=liveHint.compact_density
   }
   if(document.documentElement)apply()

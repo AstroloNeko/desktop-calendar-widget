@@ -32,14 +32,16 @@ import {
   ShieldCheckIcon,
   SmartphoneIcon,
   SparklesIcon,
+  SunIcon,
   UploadIcon,
 } from './icons'
 
-const TABS=['外观','快捷键','日期','提醒','AI','远程','数据','帮助'] as const
+const TABS=['外观','天气','快捷键','日期','提醒','AI','远程','数据','帮助'] as const
 type TabId=(typeof TABS)[number]
 
 const TAB_META:Record<TabId,{title:string;desc:string;Icon:ComponentType<{size?:number;className?:string}>}>={
   外观:{title:'外观与窗口',desc:'修改下方任意选项都会实时预览并立即生效，无需关闭设置窗口。',Icon:PaletteIcon},
+  天气:{title:'天气胶囊',desc:'配置 Compact 与 Global 顶栏的实况天气胶囊与所在城市，开关与城市变更实时生效。',Icon:SunIcon},
   快捷键:{title:'快捷键',desc:'配置全局呼出快捷键与应用内本地操作快捷键，点击右下角「应用修改」生效。',Icon:KeyboardIcon},
   日期:{title:'请假与放假管理',desc:'快速为指定日期或连续区间增删请假/假日标记，立即生效并同步到月历与「跳过非工作日」计算。',Icon:CalendarGridIcon},
   提醒:{title:'提醒与简报',desc:'配置日程提醒规则、早晚每日简报、通知通道与调度状态。',Icon:BellIcon},
@@ -426,8 +428,8 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const snoozedCount=reminderRows.filter(r=>r.snoozed).length
   const attentionCount=reminderRows.filter(r=>!r.snoozed&&isAttentionStatus(r.status)).length
   const upcomingCount=Math.max(0,reminderRows.length-snoozedCount-attentionCount)
-  const canSave=Boolean(v&&tab!=='外观'&&tab!=='日期'&&tab!=='数据'&&tab!=='帮助')
-  const instantTab=tab==='外观'||tab==='日期'
+  const canSave=Boolean(v&&tab!=='外观'&&tab!=='天气'&&tab!=='日期'&&tab!=='数据'&&tab!=='帮助')
+  const instantTab=tab==='外观'||tab==='天气'||tab==='日期'
   const currentTheme=normalizeTheme(v?.appearance.theme)
   const currentAppearanceMode=normalizeAppearanceMode(v?.appearance.appearance_mode)
   const resolvedColorMode=resolveColorMode(currentAppearanceMode,systemDark)
@@ -615,7 +617,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                           </select>
                         </label>
                         <label className="setting-row">
-                          <span className="setting-label">主窗口材质</span>
+                          <span className="setting-label">窗口材质</span>
                           <select className="setting-select" name="material" value={v.appearance.material??'solid'}
                             onChange={e=>applyAppearanceNow({material:e.target.value})}>
                             <option value="solid">Solid（纯色）</option>
@@ -694,8 +696,6 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                         </div>
                       </section>
                     </div>
-
-                    <WeatherSettingsCard standalone={standalone}/>
                   </div>
 
                   <div className="settings-section-stack" hidden={tab!=='快捷键'}>
@@ -759,6 +759,12 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                     </section>
                   </div>
                 </>
+              )}
+
+              {tab==='天气'&&(
+                <div className="settings-section-stack">
+                  <WeatherSettingsCard standalone={standalone}/>
+                </div>
               )}
 
               {tab==='日期'&&(

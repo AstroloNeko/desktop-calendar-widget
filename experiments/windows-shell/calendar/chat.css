@@ -36,6 +36,18 @@
   background: var(--bg-window);
 }
 
+main.standalone-chat-host {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg-window);
+}
+
 .agent-chat *,
 .agent-chat *::before,
 .agent-chat *::after {
@@ -1335,61 +1347,137 @@
 }
 
 /* ==========================================================================
-   Frosted Material Layer — Global AI Sidebar Only (Standalone remains Solid)
+   Frosted Material Layer — Global AI Sidebar & Standalone AI Assistant Window
    ========================================================================== */
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat[data-standalone="true"] {
+  background: transparent;
+  border-color: var(--frosted-window-border);
+  box-shadow: var(--material-inner-highlight);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat[data-standalone="true"] .agent-header,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat[data-standalone="true"] .agent-composer {
+  background: var(--frosted-chrome);
+  border-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat[data-standalone="true"] .agent-toolbar {
+  background: var(--frosted-sidebar);
+  border-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat[data-standalone="true"] .agent-pager,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat[data-standalone="true"] .agent-log,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat[data-standalone="true"] .agent-candidates {
+  background: transparent;
+  border-color: var(--frosted-chrome-border);
+}
+
 [data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]),
 [data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-header,
 [data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-toolbar,
 [data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-pager,
 [data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-log,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-candidates,
 [data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-composer {
   background: transparent;
   border-color: var(--frosted-chrome-border);
 }
 
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-status,
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-session-select,
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-btn-quiet,
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-pager-btn,
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-prompt-chip {
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-status[data-tone="neutral"],
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-session-select,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-tool-btn:not([aria-pressed="true"]),
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .dialog-close,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-btn-quiet,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-pager-btn,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-prompt-chip {
   background: var(--frosted-control);
   border-color: var(--frosted-card-border);
 }
 
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-prompt-chip:hover:not(:disabled),
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-btn-quiet:hover:not(:disabled) {
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-tool-btn:not([aria-pressed="true"]):hover:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .dialog-close:hover:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-btn-quiet:hover:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-pager-btn:hover:not(:disabled) {
+  background: var(--frosted-card-hover);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-prompt-chip:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-soft) 88%, transparent);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-session-select:hover:not(:disabled) {
   background: var(--frosted-card-hover);
 }
 
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-empty,
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-log article[data-role="assistant"],
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-card:not([data-destructive="true"]) {
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-session-select:focus {
+  background: var(--surface-input);
+  border-color: var(--accent);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-session-select option,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-session-select optgroup {
+  background: var(--surface-popover);
+  color: var(--text-primary);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-empty,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-log article[data-role="assistant"],
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-card:not([data-destructive="true"]),
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-candidate-btn:not(:disabled) {
   background: var(--frosted-card);
   border-color: var(--frosted-card-border);
   box-shadow: var(--frosted-card-shadow);
 }
 
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-log article[data-role="user"] {
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-candidate-btn:not(:disabled) {
+  border-left: 3px solid var(--accent);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-candidate-btn:hover:not(:disabled) {
+  background: var(--frosted-card-hover);
+  border-color: var(--accent-border);
+  border-left-color: var(--accent);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-log article[data-role="user"] {
   background: color-mix(in srgb, var(--accent-soft) 88%, transparent);
 }
 
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-card[data-destructive="true"] {
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-card[data-destructive="true"] {
   background: color-mix(in srgb, var(--surface-card) 86%, transparent);
   box-shadow: var(--frosted-card-shadow);
 }
 
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-card-lines,
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-card-actions {
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-card:not([data-destructive="true"]) .agent-card-head {
+  background: var(--frosted-control-subtle);
+  border-bottom-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-receipt-row,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-card-lines,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-card-actions {
   background: var(--frosted-control-subtle);
   border-color: var(--frosted-chrome-border);
 }
 
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-input-box {
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-input-box {
   background: var(--frosted-input);
   border-color: var(--frosted-card-border);
 }
 
-[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-input-box:focus-within {
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-input-box:not([data-disabled="true"]):hover:not(:focus-within) {
+  background: var(--frosted-card-hover);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-input-box:focus-within {
   background: var(--frosted-card-hover);
   border-color: var(--accent);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat .agent-input-box[data-disabled="true"] {
+  background: var(--frosted-control-subtle);
 }

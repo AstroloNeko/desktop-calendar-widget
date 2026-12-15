@@ -469,32 +469,49 @@ class DesktopStartupTests(unittest.TestCase):
     def test_compact_density_new_install_vs_legacy_migration(self):
         from contextlib import closing
         import sqlite3
+        from desktop_calendar.bridge_settings import appearance
         from desktop_calendar.storage.calendar_repository import RepositoryConflictError
 
-        # 1. Existing JSON migration retains classic 372 DIP ('compact') width without inflating
+        # 1. Existing JSON migration retains classic modern + solid + light + 372 DIP ('compact') without inflating
         migrated = self.activate()
+        self.assertEqual(appearance(migrated.store)['theme'], 'modern')
+        self.assertEqual(appearance(migrated.store)['material'], 'solid')
+        self.assertEqual(appearance(migrated.store)['appearance_mode'], 'light')
         self.assertEqual(migrated.store.settings['compact_density'], 'compact')
         migrated.close()
 
-        # 2. Fresh install stays at revision 0 while defaulting to 'standard'; pre-existing DB resolves to 'compact'
+        # 2. Fresh install stays at revision 0 while seeding slate + frosted + light + compact;
+        #    pre-existing DB missing those rows resolves to legacy modern + solid + light + compact without rewriting
         with tempfile.TemporaryDirectory() as folder:
             existing_root = Path(folder)
             existing_opts = StartupOptions(existing_root)
             fresh_session = open_desktop_storage(existing_opts)
             self.assertEqual(fresh_session.state['identity']['revision'], 0)
-            self.assertEqual(fresh_session.store.settings['compact_density'], 'standard')
+            fresh_appearance = appearance(fresh_session.store)
+            self.assertEqual(
+                (fresh_appearance['theme'], fresh_appearance['material'],
+                 fresh_appearance['appearance_mode'], fresh_appearance['compact_density']),
+                ('slate', 'frosted', 'light', 'compact'),
+            )
             with self.assertRaises(RepositoryConflictError):
                 fresh_session.store.repository.seed_initial_preferences({'compact_density': 'spacious'})
             db_path = fresh_session.store.data_file
             fresh_session.close()
             with closing(sqlite3.connect(db_path)) as db:
                 with db:
-                    db.execute("DELETE FROM preferences WHERE key='compact_density'")
+                    db.execute("DELETE FROM preferences WHERE key IN ('theme', 'material', 'appearance_mode', 'compact_density')")
             reopened = open_desktop_storage(existing_opts)
             try:
-                self.assertEqual(reopened.store.settings['compact_density'], 'compact')
+                legacy_appearance = appearance(reopened.store)
+                self.assertEqual(
+                    (legacy_appearance['theme'], legacy_appearance['material'],
+                     legacy_appearance['appearance_mode'], legacy_appearance['compact_density']),
+                    ('modern', 'solid', 'light', 'compact'),
+                )
                 with closing(sqlite3.connect(db_path)) as db:
-                    row = db.execute("SELECT value_json FROM preferences WHERE key='compact_density'").fetchone()
-                self.assertIsNone(row)
+                    rows = db.execute(
+                        "SELECT key, value_json FROM preferences WHERE key IN ('theme', 'material', 'appearance_mode', 'compact_density')"
+                    ).fetchall()
+                self.assertEqual(rows, [])
             finally:
                 reopened.close()

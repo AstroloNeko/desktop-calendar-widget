@@ -62,3 +62,61 @@ test('one HWND failure rolls both back, stale probe cannot undo newer choice',as
   await tick()
   assert.equal(controller.state,'frosted')
 })
+test('auxiliary windows attach/close dynamically without re-probing main windows and restore opacity 1',async()=>{
+  const mk=opacity=>({
+    opacity,destroyed:false,
+    isDestroyed(){return this.destroyed},
+    getOpacity(){return this.opacity},
+    setOpacity(v){this.opacity=v},
+    setBackgroundMaterial(v){this.native=v}
+  })
+  const main=[mk(.92),mk(.92)], aux=mk(1), aux2=mk(1)
+  const set=new Set(main)
+  const probed=[], states=[]
+  let failAux2=false
+  const controller=createMaterialController({
+    windows:set, platform:'win32', release:'10.0.22621', theme:{}, log(){},
+    background:(w,bg)=>{w.bg=bg},
+    opacityFor:(w,opacity)=>main.includes(w)?opacity:1,
+    publish:v=>states.push(v),
+    verify:w=>{probed.push(w);return w===aux2&&failAux2?Promise.reject(Error('gone')):ok}
+  })
+
+  controller.apply(prefs,'white')
+  await tick()
+  assert.equal(probed.length,2)
+  assert.equal(controller.state,'frosted')
+
+  // Opening Settings/AI while Frosted is active probes ONLY the new window and restores opacity=1 on Solid
+  set.add(aux)
+  controller.apply(prefs,'white')
+  await tick()
+  assert.deepEqual(probed,[main[0],main[1],aux])
+  assert.equal(aux.native,'acrylic')
+  assert.equal(aux.bg,'#00000000')
+  assert.equal(controller.state,'frosted')
+
+  // Closing aux does not re-probe main pair; toggling back to Solid restores main=.92 and aux=1
+  set.delete(aux)
+  aux.destroyed=true
+  controller.apply(prefs,'white')
+  await tick()
+  assert.equal(probed.length,3)
+
+  set.add(aux2)
+  controller.apply(prefs,'black')
+  await tick()
+  assert.equal(probed.length,4)
+  controller.apply({...prefs,material:'solid'},'black')
+  assert.equal(main[0].opacity,.92)
+  assert.equal(aux2.opacity,1)
+  assert.equal(aux2.native,'none')
+  assert.equal(aux2.bg,'black')
+
+  // Destroyed auxiliary window mid-probe never rolls back healthy main windows
+  failAux2=true
+  controller.apply(prefs,'black',true)
+  aux2.destroyed=true
+  await tick()
+  assert.equal(controller.state,'frosted')
+})
