@@ -2,7 +2,7 @@
 
 [![GitHub release](https://img.shields.io/github/v/release/AstroloNeko/desktop-calendar-widget)](https://github.com/AstroloNeko/desktop-calendar-widget/releases/latest)
 
-[v0.16.0 Experience Revolution 升级说明](docs/releases/v0.16.0.md) · 新版支持浅色、深色、跟随系统和可选 Windows 磨砂材质，提供快捷备忘录和天气胶囊。
+[下载 v0.16.0 Windows x64](https://github.com/AstroloNeko/desktop-calendar-widget/releases/download/v0.16.0/DesktopCalendar-win64.zip) · [Experience Revolution 升级说明](docs/releases/v0.16.0.md) · 新版支持浅色、深色、跟随系统和可选 Windows 磨砂材质，提供快捷备忘录和天气胶囊。
 
 一个轻量的 Windows 桌面月历挂件。平时像经典 Win7 Gadget 一样贴在桌面底层，不挡正常干活的窗口；需要集中整理排期时，可以一键展开成无边框全局视图，管日程、盯 DDL、打习惯卡、收桌面提醒。
 

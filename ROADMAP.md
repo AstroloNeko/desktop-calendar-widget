@@ -1,6 +1,6 @@
 # Desktop Calendar 路线图
 
-## 当前发布目标 · v0.16.0 Experience Revolution
+## 正式版本 · v0.16.0 Experience Revolution
 
 2026-12-15 确认不跳版。交付 M1 基础架构、M2 下一代视觉系统、M3.1 快录增强、M3.2 快捷备忘录、M3.3 天气胶囊及通过正式验收的可选 Frosted。新安装默认 Slate、浅色、Frosted、372 DIP。保留已有偏好，缺失材质的历史档案及不支持 Acrylic 的环境使用 Solid。M3.4 智能排期不纳入本版。[执行顺序与发布门禁](docs/development/v0.16.0-plan.md)。
 
@@ -37,7 +37,7 @@
 - [x] Astra 正式材质接入及隔离档案定向验证。
 - [x] [Neon 视觉适配](docs/development/FROSTED-NEON.md)及人工视觉通过。[联合工程验收](docs/architecture/m33c-frosted.md#联合工程验收)建议进入 M3.5。
 - [x] M3.5 [候选构建、升级与 Repair 工程验收](docs/releases/v0.16.0-rc.md)。
-- [ ] 最终 RC 人工验收、发布元数据复核与单独发布授权。
+- [x] 2026-12-15 最终 RC 人工验收通过，已获正式发布授权。[v0.16.0 发布说明](docs/releases/v0.16.0.md)。
 - [ ] M3.4 智能排期转入 v1.0 产品愿景，替代此前固定排至 v1.0.x 的安排，未授权开发。
 
 ### M3.3-C 验证与发布决策

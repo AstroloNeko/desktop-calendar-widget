@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.16.0 — Experience Revolution（候选，待发布）
+## v0.16.0 — Experience Revolution — 2026-12-15
 
 - 更新 Modern / Slate、深浅色、Compact 三档密度和 Windows 原生 Frosted。
 - 增强快速录入，加入快捷备忘录、天气胶囊及独立天气设置页。
