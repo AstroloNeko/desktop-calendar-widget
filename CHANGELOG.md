@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.16.0 — Experience Revolution（候选，待发布）
+
+- 更新 Modern / Slate、深浅色、Compact 三档密度和 Windows 原生 Frosted。
+- 增强快速录入，加入快捷备忘录、天气胶囊及独立天气设置页。
+- SQLite 成为唯一活动引擎，保留历史 JSON 识别、显式迁移、备份恢复和升级保护。
+- [升级注意事项与已知限制](docs/releases/v0.16.0.md)
+
 ## v0.15.0 — 2026-12-12
 
 [正式发布说明与升级注意事项](docs/releases/v0.15.0.md)

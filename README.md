@@ -2,6 +2,8 @@
 
 [![GitHub release](https://img.shields.io/github/v/release/AstroloNeko/desktop-calendar-widget)](https://github.com/AstroloNeko/desktop-calendar-widget/releases/latest)
 
+[v0.16.0 Experience Revolution 升级说明](docs/releases/v0.16.0.md) · 新版支持浅色、深色、跟随系统和可选 Windows 磨砂材质，提供快捷备忘录和天气胶囊。
+
 一个轻量的 Windows 桌面月历挂件。平时像经典 Win7 Gadget 一样贴在桌面底层，不挡正常干活的窗口；需要集中整理排期时，可以一键展开成无边框全局视图，管日程、盯 DDL、打习惯卡、收桌面提醒。
 
 纯本地即可直接使用，AI 助理和远程服务默认都是关闭的，不需要折腾服务器或账号。v0.15.0 起桌面客户端升级为 Electron + 本地独立 `CalendarRuntime` 架构，延续四选项卡提醒中心、晨晚简报、AI 助理与可选 QQ 主动推送，详见随附 `CHANGELOG.md` 或 [GitHub Releases](https://github.com/AstroloNeko/desktop-calendar-widget/releases/latest)。
@@ -149,7 +151,7 @@
 #### 1. 存储位置与 SQLite 升级
 - 数据目录为 `%APPDATA%\DesktopCalendar`（可在“更多 → 数据管理”查看当前存储类型）。
 - **已发布的 v0.15.0** 仍允许旧用户继续使用 JSON，也可在设置中心的数据管理页手动升级到 SQLite。
-- **本开发分支** 的正式客户端只使用 SQLite。新装直接初始化，已有 SQLite 档案无需再次迁移。请保留 `storage-state.json` 和它指定的 `calendar-<标识>.sqlite3`，不要手工改动状态文件。
+- **v0.16.0** 的正式客户端只使用 SQLite。新装直接初始化，已有 SQLite 档案无需再次迁移。请保留 `storage-state.json` 和它指定的 `calendar-<标识>.sqlite3`，不要手工改动状态文件。
 - 发现旧 `calendar_data.json` 时，核对提示中的文件路径后，可选择“备份并升级到 SQLite”或“退出”。旧版“不再提醒”偏好不代表同意迁移。升级前会生成完整快照并保留原件和 `original-<标识>.json` 保护副本。升级后不再同步原 JSON。校验失败请保留整个档案目录，不要删除权威文件或直接用旧程序回退打开。
 - 空 SQLite 档案可在设置中心的数据管理页导入 Schema 8/9 旧 JSON，原件不变。非空档案不直接覆盖或合并，如需替换请使用可信备份恢复。
 

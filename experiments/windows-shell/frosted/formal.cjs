@@ -42,8 +42,8 @@ module.exports=async({wins,show,tray,backendPanel,root,resizeCompact})=>{
   try{
     await wait(1100)
     await js(g,`(async()=>{const s=window.calendarSettings;const a=await s.settingsState()
-      if(a.appearance.material!=='solid')throw Error('unclean fixture')
-      await s.saveAppearance({version:a.version,payload:'{"opacity":0.92}'});return true})()`)
+      const p=a.appearance;if(p.material!=='frosted'||p.theme!=='slate'||p.appearance_mode!=='light'||p.compact_density!=='compact')throw Error('unclean fixture')
+      await s.saveAppearance({version:a.version,payload:'{"material":"solid"}' });const b=await s.settingsState();await s.saveAppearance({version:b.version,payload:'{"opacity":0.92}'});return true})()`)
     backendPanel.openSettings()
     await wait(900)
     const settings=BrowserWindow.getAllWindows().find(w=>w!==c&&w!==g)
@@ -62,6 +62,17 @@ module.exports=async({wins,show,tray,backendPanel,root,resizeCompact})=>{
       catch(e){return String(e).includes('磨砂生效')}})()`),true)
     show('global',true)
     await check('global','frosted')
+    backendPanel.openChat()
+    await wait(1400)
+    const chat=BrowserWindow.getAllWindows().find(w=>![c,g,settings].includes(w))
+    const verifyAux=async expected=>{
+      for(const w of [settings,chat]){
+        assert.equal(w.getOpacity(),1)
+        assert.equal(await js(w,'document.documentElement.dataset.material'),expected)
+      }
+      log({step:'aux-'+expected})
+    }
+    await verifyAux('frosted')
     show('compact',true)
     await check('compact','frosted')
     c.hide();await wait(300);tray.emit('double-click')
@@ -71,6 +82,7 @@ module.exports=async({wins,show,tray,backendPanel,root,resizeCompact})=>{
     await wait(850)
     await select('solid')
     await check('restored','solid',settings)
+    await verifyAux('solid')
     log({step:'complete'})
   }catch(e){log({step:'failed',error:e.stack})}
   finally{app.quit()}
