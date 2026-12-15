@@ -976,6 +976,18 @@
   border-right: 0;
 }
 
+/* Month and Flow share the month boundary, including weekend spillover. */
+.workspace :is(.grid, section.flow) {
+  --bg-outside-col: color-mix(in srgb, var(--bg-weekend-col) 88%, var(--text-primary));
+  --frosted-outside: color-mix(in srgb, var(--bg-outside-col) 84%, transparent);
+  --text-outside: color-mix(in srgb, var(--text-primary) 64%, var(--bg-outside-col));
+}
+
+.workspace[data-color-mode="dark"] :is(.grid, section.flow) {
+  --bg-outside-col: color-mix(in srgb, var(--bg-weekend-col) 52%, black);
+  --frosted-outside: color-mix(in srgb, var(--bg-outside-col) 90%, transparent);
+}
+
 .workspace .grid > label[data-weekend="true"] {
   background: var(--bg-weekend-col);
   color: var(--weekend-fg);

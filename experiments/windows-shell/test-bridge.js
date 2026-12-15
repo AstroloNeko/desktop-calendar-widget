@@ -214,7 +214,7 @@ test('Main IPC routes reject other frames and paths; panel reload obtains curren
   const compactInvoke=(name,p={})=>handlers.get('bridge-'+name)({sender:compactContents,senderFrame:compactContents.mainFrame},p)
   const info=await compactInvoke('compactInfo')
   assert.equal(info.cursor.session,a.cursor.session)
-  assert.equal(info.theme,'modern')
+  assert.equal(info.theme,'slate')
   assert.ok(Array.isArray(info.categories))
   const args={date,title:'DDL 选项',operation:'compact-quick',cursor:info.cursor,kind:'ddl',color:'#114477'}
   await assert.rejects(compactInvoke('create',{...args,color:'invalid'}),/选项/)
