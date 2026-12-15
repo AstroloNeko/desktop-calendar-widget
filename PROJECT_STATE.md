@@ -4,7 +4,7 @@
 
 ## 当前决策 · v0.16.0 Experience Revolution · 2026-12-15
 
-目标版本已确定，尚未发布。Frosted 人工视觉通过，200491e [联合工程验收](docs/architecture/m33c-frosted.md#联合工程验收)建议 GO 进入 M3.5，尚未启动发布。M3.5 已启动。用户确认新档案默认 Slate、浅色、Frosted、372 DIP，历史偏好保留。接受原生失焦纯色，连续缩放成本上升，RC 保留专项复核。详见 [实施和验收计划](docs/development/v0.16.0-plan.md)。
+目标版本已确定，尚未发布。Frosted 人工视觉通过，200491e [联合工程验收](docs/architecture/m33c-frosted.md#联合工程验收)建议 GO 进入 M3.5，尚未启动发布。M3.5 已完成候选工程验证，[de9008b 最终 RC](docs/releases/v0.16.0-rc.md) 等待人工验收及单独发布授权。用户确认新档案默认 Slate、浅色、Frosted、372 DIP，历史偏好保留。接受原生失焦纯色，连续缩放成本上升，RC 保留专项复核。详见 [实施和验收计划](docs/development/v0.16.0-plan.md)。
 
 v1.0.0 改为主动式个人时间管理系统愿景，精确时段、智能排期和账户与本地优先同步仅作规划。允许后续 0.x 版本。下文早期版本建议以[最新路线图](ROADMAP.md)为准。
 
