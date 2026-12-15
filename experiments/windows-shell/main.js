@@ -8,9 +8,12 @@ const product = app.isPackaged && require('./package.json').main === 'product-ma
 const entrySmoke = product && require('./package.json').phase5EntrySmoke === true
 const fixture = !product && process.argv.find(s => /^--fixture=(100|300|1000|10000)$/.test(s))
 const compactClient = app.isPackaged || process.argv.includes('--compact')
+// Source-only, disposable profile. No experiment module in the packaged runtime.
+const materialLab = !app.isPackaged && compactClient && process.argv.includes('--m33c')
+  ? require('./frosted/client.cjs') : null
 const agentFixture=entrySmoke || (!product && (app.isPackaged || process.argv.includes('--agent-fixture')))
 const name = product ? 'DesktopCalendar' : (app.isPackaged?'DesktopCalendarPhase5QA':'DesktopCalendarShellLab') + (agentFixture?'-Agent':'') + (fixture ? '-Render-'+fixture.split('=')[1] : '')
-const root = entrySmoke ? path.join(process.env.DESKTOP_CALENDAR_QA_ROOT,'electron') :
+const root = materialLab ? materialLab.root : entrySmoke ? path.join(process.env.DESKTOP_CALENDAR_QA_ROOT,'electron') :
   product ? path.join(process.env.APPDATA || app.getPath('appData'),'DesktopCalendar-Web') : path.join(app.getPath('temp'), name)
 fs.mkdirSync(root, { recursive: true })
 app.setName(name)
@@ -105,7 +108,7 @@ function onSystemThemeUpdated() {
   syncWindowBackgrounds(state)
   backendPanel?.publishSystemColorMode?.(next)
 }
-const bindings=require('./shortcut-bindings').shortcutBindings(globalShortcut,action=>{
+const bindings=require('./shortcut-bindings').shortcutBindings(materialLab ? materialLab.noKeys : globalShortcut,action=>{
   if(!ready||closing)return
   if(action==='global')show('global',true)
   if(action==='assistant'){
@@ -224,7 +227,8 @@ const shellSettings={
       const pin=target==='compact'?prefs.window_mode==='pinned':prefs.global_pinned
       if(pin)pinned.add(target);else pinned.delete(target)
       if(win.isAlwaysOnTop()!==pin)win.setAlwaysOnTop(pin)
-      if(Math.abs(win.getOpacity()-prefs.opacity)>.005)win.setOpacity(prefs.opacity)
+      if(materialLab)materialLab.sync(win,prefs.opacity,resolveWindowAppearance().backgroundColor)
+      else if(Math.abs(win.getOpacity()-prefs.opacity)>.005)win.setOpacity(prefs.opacity)
       if(target==='compact'&&compactClient)resizeCompact(win,Boolean(prefs.agenda_open))
       win.webContents.send('lab-layer',layerPayload(target))
     }
@@ -511,6 +515,7 @@ async function start() {
   ready = true
   if (compactClient) wins.get('compact').webContents.send('lab-layer',layerPayload('compact'))
   show('compact')
+  if(materialLab)materialLab.run({wins,show,tray,backendPanel,sample,resizeCompact})
   if (!product && process.argv.includes('--calendar')) openCalendar()
 }
 
