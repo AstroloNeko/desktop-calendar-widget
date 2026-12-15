@@ -25,14 +25,12 @@ import {
   MinimizeIcon,
   PinIcon,
   PlusIcon,
-  RedoIcon,
   RestoreIcon,
   SearchIcon,
   SidebarLeftIcon,
   SidebarRightIcon,
   TagIcon,
   TimelineBarsIcon,
-  UndoIcon,
 } from './icons'
 import './workspace.css'
 import {QuickAddBar} from './quick-add'
@@ -454,10 +452,6 @@ export default function Workspace(){
           title={pinned?'取消窗口置顶':'窗口置顶'}
           onClick={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(String(e)))}
         ><PinIcon size={13}/><span>置顶</span></button>
-        <div className="history-group" role="group" aria-label="历史操作">
-          <button type="button" className="hdr-icon-btn" disabled={!canEdit} title="撤销 (Ctrl+Z)" aria-label="撤销" onClick={()=>void management.runHistory('undo')}><UndoIcon size={14}/></button>
-          <button type="button" className="hdr-icon-btn" disabled={!canEdit} title="重做 (Ctrl+Y)" aria-label="重做" onClick={()=>void management.runHistory('redo')}><RedoIcon size={14}/></button>
-        </div>
         <button
           type="button"
           className="hdr-icon-btn side-toggle-btn"

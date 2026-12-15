@@ -233,10 +233,6 @@ export function Deadlines({group,title,variant='pinned',now,edit,onMore}:{
   }
 
   return <section className="deadlines deadlines-pinned" aria-label={title}>
-    <div className="deadlines-head">
-      <h3>{title}</h3>
-      <span className="deadlines-count tabular-nums">{group.total} 项</span>
-    </div>
     {items}
   </section>
 }

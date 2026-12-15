@@ -64,7 +64,7 @@
   box-shadow: var(--shadow-card);
   color: var(--text-secondary);
   font-size: 11.5px;
-  font-weight: 550;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
   user-select: none;
@@ -89,20 +89,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .compact .weather-temp,
 .workspace .weather-temp {
   color: var(--text-primary);
-  font-weight: 600;
-}
-
-[data-theme="slate"].compact .weather-capsule,
-[data-theme="slate"].workspace .weather-capsule {
-  background: var(--surface-secondary);
-  border-color: transparent;
-  box-shadow: none;
+  font-weight: 500;
 }
 
 /* Compact 3-tier density adjustments (372 / 420 / 460 DIP) */

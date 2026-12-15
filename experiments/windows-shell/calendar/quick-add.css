@@ -124,7 +124,7 @@
 .workspace .quick-add-label {
   flex: 0 0 auto;
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-secondary);
 }
 
@@ -141,7 +141,7 @@
   border: 1px solid color-mix(in srgb, var(--cat-color, var(--accent)) 32%, transparent);
   color: var(--text-primary);
   font-size: 10.5px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .workspace .quick-active-tag span {
@@ -293,12 +293,12 @@
   height: 20px;
   padding: 0 5px;
   margin: 0 0 0 1px;
-  border: 1px solid var(--border-control);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
-  background: var(--surface-secondary);
+  background: var(--surface-card);
   color: var(--text-secondary);
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1;
   cursor: pointer;
   transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
@@ -334,7 +334,7 @@
   background: var(--danger-bg);
   color: var(--danger-fg);
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -354,10 +354,10 @@
   margin: 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
-  background: var(--surface-secondary);
+  background: var(--surface-canvas-dim);
   color: var(--text-primary);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0.01em;
   line-height: 1;
   cursor: pointer;
@@ -397,12 +397,12 @@
   height: 24px;
   padding: 0 4px;
   margin: 0;
-  border: 1px solid var(--border-control);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: var(--surface-secondary);
+  background: var(--surface-card);
   color: var(--text-secondary);
   font-size: 10.5px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
   transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
 }
