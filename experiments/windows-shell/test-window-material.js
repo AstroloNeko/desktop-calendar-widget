@@ -120,3 +120,22 @@ test('auxiliary windows attach/close dynamically without re-probing main windows
   await tick()
   assert.equal(controller.state,'frosted')
 })
+
+test('new auxiliary probes cannot invalidate a live failure in either completion order',async()=>{
+  for(const first of [true,false]){
+    const make=()=>({isDestroyed:()=>false,getOpacity:()=>1,setOpacity(){},setBackgroundMaterial(v){this.native=v}})
+    const main=make(),aux=make(),windows=new Set([main]),pending=new Map()
+    const ctrl=createMaterialController({windows,platform:'win32',release:'10.0.22621',theme:{},
+      log(){},publish(){},background(){},verify:w=>new Promise(resolve=>pending.set(w,resolve))})
+    ctrl.apply(prefs,'white')
+    windows.add(aux)
+    ctrl.apply(prefs,'white')
+    const failed={hr:0,backdrop:1}
+    pending.get(first?main:aux)(first?failed:ok)
+    await tick()
+    pending.get(first?aux:main)(first?ok:failed)
+    await tick()
+    assert.equal(ctrl.state,'failed')
+    assert.ok([...windows].every(w=>w.native==='none'))
+  }
+})

@@ -31,7 +31,10 @@ function createMaterialController({theme, windows, background, opacityFor=(_win,
     if(!changed&&!refresh&&state==='failed')return solid(state)
     const targets=refresh||state!=='frosted'?next:next.filter(w=>!applied.has(w))
     if(!targets.length)return
-    const id=++generation
+    // Attaching an HWND extends the current request. Only reapplying the
+    // material to all live windows supersedes their outstanding probes.
+    if(refresh||state!=='frosted')++generation
+    const id=generation
     try{
       for(const win of targets){
         if(win.getOpacity()!==1)win.setOpacity(1)
@@ -46,7 +49,7 @@ function createMaterialController({theme, windows, background, opacityFor=(_win,
       }
       // Ignore late probes after a newer selection or a destroyed window.
       Promise.all(targets.map(safeVerify)).then(rows=>{
-        if(id===generation&&rows.some(({w,r,err})=>!w.isDestroyed()&&(err||r?.hr!==0||r.backdrop!==3)))solid('failed')
+        if(id===generation&&rows.some(({w,r,err})=>group.includes(w)&&!w.isDestroyed()&&(err||r?.hr!==0||r.backdrop!==3)))solid('failed')
       })
     }catch{solid('failed')}
   }
