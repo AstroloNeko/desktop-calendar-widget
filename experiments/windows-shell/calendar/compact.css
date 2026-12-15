@@ -2363,3 +2363,139 @@
   height: 34px;
   min-height: 34px;
 }
+
+/* ==========================================================================
+   Frosted Material Layer — Compact (v0.16.0, zero backdrop-filter)
+   Luminous frosted hero/calendar/agenda cards over Acrylic shell; keeps Solid &
+   floating menus 100% opaque.
+   ========================================================================== */
+[data-theme][data-color-mode][data-material="frosted"].compact .nav-cluster {
+  background: var(--frosted-control);
+  border-color: var(--frosted-card-border);
+  box-shadow: var(--frosted-card-shadow);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .nav-cluster button:hover:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].compact .icon-btn:hover:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].compact .window-menu[open] > summary.icon-btn,
+[data-theme][data-color-mode][data-material="frosted"].compact .dock-link:hover:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].compact .dock-search:hover:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].compact .dock-settings:hover:not(:disabled) {
+  background: var(--frosted-hover);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .nav-cluster button:active:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].compact .icon-btn:active:not(:disabled) {
+  background: var(--frosted-pressed);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .icon-btn.pin-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent-soft) 88%, transparent);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .compact-hero,
+[data-theme][data-color-mode][data-material="frosted"].compact .compact-calendar-card,
+[data-theme][data-color-mode][data-material="frosted"].compact .compact-agenda-card {
+  background: var(--frosted-card);
+  border-color: var(--frosted-card-border);
+  box-shadow: var(--frosted-card-shadow);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .hero-today-btn,
+[data-theme][data-color-mode][data-material="frosted"].compact .hero-ddl-pill:not([data-urgent="true"]),
+[data-theme][data-color-mode][data-material="frosted"].compact .btn-quiet,
+[data-theme][data-color-mode][data-material="frosted"].compact .agenda-pager button {
+  background: var(--frosted-control);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .hero-ddl-pill:not([data-urgent="true"]):hover,
+[data-theme][data-color-mode][data-material="frosted"].compact .btn-quiet:hover:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].compact .agenda-pager button:hover:not(:disabled) {
+  background: var(--frosted-card-hover);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .hero-ddl-pill[data-urgent="true"] {
+  background: color-mix(in srgb, var(--ddl-bg) 88%, transparent);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .day:hover:not([aria-pressed="true"]):not([aria-current="date"]) {
+  background: var(--frosted-hover);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .day:active:not([aria-current="date"]) {
+  background: var(--frosted-pressed);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .agenda-header,
+[data-theme][data-color-mode][data-material="frosted"].compact .compact-agenda-card[data-open="true"] .agenda-header {
+  background: transparent;
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .compact-agenda-card[data-open="true"] .agenda-header {
+  border-bottom-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .agenda-tabs {
+  background: var(--frosted-control-subtle);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .agenda-tab[aria-selected="true"] {
+  background: var(--frosted-card-hover);
+  border: 1px solid var(--frosted-card-border);
+  box-shadow: var(--shadow-card);
+  color: var(--text-primary);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .deadlines-pinned,
+[data-theme][data-color-mode][data-material="frosted"].compact .deadlines-inline {
+  background: color-mix(in srgb, var(--ddl-panel-bg) 76%, transparent);
+  border-bottom-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .deadline-row:hover {
+  background: var(--frosted-hover);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .agenda article {
+  border-bottom-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .agenda article:hover {
+  background: var(--frosted-hover);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .agenda article[data-done="true"] {
+  background: color-mix(in srgb, var(--surface-card-done) 42%, transparent);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .compact-habits-bar,
+[data-theme][data-color-mode][data-material="frosted"].compact .compact-tab-foot {
+  background: var(--frosted-control-subtle);
+  border-top-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .habit-chip,
+[data-theme][data-color-mode][data-material="frosted"].compact .habit-chip-empty,
+[data-theme][data-color-mode][data-material="frosted"].compact .habit-chip-more {
+  background: var(--frosted-control);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .habit-chip:hover,
+[data-theme][data-color-mode][data-material="frosted"].compact .habit-chip-empty:hover,
+[data-theme][data-color-mode][data-material="frosted"].compact .habit-chip-more:hover {
+  background: var(--frosted-card-hover);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .compact-dock {
+  background: var(--frosted-chrome);
+  border-top-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact .system-footer {
+  background: var(--frosted-chrome);
+  border-top-color: var(--frosted-chrome-border);
+}

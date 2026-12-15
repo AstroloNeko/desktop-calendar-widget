@@ -860,3 +860,54 @@
     max-height: 196px;
   }
 }
+
+/* ==========================================================================
+   Frosted Material Layer — Shared Quick-Add (Compact + Global Sidebar)
+   Keeps .quick-add-popover 100% opaque; zero backdrop-filter.
+   ========================================================================== */
+[data-theme][data-color-mode][data-material="frosted"].compact form.quick-add.quick-add-compact {
+  background: var(--frosted-input);
+  border-color: var(--frosted-card-border);
+  box-shadow: var(--frosted-card-shadow);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact form.quick-add.quick-add-compact:focus-within {
+  background: var(--frosted-card-hover);
+  border-color: var(--accent);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact form.quick-add.quick-add-compact[data-ddl="true"] {
+  border-color: var(--ddl-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].compact form.quick-add.quick-add-compact[data-ddl="true"]:focus-within {
+  border-color: var(--ddl-fg);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .side-quick-add.quick-add-global {
+  border-top-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .quick-add-row input {
+  background: var(--frosted-input);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .quick-add-row input:focus {
+  background: var(--frosted-card-hover);
+  border-color: var(--accent);
+}
+
+[data-theme][data-color-mode][data-material="frosted"] .quick-ddl-toggle:not([aria-pressed="true"]),
+[data-theme][data-color-mode][data-material="frosted"] .quick-cat-more:not([data-active="true"]),
+[data-theme][data-color-mode][data-material="frosted"].workspace .quick-opts-btn:not([data-kind="urgent"]) {
+  background: var(--frosted-control);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"] .quick-ddl-toggle:not([aria-pressed="true"]):hover,
+[data-theme][data-color-mode][data-material="frosted"] .quick-cat-more:not([data-active="true"]):hover,
+[data-theme][data-color-mode][data-material="frosted"].workspace .quick-opts-btn:not([data-kind="urgent"]):hover,
+[data-theme][data-color-mode][data-material="frosted"].compact .quick-opts-btn:not([data-kind="urgent"]):hover {
+  background: var(--frosted-card-hover);
+}

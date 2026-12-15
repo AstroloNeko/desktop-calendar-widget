@@ -622,7 +622,11 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                             <option value="frosted">Frosted（磨砂）</option>
                           </select>
                         </label>
-                        {v.appearance.material==='frosted'&&<p role="status">
+                        {v.appearance.material==='frosted'&&<p
+                          role="status"
+                          className="material-status-note"
+                          data-state={opacityLocked?'frosted':material==='unsupported'||material==='failed'?'fallback':'checking'}
+                        >
                           {opacityLocked?'磨砂窗口失焦时可能转为纯色。切回 Solid 可恢复原透明度。':
                             material==='unsupported'?'当前系统或辅助功能设置不支持磨砂，已使用纯色。':
                             material==='failed'?'无法启用磨砂，已回退纯色。可切回 Solid 后重试。':'正在检查磨砂支持。'}

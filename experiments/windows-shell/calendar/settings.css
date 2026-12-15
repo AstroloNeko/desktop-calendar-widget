@@ -1938,3 +1938,27 @@ main.standalone-settings-host {
   background: var(--surface-card);
   color: var(--accent-text);
 }
+
+/* --- Material Support & Fallback Status Note --- */
+.settings-center .material-status-note {
+  margin: 0;
+  padding: 6px 9px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.settings-center .material-status-note[data-state="frosted"] {
+  background: var(--info-bg);
+  border-color: var(--accent-border);
+  color: var(--text-primary);
+}
+
+.settings-center .material-status-note[data-state="fallback"] {
+  background: var(--urgent-bg);
+  border-color: var(--urgent-border);
+  color: var(--urgent-fg);
+}

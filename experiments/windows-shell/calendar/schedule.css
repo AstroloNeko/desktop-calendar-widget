@@ -1269,3 +1269,117 @@ button.axis-name[data-done="true"] .axis-meta,
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
+
+/* ==========================================================================
+   Frosted Material Layer — Monthly Flow & Global Timeline (v0.16.0)
+   Stabilized center canvas + near-opaque sticky headers/left rail so scrolled
+   content never bleeds behind sticky typography. Zero backdrop-filter.
+   ========================================================================== */
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center > section.flow,
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center > section.axis-scroll {
+  background: var(--frosted-canvas);
+  border-color: var(--frosted-card-border);
+  box-shadow: var(--frosted-card-shadow);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-weekdays {
+  background: var(--frosted-canvas-dim);
+  border-bottom-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-weekdays span {
+  border-right-color: var(--frosted-grid-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-weekdays span[data-weekend="true"] {
+  background: var(--frosted-weekend);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-weeks {
+  background: transparent;
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-week {
+  border-bottom-color: var(--frosted-grid-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-date {
+  border-right-color: var(--frosted-grid-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-date[data-weekend="true"] {
+  background-color: var(--frosted-weekend);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-date[data-outside="true"] {
+  background-color: var(--frosted-outside);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-date[data-today="true"] {
+  background-color: var(--frosted-today);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-date[aria-pressed="true"] {
+  background-color: var(--frosted-selected);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-date:hover:not(:disabled):not([aria-pressed="true"]) {
+  background-color: var(--frosted-hover);
+  border-color: var(--frosted-grid-border);
+}
+
+/* Sticky Timeline headers & left rail keep opaque surfaces to prevent scroll ghosting */
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll .axis-corner,
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll .axis-day {
+  background: var(--frosted-sticky);
+  border-color: var(--frosted-grid-border);
+  border-bottom-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll .axis-corner {
+  border-right-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll .axis-day[data-weekend="true"] {
+  background: var(--bg-weekend-col);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll .axis-day[data-today="true"] {
+  background: color-mix(in srgb, var(--accent) 11%, var(--frosted-sticky));
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll .axis-day[aria-pressed="true"] {
+  background: var(--state-selected);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll button.axis-name {
+  background: var(--frosted-sticky-panel);
+  border-right-color: var(--frosted-chrome-border);
+  border-bottom-color: var(--frosted-grid-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll button.axis-name:hover:not(:disabled) {
+  background: var(--state-hover);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll button.axis-name[aria-pressed="true"],
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll button.axis-name[data-multiple] {
+  background: var(--state-selected);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll .axis-col-bg {
+  border-right-color: var(--frosted-grid-border);
+  background-image: linear-gradient(to bottom, transparent 43px, var(--frosted-grid-border) 43px);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll .axis-col-bg[data-weekend="true"] {
+  background-color: var(--frosted-weekend);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll .axis-col-bg[data-today="true"] {
+  background-color: var(--frosted-today);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll .axis-empty {
+  background: transparent;
+}

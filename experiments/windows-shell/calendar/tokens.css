@@ -512,7 +512,7 @@
   --body-size: var(--text-base);
 }
 
-/* 5. Orthogonal Material Abstraction Layer (Frosted reserved; zero backdrop-filter) */
+/* 5. Orthogonal Material Abstraction Layer (Frosted + Solid; zero backdrop-filter) */
 :root,
 [data-material="solid"] {
   --material-shell-alpha: 100%;
@@ -526,46 +526,133 @@
 }
 
 [data-material="frosted"] {
-  --material-shell-alpha: 82%;
-  --material-surface-alpha: 86%;
-  --material-popover-alpha: 94%;
-  --material-specular-border: rgba(255, 255, 255, 0.80);
-  --material-inner-highlight: inset 1px 1px 0 0 rgba(255, 255, 255, 0.88);
+  --material-shell-alpha: 80%;
+  --material-surface-alpha: 74%;
+  --material-popover-alpha: 100%;
+  --material-specular-border: rgba(255, 255, 255, 0.78);
+  --material-inner-highlight: inset 0 1px 0 0 rgba(255, 255, 255, 0.85), inset 1px 0 0 0 rgba(255, 255, 255, 0.55);
   --surface-shell-effective: color-mix(in srgb, var(--bg-window) var(--material-shell-alpha), transparent);
   --surface-panel-effective: color-mix(in srgb, var(--surface-panel) var(--material-surface-alpha), transparent);
   --surface-card-effective: color-mix(in srgb, var(--surface-card) var(--material-surface-alpha), transparent);
+
+  /* Orthogonal Frosted layer surfaces (never override solid tokens or leak into popovers/modals) */
+  --frosted-window-border: rgba(255, 255, 255, 0.78);
+  --frosted-chrome: color-mix(in srgb, var(--surface-header) 34%, transparent);
+  --frosted-sidebar: color-mix(in srgb, var(--surface-sidebar) 28%, transparent);
+  --frosted-canvas: color-mix(in srgb, var(--surface-canvas) 68%, transparent);
+  --frosted-canvas-dim: color-mix(in srgb, var(--surface-canvas-dim) 54%, transparent);
+  --frosted-sticky: var(--surface-canvas-dim);
+  --frosted-sticky-panel: var(--surface-panel);
+  --frosted-card: color-mix(in srgb, var(--surface-card) 74%, transparent);
+  --frosted-card-hover: color-mix(in srgb, var(--surface-card) 88%, transparent);
+  --frosted-card-border: color-mix(in srgb, var(--border-subtle) 78%, rgba(255, 255, 255, 0.65));
+  --frosted-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.86), 0 1px 4px rgba(31, 33, 40, 0.07);
+  --frosted-chrome-border: color-mix(in srgb, var(--border-subtle) 76%, rgba(31, 33, 40, 0.10));
+  --frosted-grid-border: color-mix(in srgb, var(--border-grid) 82%, transparent);
+  --frosted-control: color-mix(in srgb, var(--surface-card) 74%, transparent);
+  --frosted-control-subtle: color-mix(in srgb, var(--bg-window) 48%, rgba(31, 33, 40, 0.05));
+  --frosted-input: color-mix(in srgb, var(--surface-input) 82%, transparent);
+  --frosted-hover: color-mix(in srgb, var(--surface-card) 72%, var(--state-hover));
+  --frosted-pressed: color-mix(in srgb, var(--state-pressed) 84%, transparent);
+  --frosted-selected: color-mix(in srgb, var(--state-selected) 88%, transparent);
+  --frosted-weekend: color-mix(in srgb, var(--bg-weekend-col) 62%, transparent);
+  --frosted-outside: color-mix(in srgb, var(--bg-outside-col) 58%, transparent);
+  --frosted-today: color-mix(in srgb, var(--bg-today-col) 74%, transparent);
 }
 
 [data-theme="modern"][data-color-mode="light"][data-material="frosted"] {
-  --material-shell-alpha: 85%;
-  --material-surface-alpha: 85%;
-  --material-popover-alpha: 95%;
-  --material-specular-border: rgba(255, 255, 255, 0.85);
-  --material-inner-highlight: inset 1px 1px 0 0 rgba(255, 255, 255, 0.92);
+  --material-shell-alpha: 80%;
+  --material-surface-alpha: 74%;
+  --material-specular-border: rgba(255, 255, 255, 0.78);
+  --material-inner-highlight: inset 0 1px 0 0 rgba(255, 255, 255, 0.85), inset 1px 0 0 0 rgba(255, 255, 255, 0.55);
+  --frosted-window-border: rgba(255, 255, 255, 0.78);
 }
 
 [data-theme="slate"][data-color-mode="light"][data-material="frosted"] {
-  --material-shell-alpha: 75%;
-  --material-surface-alpha: 85%;
-  --material-popover-alpha: 94%;
-  --material-specular-border: rgba(255, 255, 255, 0.90);
-  --material-inner-highlight: inset 1px 1px 0 0 rgba(255, 255, 255, 0.95);
+  --material-shell-alpha: 76%;
+  --material-surface-alpha: 72%;
+  --material-specular-border: rgba(255, 255, 255, 0.84);
+  --material-inner-highlight: inset 0 1px 0 0 rgba(255, 255, 255, 0.92), inset 1px 0 0 0 rgba(255, 255, 255, 0.65);
+  --frosted-window-border: rgba(255, 255, 255, 0.84);
+  --frosted-chrome: color-mix(in srgb, var(--surface-header) 34%, transparent);
+  --frosted-sidebar: color-mix(in srgb, var(--surface-sidebar) 26%, transparent);
+  --frosted-canvas: color-mix(in srgb, var(--surface-canvas) 62%, transparent);
+  --frosted-canvas-dim: color-mix(in srgb, var(--surface-canvas-dim) 46%, transparent);
+  --frosted-sticky: var(--surface-canvas-dim);
+  --frosted-sticky-panel: var(--surface-panel);
+  --frosted-card: color-mix(in srgb, var(--surface-card) 72%, transparent);
+  --frosted-card-hover: color-mix(in srgb, var(--surface-card) 88%, transparent);
+  --frosted-card-border: rgba(15, 23, 42, 0.085);
+  --frosted-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 4px rgba(15, 23, 42, 0.06);
+  --frosted-chrome-border: rgba(15, 23, 42, 0.09);
+  --frosted-grid-border: rgba(15, 23, 42, 0.08);
+  --frosted-control: color-mix(in srgb, var(--surface-card) 68%, transparent);
+  --frosted-control-subtle: rgba(15, 23, 42, 0.05);
+  --frosted-input: color-mix(in srgb, var(--surface-input) 80%, transparent);
+  --frosted-hover: color-mix(in srgb, var(--surface-card) 70%, var(--state-hover));
+  --frosted-pressed: color-mix(in srgb, var(--state-pressed) 82%, transparent);
+  --frosted-selected: color-mix(in srgb, var(--state-selected) 88%, transparent);
+  --frosted-weekend: rgba(15, 23, 42, 0.035);
+  --frosted-outside: rgba(15, 23, 42, 0.045);
+  --frosted-today: color-mix(in srgb, var(--bg-today-col) 72%, transparent);
 }
 
 [data-theme="modern"][data-color-mode="dark"][data-material="frosted"] {
-  --material-shell-alpha: 80%;
-  --material-surface-alpha: 85%;
-  --material-popover-alpha: 92%;
-  --material-specular-border: rgba(255, 255, 255, 0.15);
-  --material-inner-highlight: inset 1px 1px 0 0 rgba(255, 248, 235, 0.08);
+  --material-shell-alpha: 82%;
+  --material-surface-alpha: 68%;
+  --material-specular-border: rgba(255, 248, 235, 0.16);
+  --material-inner-highlight: inset 0 1px 0 0 rgba(255, 248, 235, 0.12), inset 1px 0 0 0 rgba(255, 248, 235, 0.07);
+  --frosted-window-border: rgba(255, 248, 235, 0.16);
+  --frosted-chrome: color-mix(in srgb, var(--surface-header) 40%, transparent);
+  --frosted-sidebar: color-mix(in srgb, var(--surface-sidebar) 36%, transparent);
+  --frosted-canvas: color-mix(in srgb, var(--surface-canvas) 62%, transparent);
+  --frosted-canvas-dim: color-mix(in srgb, var(--surface-canvas-dim) 54%, transparent);
+  --frosted-sticky: var(--surface-canvas-dim);
+  --frosted-sticky-panel: var(--surface-panel);
+  --frosted-card: color-mix(in srgb, var(--surface-card) 68%, transparent);
+  --frosted-card-hover: color-mix(in srgb, var(--surface-card-hover) 82%, transparent);
+  --frosted-card-border: rgba(255, 248, 235, 0.13);
+  --frosted-card-shadow: inset 0 1px 0 rgba(255, 248, 235, 0.08), 0 2px 8px rgba(8, 7, 5, 0.34);
+  --frosted-chrome-border: rgba(255, 248, 235, 0.12);
+  --frosted-grid-border: rgba(255, 248, 235, 0.09);
+  --frosted-control: color-mix(in srgb, var(--surface-card) 72%, transparent);
+  --frosted-control-subtle: color-mix(in srgb, var(--surface-subtle) 65%, transparent);
+  --frosted-input: color-mix(in srgb, var(--surface-input) 78%, transparent);
+  --frosted-hover: color-mix(in srgb, var(--state-hover) 78%, transparent);
+  --frosted-pressed: color-mix(in srgb, var(--state-pressed) 86%, transparent);
+  --frosted-selected: color-mix(in srgb, var(--state-selected) 88%, transparent);
+  --frosted-weekend: color-mix(in srgb, var(--bg-weekend-col) 58%, transparent);
+  --frosted-outside: color-mix(in srgb, var(--bg-outside-col) 55%, transparent);
+  --frosted-today: color-mix(in srgb, var(--bg-today-col) 74%, transparent);
 }
 
 [data-theme="slate"][data-color-mode="dark"][data-material="frosted"] {
-  --material-shell-alpha: 85%;
-  --material-surface-alpha: 72%;
-  --material-popover-alpha: 92%;
-  --material-specular-border: rgba(203, 213, 225, 0.20);
-  --material-inner-highlight: inset 1px 1px 0 0 rgba(226, 232, 240, 0.14);
+  --material-shell-alpha: 80%;
+  --material-surface-alpha: 64%;
+  --material-specular-border: rgba(203, 213, 225, 0.22);
+  --material-inner-highlight: inset 0 1px 0 0 rgba(226, 232, 240, 0.16), inset 1px 0 0 0 rgba(226, 232, 240, 0.09);
+  --frosted-window-border: rgba(203, 213, 225, 0.22);
+  --frosted-chrome: color-mix(in srgb, var(--surface-header) 38%, transparent);
+  --frosted-sidebar: color-mix(in srgb, var(--surface-sidebar) 34%, transparent);
+  --frosted-canvas: color-mix(in srgb, var(--surface-canvas) 60%, transparent);
+  --frosted-canvas-dim: color-mix(in srgb, var(--surface-canvas-dim) 48%, transparent);
+  --frosted-sticky: var(--surface-canvas-dim);
+  --frosted-sticky-panel: var(--surface-panel);
+  --frosted-card: color-mix(in srgb, var(--surface-card) 64%, transparent);
+  --frosted-card-hover: color-mix(in srgb, var(--surface-card-hover) 78%, transparent);
+  --frosted-card-border: rgba(203, 213, 225, 0.16);
+  --frosted-card-shadow: inset 0 1px 0 rgba(226, 232, 240, 0.10), 0 2px 10px rgba(2, 6, 23, 0.38);
+  --frosted-chrome-border: rgba(203, 213, 225, 0.14);
+  --frosted-grid-border: rgba(203, 213, 225, 0.11);
+  --frosted-control: color-mix(in srgb, var(--surface-secondary) 72%, transparent);
+  --frosted-control-subtle: color-mix(in srgb, var(--bg-window) 55%, rgba(2, 6, 23, 0.18));
+  --frosted-input: color-mix(in srgb, var(--surface-input) 74%, transparent);
+  --frosted-hover: color-mix(in srgb, var(--state-hover) 74%, transparent);
+  --frosted-pressed: color-mix(in srgb, var(--state-pressed) 84%, transparent);
+  --frosted-selected: color-mix(in srgb, var(--state-selected) 86%, transparent);
+  --frosted-weekend: rgba(203, 213, 225, 0.045);
+  --frosted-outside: rgba(2, 6, 23, 0.18);
+  --frosted-today: color-mix(in srgb, var(--bg-today-col) 74%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -720,11 +807,6 @@ html[data-material="frosted"] #root {
 }
 html[data-material="frosted"] main:is(.compact,.workspace)[data-material="frosted"] {
   background: var(--surface-shell-effective) !important;
-}
-html[data-material="frosted"] main.workspace[data-material="frosted"] {
-  --surface-header: transparent;
-  --surface-canvas: transparent;
-  --surface-canvas-dim: transparent;
-  --surface-panel: transparent;
-  --surface-sidebar: transparent;
+  border-color: var(--frosted-window-border);
+  box-shadow: var(--material-inner-highlight);
 }

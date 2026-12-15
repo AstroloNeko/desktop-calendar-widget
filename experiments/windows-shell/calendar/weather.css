@@ -362,3 +362,13 @@
   color: var(--text-muted);
   user-select: text;
 }
+
+/* ==========================================================================
+   Frosted Material Layer — Header Weather Capsule
+   ========================================================================== */
+[data-theme][data-color-mode][data-material="frosted"].compact .weather-capsule,
+[data-theme][data-color-mode][data-material="frosted"].workspace .weather-capsule {
+  background: var(--frosted-control);
+  border-color: var(--frosted-card-border);
+  box-shadow: var(--frosted-card-shadow);
+}

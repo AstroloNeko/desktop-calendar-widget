@@ -4,9 +4,23 @@
 
 ## 当前决策 · v0.16.0 Experience Revolution · 2026-12-15
 
-目标版本已确定，尚未发布。M3.3-C 调整为 **CONDITIONAL GO**，接受原生 Acrylic 失焦时退化为纯色。Solid 默认，Frosted 可选。Astra 已完成正式材质接线与隔离窗口定向验证。下一单元为 [Neon 视觉适配](docs/development/FROSTED-NEON.md)，按单工作树交接。重新聚焦画面、四套外观、系统降级、完整生命周期及 GPU/DWM 对照仍待联合验收。详见 [实施和验收计划](docs/development/v0.16.0-plan.md)。
+目标版本已确定，尚未发布。M3.3-C 调整为 **CONDITIONAL GO**，接受原生 Acrylic 失焦时退化为纯色。Solid 默认，Frosted 可选。Astra 已完成正式材质接线与隔离窗口定向验证；Neon 已完成四象限（Modern / Slate × Light / Dark）纯前端 Frosted 视觉适配与离线验证（**Pending Acceptance**），主工作区写入权交回以推进联合实机验收与 M3.5 发布收口。重新聚焦画面、四套外观、系统降级、完整生命周期及 GPU/DWM 对照仍待联合验收。详见 [实施和验收计划](docs/development/v0.16.0-plan.md)。
 
 v1.0.0 改为主动式个人时间管理系统愿景，精确时段、智能排期和账户与本地优先同步仅作规划。允许后续 0.x 版本。下文早期版本建议以[最新路线图](ROADMAP.md)为准。
+
+## v0.16.0 Frosted 视觉适配（Neon）· 2026-12-15（Pending Acceptance）
+
+Neon 从 Astra 检查点 `0ed9114` 接管完成 **v0.16.0 Experience Revolution Frosted 视觉适配**，严格限定在纯前端样式、设置状态展示与视觉测试契约范围：修改 [tokens.css](experiments/windows-shell/calendar/tokens.css)、[compact.css](experiments/windows-shell/calendar/compact.css)、[workspace.css](experiments/windows-shell/calendar/workspace.css)、[schedule.css](experiments/windows-shell/calendar/schedule.css)、[memo-panel.css](experiments/windows-shell/calendar/memo-panel.css)、[quick-add.css](experiments/windows-shell/calendar/quick-add.css)、[weather.css](experiments/windows-shell/calendar/weather.css)、[chat.css](experiments/windows-shell/calendar/chat.css)、[settings.tsx](experiments/windows-shell/calendar/settings.tsx)（仅 `.material-status-note` 与 `data-state` 纯展示属性）、[settings.css](experiments/windows-shell/calendar/settings.css) 与 [tailwind.test.mjs](experiments/windows-shell/calendar/tailwind.test.mjs)。未修改任何 Python 模块、SQLite Schema、Electron Main / `window-material.js`、Preload / Bridge、正式版本号 `v0.15.0` 或用户原有 `.gitignore`。
+
+- **四象限 Frosted 层次与隔离边界**：在 `[data-material="frosted"]` 下构建 `--frosted-window` / `--frosted-surface` / `--frosted-card` / `--frosted-canvas` / `--frosted-control` / `--frosted-input` 语义变量（壳层透明度：Modern Light `80%`、Modern Dark `82%`、Slate Light `76%`、Slate Dark `80%`，叠加 `--frosted-window-border` 内高光描边；Chrome 辅助区 `34%–40%`），仅作用于宿主通过 `html[data-material="frosted"]` 标记的 `main.compact`（三档密度 `372/420/460 DIP`）与 `main.workspace`（Month `.grid` 单层背景面纱、Flow/Timeline 画布、左右侧栏与嵌套 `.side-chat` 透明容器），全程零 CSS `backdrop-filter`。Solid 默认外观保持 100% 不透明且无回归。
+- **不透明弹层、独立窗口与粘性表头保护**：移除会误透到弹层中的 `main.workspace` blanket `--surface-*` 透明覆盖；`.grid > label`、`.axis-corner`、`.axis-day`、`button.axis-name` 使用不透明 `--frosted-sticky` / `--frosted-sticky-panel` 消除滚动重影；`.window-menu-panel`、`.record-menu`、`.quick-add-popover`、`.cat-dropdown-pop`、`.memo-panel[data-variant="popover"]`、`.command-palette`、`.event-editor`、`.settings-center` 及独立 `.agent-chat[data-standalone="true"]` 均保持 100% 不透明。新增 `.material-status-note`（`frosted` / `fallback` / `checking` 状态样式）。
+- **冻结源码离线验证（全绿；完整 L3 与实机联合验收未自动执行）**：
+  - `tsc --noEmit` 与 `vite build --mode product`（53 modules，409 ms，已作为最终构建执行供 [启动开发版.bat](启动开发版.bat) 使用）通过；
+  - 前端与 Tailwind 测试：`day` / `quick-add` / `memo-client` / `editor-client` / `model` / `weather-client.test.mjs` **33/33**、`tailwind.test.mjs` **3/3**（覆盖 4 套 Solid WCAG 与 4 套 Frosted 壳层透明/不透明弹层/Solid 还原断言）；
+  - Electron/Bridge Node 测试 **35/35**（`test-window-material` 3/3、`test-bridge-modes` 10/10、`test-product-main` 7/7、`test-settings` 7/7、`test-bridge` 8/8）；
+  - 性能防退化（`bench.mjs`）：`--compact 100`（`selection.p50=16.7ms`、`projectionRequests=0`、`editDelta=6/6`、`pythonIdlePercent=0`）、`--global 100`（`clickQueries=0`、`resizeQueries=0`、`dragQueries=0`、`dayQueries=0`）、`--settings 100`（`calendarRequests=0`、`calendarMutations=0`、`hiddenListeners=0`）；
+  - 无头 Chrome 视觉与对比度审计（[visual-metrics.json](build/m3-3c-frosted/visual-metrics.json) 与 `build/m3-3c-frosted/` 共 20 张 PNG，不入库）：极端 `#000000` / `#FFFFFF` 背景下最弱 Chrome 文字对比度仍达 **4.84:1–7.92:1**（正文字与卡片 **11.14:1–17.85:1**），`backdropFilterCount=0`，粘性表头与弹层 `alpha=1`。
+- **未运行与待联合人工验收项**：未运行 Python 完整 L3、`--m33c --formal-material` 实机脚本与真实桌面窗口交互；Windows 原生 Acrylic 聚焦/失焦退化、四象限与三档密度实机外观、透明度滑块与系统辅助功能/对比度降级、完整生命周期及 Solid vs Frosted DWM/GPU 对照待用户与 Astra 联合验收后收口 M3.5。
 
 ## M3.3-C 路线 B 首轮验证 · 2026-12-15（历史记录）
 

@@ -455,24 +455,48 @@ test('headless Chrome verifies 4-quadrant Solid tokens, WCAG contrast, and Windo
   assert.equal(new Set(measuredQuadrants.map(x => x.borderSubtle)).size, 4, 'All 4 quadrants must have distinct --border-subtle')
   assert.equal(new Set(measuredQuadrants.map(x => x.textPrimary)).size, 4, 'All 4 quadrants must have distinct --text-primary')
 
-  // Verify reserved frosted material hook without enabling backdrop-filter
+  // Verify all 4 Frosted quadrants (translucent shell + opaque menu panel + zero backdrop-filter + clean Solid restore)
   const frostedCheck = await evaluate(`(() => {
+    const htmlEl = document.documentElement;
     const m = document.querySelector('main');
+    const results = [];
+    for (const [theme, mode] of [['modern', 'light'], ['modern', 'dark'], ['slate', 'light'], ['slate', 'dark']]) {
+      htmlEl.dataset.theme = theme;
+      htmlEl.dataset.colorMode = mode;
+      htmlEl.dataset.material = 'frosted';
+      m.dataset.theme = theme;
+      m.dataset.colorMode = mode;
+      m.dataset.material = 'frosted';
+      const probe = getComputedStyle(document.querySelector('#frosted-probe'));
+      const shell = getComputedStyle(m);
+      const panel = getComputedStyle(document.querySelector('.window-menu-panel'));
+      results.push({
+        quadrant: theme + '/' + mode + '/frosted',
+        shellEffectiveBg: probe.backgroundColor,
+        mainBg: shell.backgroundColor,
+        menuPanelBg: panel.backgroundColor,
+        panelBackdrop: panel.backdropFilter,
+      });
+    }
+    htmlEl.dataset.theme = 'modern';
+    htmlEl.dataset.colorMode = 'light';
+    htmlEl.dataset.material = 'solid';
     m.dataset.theme = 'modern';
-    m.dataset.colorMode = 'dark';
-    m.dataset.material = 'frosted';
-    const probe = getComputedStyle(document.querySelector('#frosted-probe'));
-    const panel = getComputedStyle(document.querySelector('.window-menu-panel'));
-    const result = {
-      shellEffectiveBg: probe.backgroundColor,
-      panelBackdrop: panel.backdropFilter,
-    };
+    m.dataset.colorMode = 'light';
     m.dataset.material = 'solid';
-    return result;
+    const restoredBg = getComputedStyle(document.querySelector('#frosted-probe')).backgroundColor;
+    return {results, restoredBg};
   })()`)
-  const frostedAlpha = parseCssColor(frostedCheck.shellEffectiveBg)?.a
-  assert.ok(frostedAlpha !== undefined && frostedAlpha < 1, `Expected translucent frosted shell alpha < 1, got ${frostedCheck.shellEffectiveBg}`)
-  assert.equal(frostedCheck.panelBackdrop, 'none', 'Frosted tokens must not inject CSS backdrop-filter on menus')
+  for (const row of frostedCheck.results) {
+    const frostedAlpha = parseCssColor(row.shellEffectiveBg)?.a
+    const mainAlpha = parseCssColor(row.mainBg)?.a
+    const menuAlpha = parseCssColor(row.menuPanelBg)?.a
+    assert.ok(frostedAlpha !== undefined && frostedAlpha > 0 && frostedAlpha < 1, `${row.quadrant}: expected translucent shell alpha, got ${row.shellEffectiveBg}`)
+    assert.ok(mainAlpha !== undefined && mainAlpha > 0 && mainAlpha < 1, `${row.quadrant}: expected translucent main alpha, got ${row.mainBg}`)
+    assert.equal(menuAlpha, 1, `${row.quadrant}: floating menu panel must remain 100% opaque, got ${row.menuPanelBg}`)
+    assert.equal(row.panelBackdrop, 'none', `${row.quadrant}: Frosted tokens must not inject CSS backdrop-filter on menus`)
+  }
+  assert.equal(parseCssColor(frostedCheck.restoredBg)?.a, 1, `Solid restore must return alpha=1, got ${frostedCheck.restoredBg}`)
 
   console.log(JSON.stringify({quadrants: measuredQuadrants, frostedHook: frostedCheck}))
 })

@@ -777,3 +777,39 @@
     justify-content: center;
   }
 }
+
+/* ==========================================================================
+   Frosted Material Layer — Left Sidebar Quick Memos (<=980px Popover Stays Opaque)
+   ========================================================================== */
+[data-theme][data-color-mode][data-material="frosted"].workspace .memo-panel:not([data-variant="popover"]) {
+  background: var(--frosted-card);
+  border-color: var(--frosted-card-border);
+  box-shadow: var(--frosted-card-shadow);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .memo-panel:not([data-variant="popover"]) .memo-head-toggle:hover,
+[data-theme][data-color-mode][data-material="frosted"].workspace .memo-panel:not([data-variant="popover"]) .memo-preview-row:hover,
+[data-theme][data-color-mode][data-material="frosted"].workspace .memo-panel:not([data-variant="popover"]) .memo-preview-empty:hover,
+[data-theme][data-color-mode][data-material="frosted"].workspace .memo-panel:not([data-variant="popover"]) .memo-back-btn:hover {
+  background: var(--frosted-hover);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .memo-panel:not([data-variant="popover"]) .memo-item {
+  background: var(--frosted-control);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .memo-panel:not([data-variant="popover"]) .memo-item:hover {
+  background: var(--frosted-card-hover);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .memo-panel:not([data-variant="popover"]) .memo-textarea {
+  background: var(--frosted-input);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .memo-panel:not([data-variant="popover"]) .memo-empty-btn,
+[data-theme][data-color-mode][data-material="frosted"].workspace .memo-panel:not([data-variant="popover"]) .memo-confirm-cancel {
+  background: var(--frosted-control);
+  border-color: var(--frosted-card-border);
+}

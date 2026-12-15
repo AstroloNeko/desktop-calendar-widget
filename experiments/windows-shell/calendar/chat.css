@@ -1333,3 +1333,63 @@
 [data-theme="slate"][data-color-mode="dark"] .agent-chat .agent-card:not([data-destructive="true"]) .agent-card-head {
   background: var(--surface-subtle);
 }
+
+/* ==========================================================================
+   Frosted Material Layer — Global AI Sidebar Only (Standalone remains Solid)
+   ========================================================================== */
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]),
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-header,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-toolbar,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-pager,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-log,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-composer {
+  background: transparent;
+  border-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-status,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-session-select,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-btn-quiet,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-pager-btn,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-prompt-chip {
+  background: var(--frosted-control);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-prompt-chip:hover:not(:disabled),
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-btn-quiet:hover:not(:disabled) {
+  background: var(--frosted-card-hover);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-empty,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-log article[data-role="assistant"],
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-card:not([data-destructive="true"]) {
+  background: var(--frosted-card);
+  border-color: var(--frosted-card-border);
+  box-shadow: var(--frosted-card-shadow);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-log article[data-role="user"] {
+  background: color-mix(in srgb, var(--accent-soft) 88%, transparent);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-card[data-destructive="true"] {
+  background: color-mix(in srgb, var(--surface-card) 86%, transparent);
+  box-shadow: var(--frosted-card-shadow);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-card-lines,
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-card-actions {
+  background: var(--frosted-control-subtle);
+  border-color: var(--frosted-chrome-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-input-box {
+  background: var(--frosted-input);
+  border-color: var(--frosted-card-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .agent-chat:not([data-standalone="true"]) .agent-input-box:focus-within {
+  background: var(--frosted-card-hover);
+  border-color: var(--accent);
+}
