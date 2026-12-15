@@ -4,11 +4,11 @@
 
 ## 当前决策 · v0.16.0 Experience Revolution · 2026-12-15
 
-目标版本已确定，尚未发布。M3.3-C 调整为 **CONDITIONAL GO**，接受原生 Acrylic 失焦时退化为纯色。Solid 默认，Frosted 可选。Astra 已完成正式材质接线与隔离窗口定向验证；Neon 已完成四象限（Modern / Slate × Light / Dark）纯前端 Frosted 视觉适配与离线验证（**Pending Acceptance**），主工作区写入权交回以推进联合实机验收与 M3.5 发布收口。重新聚焦画面、四套外观、系统降级、完整生命周期及 GPU/DWM 对照仍待联合验收。详见 [实施和验收计划](docs/development/v0.16.0-plan.md)。
+目标版本已确定，尚未发布。Frosted 人工视觉通过，200491e [联合工程验收](docs/architecture/m33c-frosted.md#联合工程验收)建议 GO 进入 M3.5，尚未启动发布。Solid 默认，Frosted 可选。接受原生失焦纯色，连续缩放成本上升，RC 保留专项复核。详见 [实施和验收计划](docs/development/v0.16.0-plan.md)。
 
 v1.0.0 改为主动式个人时间管理系统愿景，精确时段、智能排期和账户与本地优先同步仅作规划。允许后续 0.x 版本。下文早期版本建议以[最新路线图](ROADMAP.md)为准。
 
-## v0.16.0 Frosted 视觉适配（Neon）· 2026-12-15（Pending Acceptance）
+## v0.16.0 Frosted 视觉适配（Neon）· 2026-12-15（交付时待验，现人工视觉通过）
 
 Neon 从 Astra 检查点 `0ed9114` 接管完成 **v0.16.0 Experience Revolution Frosted 视觉适配**，严格限定在纯前端样式、设置状态展示与视觉测试契约范围：修改 [tokens.css](experiments/windows-shell/calendar/tokens.css)、[compact.css](experiments/windows-shell/calendar/compact.css)、[workspace.css](experiments/windows-shell/calendar/workspace.css)、[schedule.css](experiments/windows-shell/calendar/schedule.css)、[memo-panel.css](experiments/windows-shell/calendar/memo-panel.css)、[quick-add.css](experiments/windows-shell/calendar/quick-add.css)、[weather.css](experiments/windows-shell/calendar/weather.css)、[chat.css](experiments/windows-shell/calendar/chat.css)、[settings.tsx](experiments/windows-shell/calendar/settings.tsx)（仅 `.material-status-note` 与 `data-state` 纯展示属性）、[settings.css](experiments/windows-shell/calendar/settings.css) 与 [tailwind.test.mjs](experiments/windows-shell/calendar/tailwind.test.mjs)。未修改任何 Python 模块、SQLite Schema、Electron Main / `window-material.js`、Preload / Bridge、正式版本号 `v0.15.0` 或用户原有 `.gitignore`。
 

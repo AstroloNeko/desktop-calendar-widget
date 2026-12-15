@@ -66,3 +66,29 @@ node_modules/.bin/electron.cmd . --compact --m33c --gpu-test
 光学复验加 --global-only 仅补 Global 92%。默认和光学上限 65 秒，长驻组 240 秒，性能组 160 秒。以 client.jsonl 的 complete / failure / timeout 和 shell.jsonl 的 quit 为准。使用 `python -I -B frosted/check-client.py <运行目录> ...` 核对。保留本机原始证据，run-Y4E2FB 为初测、run-Df33hF 为 Global 表面修正、run-hogorr 为生命周期、run-U3Knfb 为光学对照、run-oPtxQy 为无效性能组。
 
 实验用注入 CSS 和设置页 DOM 锁验证最小接口，正式适配应改用 React 状态与材质 Token、统一处理系统变化和窗口重建。调整遮罩成本可控，但遮罩无法解决失焦后原生背景停止响应。禁止通过强抢焦点、永久置顶或桌面截图模拟材质。正式启用前须另行决策与验证。
+
+## 联合工程验收
+
+2026-12-15，200491e，用户确认人工视觉通过。按接受失焦纯色的新标准，建议 GO 进入 M3.5，非发布批准。Solid 默认。保留前述历史结论。
+
+在 experiments/windows-shell 以 calendar 的 Vite product 构建运行下列源码测试。需桌面授权。分别用独立档案，自动退出。第一条追加 --gpu-test，跳过旧实验注入，走正式偏好及样式。首次 run-3kEfwO 默认 Solid 表面不透明但 DWM=2，未纳入比较。先经正式设置启用再关闭，统一比较显式 Solid 1 和 Acrylic 3。
+
+    node_modules/.bin/electron.cmd . --compact --m33c --formal-material --gpu-test
+    node_modules/.bin/electron.cmd . --compact --m33c --formal-material
+
+本地 build/m33c/run-WmLAbv/client.jsonl。192 DPI，Modern Light，整窗 100%，同档案三条合成长短标题。Compact 372×756 移动，Global 1080×720 移动缩放，顺序分别 Solid 先、Frosted 先。每组 16 个约一秒样本，按 idle、motion、rest 时间戳分段，去掉各段首秒和段外样本。CPU 为段内累计秒差除时间差，100% 为一核。GPU 为每次各自最高 3D 引擎利用率的时间中位数。内存为固定应用进程组 Private Bytes 中位数。两列百分比均按应用 / 会话 DWM 排列。
+
+|窗口和阶段|材质|有效 n|CPU %|GPU %|MiB|
+|---|---|---:|---|---|---:|
+|Compact 空闲|Solid|6|0.58 / 3.19|0 / 1.55|360.91|
+|Compact 空闲|Frosted|6|0 / 5.85|0 / 0.19|352.70|
+|Compact 移动|Solid|8|5.26 / 6.31|0 / 0.41|360.96|
+|Compact 移动|Frosted|7|10.04 / 13.23|0 / 2.15|353.21|
+|Global 空闲|Solid|6|0.88 / 5.27|0 / 1.92|459.78|
+|Global 空闲|Frosted|6|0 / 5.27|0 / 2.10|467.66|
+|Global 缩放|Solid|7|20.85 / 8.83|2.54 / 7.35|428.21|
+|Global 缩放|Frosted|7|28.19 / 14.71|4.35 / 10.75|455.16|
+
+8.5 秒内两材质分别完成相同次数的几何调用（Compact 148、Global 150），无采样失焦。移动合成成本上升，未见持续空闲忙转。短测单轮，DWM 含其他应用，未覆盖瞬时子进程，0 为采样精度下结果，不能推断帧率、长期泄漏或独立显存。RC 复核低配机缩放流畅度。
+
+Compact 四套外观抽样覆盖 372/420/460 DIP，收起 560、展开 756，根无横溢，三条卡片均无内部滚动溢出，客户区高度相差最多 1 CSS px。非全组合。run-As1VlI/formal.jsonl 验证 92%→100%→92%、整表保存、拒绝直接写入、切窗、托盘事件唤回和退出。复用前述故障降级测试及 Neon 离线结果。未更改系统设置，未独立测量重新聚焦像素，未执行真实托盘点击、登录自启、混合 DPI、完整 L3 或发行包验收。

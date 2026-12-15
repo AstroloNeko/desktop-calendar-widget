@@ -2,7 +2,8 @@
 const {app,BrowserWindow}=require('electron')
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
 const wait=require('node:timers/promises').setTimeout
-module.exports=async({wins,show,tray,backendPanel,root})=>{
+module.exports=async({wins,show,tray,backendPanel,root,resizeCompact})=>{
+  if(process.argv.includes('--gpu-test'))return require('./client.cjs').run({wins,show,tray,backendPanel,resizeCompact})
   const log=data=>{
     fs.appendFileSync(path.join(root,'formal.jsonl'),JSON.stringify(data)+'\n')
     console.log(data.step)

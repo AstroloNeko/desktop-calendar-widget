@@ -14,7 +14,10 @@ module.exports=async({wins,show,paint,log,snap,wait,resizeCompact})=>{
       const label=kind+(acrylic?'-glass':'-solid')
       await paint(wins,acrylic)
       const state=await snap(w,label)
-      if(!state.dom.ready||!state.focused||state.backdrop!==(acrylic?3:1))throw Error('invalid baseline')
+      if(process.argv.includes('--formal-material')&&
+         (state.dom.material!==(acrylic?'frosted':'solid')||state.opacity!==1||state.hr!==0||
+          (acrylic?state.backdrop!==3:![0,1].includes(state.backdrop))))throw Error('invalid formal baseline')
+      if(!state.dom.ready||!state.focused||(!process.argv.includes('--formal-material')&&state.backdrop!==(acrylic?3:1)))throw Error('invalid baseline')
       const ids=app.getAppMetrics().map(m=>m.pid)
       const python=await exec('powershell.exe',['-NoProfile','-Command',
         `Get-CimInstance Win32_Process -Filter "ParentProcessId=${process.pid}" | Where-Object Name -like 'python*.exe' | Select-Object -ExpandProperty ProcessId`],

@@ -60,7 +60,8 @@ async function exercise({wins,show,tray,backendPanel,sample,resizeCompact}){
   const {workArea:a,scaleFactor}=screen.getPrimaryDisplay()
   log('start',{a,scaleFactor,extended,perf,electron:process.versions.electron})
   const pos={x:a.x+25,y:a.y+20}
-  for(const w of wins.values()){
+  const formal=process.argv.includes("--formal-material")
+  if(!formal)for(const w of wins.values()){
     await w.webContents.insertCSS(`
       html[data-m33c],html[data-m33c] body,html[data-m33c] #root{background:transparent!important}
       html[data-m33c] :is(.workspace,.compact){background:color-mix(in srgb,var(--bg-window) 42%,transparent)!important}
@@ -75,7 +76,7 @@ async function exercise({wins,show,tray,backendPanel,sample,resizeCompact}){
   const snap=async(w,label,file=false)=>{
     await wait(550)
     const dom=await js(w,`(()=>{const m=document.querySelector('.workspace,.compact')
-      return {ready:!!m,theme:m?.dataset.theme,tone:m?.dataset.colorMode,density:m?.dataset.density,
+      return {ready:!!m,material:m?.dataset.material,cards:[...document.querySelectorAll('.agenda article')].map(el=>[el.clientHeight,el.scrollHeight,el.clientWidth,el.scrollWidth]),theme:m?.dataset.theme,tone:m?.dataset.colorMode,density:m?.dataset.density,
        expanded:document.querySelector('.agenda-toggle')?.getAttribute('aria-expanded'),
        width:innerWidth,height:innerHeight,overflow:m?m.scrollWidth-m.clientWidth:null,
        bg:m&&getComputedStyle(m).backgroundColor}})()`)
@@ -89,6 +90,31 @@ async function exercise({wins,show,tray,backendPanel,sample,resizeCompact}){
   await save({theme:'modern',appearance_mode:'light',compact_density:'compact',opacity:1})
   g.setBounds({...pos,width:Math.min(a.width-80,1080),height:Math.min(a.height-60,720)})
   resizeCompact(c,true,pos)
+  if(formal){
+    await js(c,`(async()=>{
+      const date=new Date().toLocaleDateString('sv-SE')
+      for(let i=0;i<3;i++){
+        const {cursor}=await window.bridge.health({})
+        await window.bridge.create({cursor,date,operation:'joint-card-'+i,title:'验收'+i+'长标题'.repeat(i*8)})
+      }
+      return true
+    })()`)
+    const apply=async(_,on)=>{
+      await save({material:on?'frosted':'solid'})
+      await wait(900)
+    }
+    // Normalize Electron's initial DWM default via the actual fallback path.
+    await apply(wins,true)
+    await require('./gpu-run.cjs')({wins,show,paint:apply,log,snap,wait,resizeCompact})
+    show('compact',true)
+    for(const [theme,appearance_mode,compact_density] of [['modern','dark','compact'],['slate','light','standard'],['slate','dark','spacious'],['modern','light','standard']]){
+      await save({theme,appearance_mode,compact_density,material:'frosted',agenda_open:false})
+      await snap(c,theme+appearance_mode+'-closed')
+      await save({agenda_open:true})
+      await snap(c,theme+appearance_mode+'-open')
+    }
+    return
+  }
   if(perf)return require('./gpu-run.cjs')({wins,show,paint,root,log,snap,wait,resizeCompact})
   if(process.argv.includes('--optics')){
     const bg=new BrowserWindow({...pos,width:a.width-30,height:a.height-30,frame:false,show:false,skipTaskbar:true})
@@ -213,6 +239,7 @@ async function exercise({wins,show,tray,backendPanel,sample,resizeCompact}){
   await snap(c,'solid-again')
 }
 function run(ctx){
-  exercise(ctx).then(()=>log('complete')).catch(e=>log('failure',{reason:String(e.stack)})).finally(()=>app.quit())
+  const task=exercise(ctx)
+  task.then(()=>log('complete')).catch(e=>log('failure',{reason:String(e.stack)})).finally(()=>app.quit())
 }
 module.exports={root,noKeys,run,sync}
