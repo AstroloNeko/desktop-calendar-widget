@@ -1,5 +1,15 @@
 # M3.3-C · 正式客户端 Acrylic 复验
 
+## 生效决策 · 2026-12-15 · CONDITIONAL GO
+
+用户接受 Windows 原生 Acrylic 在失焦时呈现纯色。v0.16.0 Experience Revolution 采用 Electron 官方 `setBackgroundMaterial('acrylic')`，Solid 默认、Frosted 可选。取消失焦持续实时模糊门禁。以下原始 NO-GO 仅针对常驻实时模糊要求，保留原实验记录和失败样本。产品要求改变，实测结果未改变。
+
+失焦期间保留 Frosted 选择和 100% 整窗不透明度，交给系统自然退化，不靠抢焦或置顶保持效果。重新聚焦须验证画面恢复，不能只读 DWM 属性。用户切回 Solid 或系统确实不支持材质时，恢复原透明度及控件。正式交付仍须通过[联合验收](../development/v0.16.0-plan.md)。
+
+本版不引入 Windows App SDK Runtime、新 C++ 材质模块或自定义桌面采集渲染器。DesktopAcrylicController + IsInputActive 作为未来 Enhanced Frosted 独立预研候选，真正的 Liquid Glass 另列远期研究。未承诺两者可行性。
+
+## 首轮原始验收结论（历史）
+
 2026-12-15，源码基线 b42f66a。**聚焦窗口有条件可行，常驻桌面 Frosted 交付 NO-GO**。建议不跳过 v0.16.0，继续以 Solid 为默认和发布基线。若产品接受“聚焦时 Acrylic、失焦时纯色”，可单独评审此降级语义，再安排 Neon 适配。未决定正式版本。
 
 ## 决策依据

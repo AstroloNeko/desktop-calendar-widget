@@ -1,5 +1,19 @@
 # Desktop Calendar 路线图
 
+## 当前发布目标 · v0.16.0 Experience Revolution
+
+2026-12-15 确认不跳版。交付 M1 基础架构、M2 下一代视觉系统、M3.1 快录增强、M3.2 快捷备忘录、M3.3 天气胶囊及通过正式验收的可选 Frosted。Solid 始终默认。M3.4 智能排期不纳入本版。[执行顺序与发布门禁](docs/development/v0.16.0-plan.md)。
+
+## v1.0.0 愿景 · 主动式个人时间管理系统
+
+从智能日程管理工具向主动式个人时间管理系统演进。按实际进度可继续发布其他 0.x 版本。以下仅为产品方向，不预定技术架构、具体小版本或实施授权。
+
+1. **精确时段事项管理**。参考 Outlook Calendar 和 Google Calendar 的日、周时间网格，支持时间块、事项时长、拖拽调整和冲突管理，与 Calendar、Flow、Timeline、DDL 和现有事项系统协同。
+2. **智能排期**。分析可用空档、优先级、预计时长、时间约束及冲突。AI 提出建议，用户确认后执行，支持安全撤销。
+3. **账户体系与 Local-first 云同步**。保持本地数据权威和离线可用，支持跨设备日程同步、数据保护、冲突处理与恢复。
+
+独立预研候选包括 Enhanced Frosted（Windows App SDK、DesktopAcrylicController + IsInputActive，用于研究非激活材质控制）和远期真正的 Liquid Glass。两者均不阻塞 v0.16.0，也不绑定 v1.0.0 交付。
+
 ## M2 Next-Gen UI（内部 Alpha · GO）
 
 在 `v0.15.0` / M1 架构基线上完成前端下一代视觉体系与全存量界面重构（2026-12-15 用户实测通过，Frosted 仍未开放）。详见 [M2 内部 Alpha 验收记录](docs/development/M2-ALPHA-ACCEPTANCE.md)。
@@ -19,16 +33,17 @@
 - [x] [M3.2-B Global 左侧栏备忘录界面与联合验收](docs/development/M3-2B-NEON.md)（**GO**）。用户确认人工验收通过，M3.2 整体 GO。
 - [x] M3.3-A0 Open-Meteo 联网可行性有条件通过。M3.3-A 天气服务、缓存与具名 Bridge 定向离线验证通过。
 - [x] [M3.3-B 天气胶囊、设置与联合验收](docs/development/M3-3B-NEON.md)（**GO**）。2026-12-15 用户确认人工验收通过。
-- [x] [M3.3-C Frosted 正式客户端首轮验证](docs/architecture/m33c-frosted.md)。聚焦时支持原生 Acrylic，失焦时受控背景变化不再可见。常驻 Frosted 交付 **NO-GO**。建议保留 v0.16.0 Solid 路线，最终版本由用户决定。
-- [ ] **M3.4 智能排期（AI 主动空档建议）延期至 v1.0.x**。2026-12-15 用户决定移出本轮 M3 开发与验收范围，待 v1.0.x 规划时重新排期。
+- [x] [M3.3-C 首轮验证与技术决策](docs/architecture/m33c-frosted.md) **CONDITIONAL GO**。接受系统失焦纯色行为，保留历史实测。
+- [ ] Astra 正式材质接入 → Neon 视觉适配 → 联合验收 → M3.5 发布收口。
+- [ ] M3.4 智能排期转入 v1.0 产品愿景，替代此前固定排至 v1.0.x 的安排，未授权开发。
 
 ### M3.3-C 验证与发布决策
 
-- **范围与分工**。Solid 始终为默认材质和稳定发布基线。Astra 复用 [M1.6 原生 Acrylic 成果](docs/architecture/m16-frosted.md)，通过独立实验开关和隔离档案验证正式客户端。首轮限时 60–90 分钟，到时记录证据、缺口及剩余成本，不反复试探底层实现。Neon 负责后续视觉适配。
+- **范围与分工**。Astra 复用 [M1.6 原生 Acrylic 成果](docs/architecture/m16-frosted.md) 和 M3.3-C 证据，采用 Electron 官方接口。Neon 负责四套外观适配与可读性。
 - **窗口行为**。优先验证 Compact 长时间失焦后的实际材质表现与桌面层归位、Global / Compact 反复切换、托盘隐藏与唤回，以及 372 / 420 / 460 DIP 三档下的移动、展开与收起。检查闪烁、黑框、裁剪及交互命中。
 - **透明度**。Frosted 生效时整窗实际不透明度固定为 100%，禁用透明度滑块，保留用户已保存的 Solid 偏好。切回或降级至 Solid 时恢复原值与滑块。
 - **性能**。在相同窗口、数据及操作条件下对照 Solid 与 Frosted，关注 DWM 和 GPU 合成开销、实际画面流畅度及空闲资源。无法可靠采集时明确记录限制，不单凭 Electron 进程树 CPU 或窗口 API 延迟判定通过。
-- **发布选择**。优先争取跳过 v0.16.0，若验证顺利且剩余适配成本可控，完成视觉适配及正式验收后直接以 v1.0.0 交付可选 Frosted。若有明显兼容性问题，保留 v0.16.0 Solid 发布路线，Frosted 延后，不阻塞发布。最终版本待复验后决定。
+- **发布条件**。核对失焦过渡、重新聚焦后的真实材质恢复及系统不可用时的安全回退。失焦持续模糊不作为门禁。未通过最终验收或未获发布授权不得发布。
 
 ## M1 基础架构
 

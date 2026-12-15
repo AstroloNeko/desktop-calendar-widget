@@ -2,7 +2,13 @@
 
 当前正式版为 [v0.15.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.15.0)，上一正式版为 v0.14.0。
 
-## M3.3-C 路线 B 首轮验证 · 2026-12-15
+## 当前决策 · v0.16.0 Experience Revolution · 2026-12-15
+
+目标版本已确定，尚未发布。M3.3-C 调整为 **CONDITIONAL GO**，接受原生 Acrylic 失焦时退化为纯色。Solid 默认，Frosted 可选。已授权 Astra 正式接入和 Neon 视觉适配，按单工作树依次交接。当前仅完成首轮验证与决策记录，重新聚焦、四套外观、安全回退、生命周期及 GPU/DWM 对照仍待验收。详见 [实施和验收计划](docs/development/v0.16.0-plan.md)。
+
+v1.0.0 改为主动式个人时间管理系统愿景，精确时段、智能排期和账户与本地优先同步仅作规划。允许后续 0.x 版本。下文早期版本建议以[最新路线图](ROADMAP.md)为准。
+
+## M3.3-C 路线 B 首轮验证 · 2026-12-15（历史记录）
 
 主工作区从 Neon 移交 Astra，基线 `b42f66a`，保留 Global 日程卡片调整。正式 React 页面聚焦时可使用 Acrylic，Compact 与 Global 在受控失焦测试中均失去背景响应，DWM 仍返回 3。建议暂不跳过 v0.16.0。Solid 默认行为不变，未启动视觉适配或发布收口。证据、限制及复验命令见 [M3.3-C 报告](docs/architecture/m33c-frosted.md)。
 
