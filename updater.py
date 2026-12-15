@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import stat
 import ctypes
 from ctypes import wintypes
 import os
@@ -94,9 +96,52 @@ def payload_root(extracted: Path) -> Path:
     return extracted
 
 
+# Derived from the independently pinned v0.15.0 ZIP in release_evidence.
+# Never infer ownership from Vite filenames or the installed version string.
+_ASSETS = Path("resources/app/calendar/dist/assets")
+_RELEASED_ASSETS = {
+    "chat-BOg7lh8_.js": "8d38fe0c8429a303fa3886f124d1521953aa8d7050a8a8e750982e9507f57d67",
+    "chat-Dz2aybZJ.css": "07290c6892a70668f3861a47fa3587dcde591f7e84c2b90e806d19523e35325b",
+    "editor-BvaqrLcK.js": "93cfeacbff1ffe239468e16f07ce07bacbae8979b2d7aa36351faaccbbbd07db",
+    "index-BLoNY45D.css": "c49345b3d4fe335ef5365a298d9c8ea138c58bf041dc40234a4e2d6fa82b0100",
+    "index-CH48W3TC.js": "0828a3aa3bec739c547f937de25f444c4e0d194ffcbcee01366d3d112e2d56fc",
+    "settings-DJpPrfWB.js": "89ac4257a1ac7b30408e15030f92e9867cdab7c4e6505abfde3940bedfbcb573",
+    "workspace-C9tXSEZ2.css": "c7a26116a11d537dd1eb9861aa02e5f188268ffd5eade69d64f76837d56c9248",
+    "workspace-CkfkD3Si.js": "20a41db804c93e0fbb8d5522785a5532119a92853fa7c29269cfe836970272ef",
+}
+
+
+def obsolete_assets(source: Path, destination: Path) -> set[Path]:
+    incoming = source / _ASSETS
+    if not incoming.is_dir():
+        return set()
+    folder = destination
+    for part in _ASSETS.parts:
+        folder /= part
+        try:
+            info = folder.lstat()
+        except FileNotFoundError:
+            return set()
+        if not stat.S_ISDIR(info.st_mode) or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError("前端资源路径异常，已停止更新。")
+    obsolete = set()
+    for path in folder.iterdir():
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError("前端资源类型异常，已停止更新。")
+        if (incoming / path.name).is_file():
+            continue
+        expected = _RELEASED_ASSETS.get(path.name)
+        if not expected or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"无法确认旧资源归属，请保留并核对文件：{path.name}")
+        obsolete.add(path)
+    return obsolete
+
+
 def copy_payload(source: Path, destination: Path, executable_name: str) -> None:
     if not (source / executable_name).is_file():
         raise RuntimeError(f"更新包中没有 {executable_name}。")
+    obsolete = obsolete_assets(source, destination)
     for item in source.rglob("*"):
         relative = item.relative_to(source)
         target = destination / relative
@@ -115,6 +160,12 @@ def copy_payload(source: Path, destination: Path, executable_name: str) -> None:
                 time.sleep(0.5)
         if last_error:
             raise last_error
+
+    # A failed copy must never prune the prior bundle. Recheck under the lease.
+    if obsolete_assets(source, destination) != obsolete:
+        raise ValueError("更新期间前端资源发生变化，已停止清理。")
+    for path in obsolete:
+        path.unlink()
 
 
 def parse_args():
