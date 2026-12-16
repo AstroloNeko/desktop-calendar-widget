@@ -18,6 +18,12 @@
 
 其他 v0.16.x 按真实反馈维护。v0.17.0 Interaction Evolution 聚焦窗口行为解耦、QQ 式边缘面板、弹性动效、Frosted 通透度与日常交互优化。长期材质与平台预研独立排期。
 
+IE-0 预研获批，[IE-1](experiments/windows-shell/edge-lab/README.md) 左右边缘实验 CONDITIONAL GO。已授权 Sol 实施 IE-2。上沿唤出待 IE-3 验证，尚未实测。
+
+v0.17 已确认增补[「启动与窗口行为」设置分组](ROADMAP.md#window-behavior--窗口行为)。v0.16.1 正式版已有托盘自启开关，设置入口及双向状态同步待实施，开发版继续隔离。
+
+根据 DeepSeek Harness 多事项排期与动态重排实测反馈，v0.17.0 增列 [Agent 操作审批体验优化](ROADMAP.md#approval-ux-refinement--agent-操作审批体验)。采用摘要优先、变更对照与按需展开，保留重要风险提示和独立人工审批。用户补充说明与 Agent 推断均不构成批准。本次仅更新规划。
+
 OI-2 已接入 Python 业务层、回环监听及 Main 审批链。默认无授权，不监听。Astra 已完成 CLI、MCP stdio 与独立工具构建。OI-4 由 Neon 负责授权、配对及审批展示，OI-5 由 Astra 负责集成、安全复核、完整回归及 RC，OI-6 由产品负责人完成人工验收及发布决策。候选分工不转移写入权。下次实施须独立授权，先核对 main 根工作树、HEAD、未提交修改与唯一写入会话。
 
 ## v0.16.0 Experience Revolution · 发布记录
