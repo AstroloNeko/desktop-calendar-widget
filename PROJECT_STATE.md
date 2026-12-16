@@ -2,6 +2,10 @@
 
 当前正式版为 [v0.16.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.16.0)，上一正式版为 v0.15.0。
 
+## OI-5 · 2026-12-16 · RC 已构建，待第三方接入与人工验收
+
+基线 d0d1232。设置中心已接入独立管理接口，开发版配置显式带 --dev-profile。当前 0.16.1 为候选源码，未发布。两项升级阻断已在本地冻结提交 434a5cb 修复，完整 L3 1301 项通过。正式发布仍需独立批准，见 [联合验收记录](docs/development/oi5-acceptance.md)。
+
 ## 发布后状态 · 2026-12-16
 
 正式标签 v0.16.0 与发布提交 `5099dbf` 对应，Neon 视觉精修和 M3.5 已收口。后续按[产品路线图](ROADMAP.md)管理。
