@@ -1,0 +1,18 @@
+# Desktop Calendar MCP connection for DeepSeek Harness.
+# User-specific values come from the environment that launches DSH:
+#   DCAL_EXE        absolute path to Desktop Calendar's dcal.exe
+#   DCAL_CLIENT_ID  MCP authorization ID (32 lowercase hex characters)
+# Copy both values from Desktop Calendar's Settings Center. This is the MCP authorization, not the CLI authorization.
+- insert:
+    - id: desktop-calendar-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: desktop-calendar
+        transport: stdio
+        command: !!js '(() => { const p = process.env.DCAL_EXE || ""; if (!/^[a-z]:[\\/](?:[^\\/:*?"<>|\x00-\x1f]+[\\/])*dcal\.exe$/i.test(p)) throw new Error("DCAL_EXE must be the absolute local path to dcal.exe"); return p; })()'
+        args:
+          - --client
+          - !!js "(() => { const id = process.env.DCAL_CLIENT_ID; if (!/^[0-9a-f]{32}$/.test(id || '')) throw new Error('DCAL_CLIENT_ID must be the 32-character lowercase hexadecimal MCP authorization ID from Desktop Calendar.'); return id; })()"
+          - mcp
+        startupTimeoutMs: 30000
+        failOnStartupError: true

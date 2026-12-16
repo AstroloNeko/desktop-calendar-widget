@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Desktop Calendar",
+    "description": "Connects Desktop Calendar v0.16.1 to DeepSeek Harness through the app's local MCP server. Before enabling, set DCAL_EXE to the absolute path of dcal.exe and DCAL_CLIENT_ID to the MCP authorization ID from Desktop Calendar. Lists schedules, deadlines, and categories; new events and memos commit immediately, while edits and completions wait for approval in the desktop app and expire after 120 seconds or when the calendar revision changes. Each write uses a stable operationId; after an unknown result, query operations_get with that ID instead of retrying with a new one. Keep Desktop Calendar running. Tools appear as mcp__desktop-calendar__* in new sessions.",
+    "detail": "docs/DETAIL.md"
+  }
+}

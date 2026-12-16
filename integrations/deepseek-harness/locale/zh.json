@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "桌面月历",
+    "description": "通过桌面月历（v0.16.1）的本地 MCP 服务接入 DeepSeek Harness。启用前需设置 DCAL_EXE（dcal.exe 的绝对路径）和 DCAL_CLIENT_ID（桌面月历生成的 MCP 授权 ID）。可查询日程、截止事项与分类；新增日程和备忘录会立即提交，修改与完成请求需在桌面端审批，超过 120 秒或日历修订号变化时会过期。每次写入都带固定 operationId；结果未知时用 operations_get 查询原 ID，不要换新 ID 重试。调用工具时需保持桌面月历运行。新会话中的工具名为 mcp__desktop-calendar__*。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

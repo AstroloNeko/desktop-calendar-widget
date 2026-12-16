@@ -1,8 +1,12 @@
 # Desktop Calendar 项目状态
 
-当前正式版为 [v0.16.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.16.0)，上一正式版为 v0.15.0。
+当前正式版为 [v0.16.1](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.16.1)，上一正式版为 v0.16.0。
 
-## OI-5 · 2026-12-16 · RC 已构建，待第三方接入与人工验收
+## OI-6 · 2026-12-16 · GO
+
+产品负责人确认 DeepSeek Harness 实机接入、日程新增、修改、本人审批和回读通过。沿用冻结主包与 Repair，独立交付[可选插件](integrations/deepseek-harness/README.md)。见 [发布记录](docs/releases/v0.16.1.md)和[验收记录](docs/development/oi5-acceptance.md)。以下为历次检查点状态。
+
+## OI-5 · 2026-12-16 · 历史 RC 检查点
 
 基线 d0d1232。设置中心已接入独立管理接口，开发版配置显式带 --dev-profile。当前 0.16.1 为候选源码，未发布。两项升级阻断已在本地冻结提交 434a5cb 修复，完整 L3 1301 项通过。正式发布仍需独立批准，见 [联合验收记录](docs/development/oi5-acceptance.md)。
 

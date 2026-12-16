@@ -2,7 +2,7 @@
 
 [![GitHub release](https://img.shields.io/github/v/release/AstroloNeko/desktop-calendar-widget)](https://github.com/AstroloNeko/desktop-calendar-widget/releases/latest)
 
-[下载 v0.16.0 Windows x64](https://github.com/AstroloNeko/desktop-calendar-widget/releases/download/v0.16.0/DesktopCalendar-win64.zip) · [Experience Revolution 升级说明](docs/releases/v0.16.0.md) · 新版支持浅色、深色、跟随系统和可选 Windows 磨砂材质，提供快捷备忘录和天气胶囊。
+[下载 v0.16.1 Windows x64](https://github.com/AstroloNeko/desktop-calendar-widget/releases/download/v0.16.1/DesktopCalendar-win64.zip) · [Open Integration 升级说明](docs/releases/v0.16.1.md) · [可选 DeepSeek Harness 插件](integrations/deepseek-harness/README.md)
 
 一个轻量的 Windows 桌面月历挂件。平时像经典 Win7 Gadget 一样贴在桌面底层，不挡正常干活的窗口；需要集中整理排期时，可以一键展开成无边框全局视图，管日程、盯 DDL、打习惯卡、收桌面提醒。
 
@@ -59,6 +59,23 @@
 - 个人数据保存在 `%APPDATA%\DesktopCalendar`。全新安装默认使用 **SQLite**；已有旧版 JSON 日历可继续使用，也可随时手动升级。内置 `.dcalbackup` 完整备份/安全恢复，以及带 SHA-256 校验的自动更新与独立修复工具。
 
 ---
+
+## AI Integrations · 外部工具接入
+
+v0.16.1 起，你可以让外部助手查询日程，或用脚本录入事项。日历端直接执行结构化请求，不需要内置 AI 或模型密钥。只用本地日历时无需安装插件或创建授权。
+
+### DeepSeek Harness 快速接入
+
+1. 保持桌面月历运行。在 **设置中心 → 集成** 新建 MCP 授权，首次建议只选「读取日程与 DDL」。复制配置中的程序路径和 `--client` 后的授权 ID。
+2. 从 [v0.16.1 发布页](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.16.1) 下载可选的 `DesktopCalendar-DSH-Plugin.zip` 和同名 `.sha256`，核对后解压。不要单独移动主程序中的 `dcal.exe`。
+3. 完全退出 Harness。按[插件指南](integrations/deepseek-harness/README.md)设置 `DCAL_EXE` 和 `DCAL_CLIENT_ID`。重新启动后，在 Plugins → Add plugin → Install a third-party plugin 中选择含 `package.json` 的插件目录。
+4. 开新会话询问“今天有哪些日程？”。如果已手动配置相同 MCP 服务，请只保留一个入口。外部助手可能向其模型服务传送查询结果，请按需授权。停止使用时从月历撤销授权，再移除插件。
+
+### 其他 MCP 宿主与 CLI
+
+其他支持 stdio 的宿主可直接使用设置中心生成的 MCP 配置。脚本需另建 CLI 授权，复制该授权下的 PowerShell 示例。两类授权不能混用。详见 [工具命令与退出码](docs/development/oi3-dcal.md)。
+
+新增日程和备忘录会直接写入，备忘录仅能新增且不支持事项级撤销。修改和完成日程要由用户在桌面审批。结果未知时用原授权和原操作 ID 查询回执，切勿重新发起写入。升级或修复前请完全退出使用 dcal 的宿主。
 
 ## 常用操作与快捷键
 
@@ -151,7 +168,7 @@
 #### 1. 存储位置与 SQLite 升级
 - 数据目录为 `%APPDATA%\DesktopCalendar`（可在“更多 → 数据管理”查看当前存储类型）。
 - **已发布的 v0.15.0** 仍允许旧用户继续使用 JSON，也可在设置中心的数据管理页手动升级到 SQLite。
-- **v0.16.0** 的正式客户端只使用 SQLite。新装直接初始化，已有 SQLite 档案无需再次迁移。请保留 `storage-state.json` 和它指定的 `calendar-<标识>.sqlite3`，不要手工改动状态文件。
+- 自 **v0.16.0** 起，正式客户端只使用 SQLite。新装直接初始化，已有 SQLite 档案无需再次迁移。请保留 `storage-state.json` 和它指定的 `calendar-<标识>.sqlite3`，不要手工改动状态文件。
 - 发现旧 `calendar_data.json` 时，核对提示中的文件路径后，可选择“备份并升级到 SQLite”或“退出”。旧版“不再提醒”偏好不代表同意迁移。升级前会生成完整快照并保留原件和 `original-<标识>.json` 保护副本。升级后不再同步原 JSON。校验失败请保留整个档案目录，不要删除权威文件或直接用旧程序回退打开。
 - 空 SQLite 档案可在设置中心的数据管理页导入 Schema 8/9 旧 JSON，原件不变。非空档案不直接覆盖或合并，如需替换请使用可信备份恢复。
 
