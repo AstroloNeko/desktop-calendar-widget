@@ -359,3 +359,18 @@ export const SunIcon = (p: IconProps) => (
     <path d="M8 1.9v1.5M8 12.6v1.5M1.9 8h1.5M12.6 8h1.5M3.7 3.7l1.1 1.1M11.2 11.2l1.1 1.1M12.3 3.7l-1.1 1.1M4.8 11.2l-1.1 1.1" />
   </Svg>
 )
+
+export const PlugIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M6 2.5v3M10 2.5v3" />
+    <path d="M4.2 5.5h7.6v2.2a3.8 3.8 0 0 1-7.6 0V5.5z" />
+    <path d="M8 11.5V14" />
+  </Svg>
+)
+
+export const TerminalIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="2" y="3" width="12" height="10" rx="1.6" />
+    <path d="M4.8 6.2L6.8 8l-2 1.8M8.2 10.2h3" />
+  </Svg>
+)

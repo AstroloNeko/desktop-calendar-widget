@@ -11,6 +11,7 @@ import {
   type SettingsState,
 } from './settings-client'
 import './settings.css'
+import {OpenToolsSettingsPanel} from './open-tools-settings'
 import {WeatherSettingsCard} from './weather-settings'
 import {
   AlertTriangleIcon,
@@ -27,6 +28,7 @@ import {
   InfoIcon,
   KeyboardIcon,
   PaletteIcon,
+  PlugIcon,
   RefreshIcon,
   SettingsIcon,
   ShieldCheckIcon,
@@ -36,7 +38,7 @@ import {
   UploadIcon,
 } from './icons'
 
-const TABS=['外观','天气','快捷键','日期','提醒','AI','远程','数据','帮助'] as const
+const TABS=['外观','天气','快捷键','日期','提醒','AI','集成','远程','数据','帮助'] as const
 type TabId=(typeof TABS)[number]
 
 const TAB_META:Record<TabId,{title:string;desc:string;Icon:ComponentType<{size?:number;className?:string}>}>={
@@ -46,6 +48,7 @@ const TAB_META:Record<TabId,{title:string;desc:string;Icon:ComponentType<{size?:
   日期:{title:'请假与放假管理',desc:'快速为指定日期或连续区间增删请假/假日标记，立即生效并同步到月历与「跳过非工作日」计算。',Icon:CalendarGridIcon},
   提醒:{title:'提醒与简报',desc:'配置日程提醒规则、早晚每日简报、通知通道与调度状态。',Icon:BellIcon},
   AI:{title:'AI 助理',desc:'配置远程模型接口、授权范围与本机 HTTP API 服务。',Icon:SparklesIcon},
+  集成:{title:'开放集成（CLI / MCP）',desc:'独立开关内置 Agent 推理，按最小权限管理本机 CLI 与 MCP 授权、配对示例与原生审批说明。',Icon:PlugIcon},
   远程:{title:'私人远程服务',desc:'通过即时通讯平台远程使用本机 AI 助理。',Icon:SmartphoneIcon},
   数据:{title:'数据管理',desc:'查看当前存储引擎，执行安全备份、恢复与旧版档案导入。',Icon:DatabaseIcon},
   帮助:{title:'关于与帮助',desc:'查看常用快捷操作说明、当前版本信息与更新记录。',Icon:InfoIcon},
@@ -428,8 +431,8 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const snoozedCount=reminderRows.filter(r=>r.snoozed).length
   const attentionCount=reminderRows.filter(r=>!r.snoozed&&isAttentionStatus(r.status)).length
   const upcomingCount=Math.max(0,reminderRows.length-snoozedCount-attentionCount)
-  const canSave=Boolean(v&&tab!=='外观'&&tab!=='天气'&&tab!=='日期'&&tab!=='数据'&&tab!=='帮助')
-  const instantTab=tab==='外观'||tab==='天气'||tab==='日期'
+  const canSave=Boolean(v&&tab!=='外观'&&tab!=='天气'&&tab!=='日期'&&tab!=='集成'&&tab!=='数据'&&tab!=='帮助')
+  const instantTab=tab==='外观'||tab==='天气'||tab==='日期'||tab==='集成'
   const currentTheme=normalizeTheme(v?.appearance.theme)
   const currentAppearanceMode=normalizeAppearanceMode(v?.appearance.appearance_mode)
   const resolvedColorMode=resolveColorMode(currentAppearanceMode,systemDark)
@@ -1379,6 +1382,12 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                     </section>
                   </div>
                 </>
+              )}
+
+              {tab==='集成'&&(
+                <div className="settings-section-stack">
+                  <OpenToolsSettingsPanel standalone={standalone}/>
+                </div>
               )}
 
               {tab==='远程'&&(

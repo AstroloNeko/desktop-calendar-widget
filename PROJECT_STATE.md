@@ -24,6 +24,16 @@ M3.5 工程与最终人工验收通过，发布结论 GO。沿用 [de9008b 冻�
 
 SQLite 保持本地权威，默认不启用同步，无需账户或模型密钥即可离线使用日历。自建账户、云端日历数据库与独立应用数据同步转为远期候选，现有 QQ / 微信服务保留。详见[同步规划](ROADMAP.md#同步模式与使用边界)。同步规划不进入 v0.16.1 或 v0.17。下文早期建议以最新路线图为准。
 
+## v0.16.1 Open Integration · OI-4 前端交付（Neon）· 2026-12-16（待 Astra 接线与 OI-5 集成验收）
+
+Neon 在 `3aaa7697a02cb42f43c96b9b36a44e9aad0a8aa4` 基线上完成 **OI-4 设置中心「集成」页签、内置 Agent 独立开关、CLI/MCP 授权管理、配对示例与只读原生审批展示**，严格限定在 `experiments/windows-shell/calendar/` 前端范围：新增 [open-tools-api.ts](experiments/windows-shell/calendar/open-tools-api.ts)、[open-tools-client.ts](experiments/windows-shell/calendar/open-tools-client.ts)、[open-tools-settings.tsx](experiments/windows-shell/calendar/open-tools-settings.tsx)、[open-tools.css](experiments/windows-shell/calendar/open-tools.css) 与 [open-tools-client.test.mjs](experiments/windows-shell/calendar/open-tools-client.test.mjs)，更新 [icons.tsx](experiments/windows-shell/calendar/icons.tsx)（`PlugIcon` / `TerminalIcon`）与 [settings.tsx](experiments/windows-shell/calendar/settings.tsx)。完整保留工作区原有 `.gitignore`、`experiments/windows-shell/main.js`、`启动开发版（静默）.vbs`、`v0.16.0` 正式版本与全部 Python / Bridge / Runtime / 审批安全代码。
+
+- **独立控制与最小权限配对**：独立提供内置 Calendar Agent 推理开关（`toolsAgent`；明确关闭后保留 QQ 确定性查询、提醒及已授权 CLI/MCP 工具），按 **MCP Server（Stdio JSON）** 与 **CLI（`dcal.exe`）** 分组展示授权（上限 16 份、单授权 4096 次写入登记提示、轮换前置核对说明与禁止复制内部聊天 Token）；新配对 6 项权限默认全部不勾选，勾选 `events.update` / `events.complete` 自动连带勾选 `events.read`，取消 `events.read` 同步撤销依赖项；`memos.create` 独立标注仅新增边界（无正文读取、搜索、修改、删除及无事项级 Undo）。
+- **状态完备性与只读审批安全边界**：明确区分未接通 Main/Preload（可手动开启纯内存「离线模拟演示」预览）、加载中、后端离线、凭据台账不可用（`configuration_unavailable`）、监听异常、未授权（不监听）、已授权、结果未知（停止自动重试）以及撤销时的 `cleanupRequired` 清理告警。Renderer 严格不包含 `toolsDecision`、审批票据或任何批准按钮；高风险审批区仅提供六态只读结构化示例与 `dcal.exe` 退出码参考。`dcal.exe` 路径优先读取 Main 下发，缺失时保留明确占位符，不猜测安装目录。
+- **待 Astra OI-5 接入的 Main / Preload 受控契约（仅限独立设置窗主帧）**：
+  - 建议新增受控 Preload API `window.calendarTools`：`toolsState({}) → {agent, listening, grants, dcalPath?}`、`toolsAgent({enabled}) → {ok}`、`toolsGrant({kind, label, scopes}) → {id}`、`toolsRevoke({id}) → {ok} | {id, revoked:true, cleanupRequired:true}`，以及可选 `onChanged(cb) → off` 变更通知与主程序解析后的 `dcal.exe` 绝对路径 `dcalPath`；如需独立 MCP 总开关，须由后端/Main 单独评审新增，前端未臆造。
+- **定向离线验证结果（全绿；未执行全量回归与真机集成）**：`npm.cmd exec --offline -- tsc --noEmit` 通过；`node --test open-tools-client.test.mjs model.test.mjs weather-client.test.mjs` **18/18 通过**（1031.5 ms）；`npm.cmd exec --offline -- vite build --mode product`（56 modules，470 ms，已作为最终产物构建）通过；headless Chrome 基于 mock 在 Slate Light Frosted（`820×680`）与 Modern Dark Solid（`680×640`）核验无水平溢出、`backdropFilterCount=0` 与权限联动正确。真实 Electron 窗体与第三方 MCP 宿主实测留待 Astra OI-5。
+
 ## v0.16.0 Frosted 默认体验与设置/独立 AI 适配（Neon）· 2026-12-15（待人工实机验收）
 
 在 `640ecf5` 基线上完成首装默认外观切换、设置中心「天气」独立二级菜单拆分，以及独立设置中心与独立 AI 助理窗口 Frosted（Acrylic）原生与前端适配，未新增第三方依赖、未改 SQLite Schema v1 与 12 条数据安全不变量、未改正式版本号 `v0.15.0` 与用户原有 `.gitignore`：
