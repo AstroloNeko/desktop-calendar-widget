@@ -31,6 +31,8 @@ REFERENCE_TOOLS = [tool_definition(name) for name in
 
 
 class CalendarChatService:
+    inference_enabled = staticmethod(lambda: True)
+
     def __init__(self, gateway, journal, provider, clock=time.time, auto_execute=True):
         self.gateway, self.journal, self.provider, self.clock = gateway, journal, provider, clock
         self.lock = threading.RLock()
@@ -632,6 +634,8 @@ class CalendarChatService:
                             return envelope(session_id,request_id,status='succeeded',task=task,operation_result=task['result'])
                 return receipt.get('response') or envelope(session_id, request_id, status='failed',
                     error_code='execution_uncertain', error_message='此请求已被接收；请查看待确认操作，或使用新的request_id继续。')
+            if source in ('desktop', 'loopback-http') and not self.inference_enabled():
+                fail('内置助理已关闭。', 'model_unavailable')
             self.journal.put('request', key, owner, {'hash': content_hash})
             session['messages'].append({'message_id': secrets.token_urlsafe(12), 'request_id': request_id,
                                         'role': 'user', 'content': message, 'at': self.clock()})
@@ -784,7 +788,7 @@ class CalendarChatService:
                             assistant_message='请说明要修改引用事项的哪个字段。')
 
         return run_model_turn(self.provider, state, session['messages'], diagnostic, dispatch=dispatch,
-                              on_no_tools=clarify, stopped=lambda: self.stopped, tools=REFERENCE_TOOLS)
+                              on_no_tools=clarify, inference_enabled=self.inference_enabled, stopped=lambda: self.stopped, tools=REFERENCE_TOOLS)
 
     def _confirm_delete_reply(self, session, operation, reply, owner, source, request_id):
         sid = session['session_id']
@@ -1084,11 +1088,11 @@ class CalendarChatService:
         if anchor and source == 'wechat':
             with request_reference(datetime.fromisoformat(context['now'])):
                 return run_model_turn(self.provider, state, session['messages'], diagnostic, dispatch=dispatch_tool,
-                                      on_no_tools=on_no_tools, stopped=lambda: self.stopped)
+                                      on_no_tools=on_no_tools, inference_enabled=self.inference_enabled, stopped=lambda: self.stopped)
         scoped = None
         if calendar_reminder_tools.is_config_lookup(message):
             scoped = [tool_definition(name) for name in ('query_reminder_config','clarify')]
         elif calendar_reminder_tools.is_reminder_lookup(message):
             scoped = [tool_definition(name) for name in ('query_reminders','clarify')]
         return run_model_turn(self.provider, state, session['messages'], diagnostic, dispatch=dispatch_tool,
-                              on_no_tools=on_no_tools, stopped=lambda: self.stopped, tools=scoped)
+                              on_no_tools=on_no_tools, inference_enabled=self.inference_enabled, stopped=lambda: self.stopped, tools=scoped)

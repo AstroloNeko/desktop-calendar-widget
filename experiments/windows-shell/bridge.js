@@ -5,7 +5,8 @@ const path = require('node:path')
 const limit = 1024 * 1024
 const writes = new Set(['testDelivery','setDayStatus','cancelSnooze','clearProvider','saveAppearance','saveProvider','saveRemote','saveReminders','remoteBind','retryRemoteSave','remoteUnbind','storageApply','backupTo','agentNew','agentSend','agentSelect','agentConfirm','agentCancel','agentClear','create', 'edit', 'delete', 'undo','redo','saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule'])
 
-for (const method of ['memoCreate','memoUpdate','memoDelete','saveWeather']) writes.add(method)
+for (const method of ['memoCreate','memoUpdate','memoDelete','saveWeather',
+  'toolsGrant','toolsRevoke','toolsAgent','toolsDecision']) writes.add(method)
 
 class Bridge extends EventEmitter {
   constructor(profile, { python = process.env.SHELL_LAB_PYTHON || 'python.exe', timeout = 10000,
@@ -83,6 +84,8 @@ class Bridge extends EventEmitter {
           }
           else if (msg.method === 'calendar.changed' && !('id' in msg)) this.emit('change', msg.params)
           else if (msg.method === 'remote.changed' && !('id' in msg)) this.emit('remote',msg.params)
+          else if (msg.method === 'tools.review' && !('id' in msg)) this.emit('tool-review',msg.params)
+          else if (msg.method === 'tools.memo' && !('id' in msg)) this.emit('tool-memo')
           else if (msg.method === 'agent.changed' && !('id' in msg)) this.emit('agent')
           else if (msg.method === 'weather.changed' && !('id' in msg)) this.emit('weather')
           else if (msg.method === 'update.progress' && !('id' in msg)) this.emit('update-progress',msg.params)

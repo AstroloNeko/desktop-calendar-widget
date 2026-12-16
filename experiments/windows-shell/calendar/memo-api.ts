@@ -9,6 +9,7 @@ export type MemoResult = Proof & {revision:number; replayed:boolean}
 export type MemoReceipt = {revision:number} & (Proof | {id:null; committedRevision:null})
 
 export interface MemoAPI {
+  onExternalCreate?(callback:()=>void):()=>void
   memoState():Promise<MemoState>
   memoCreate(p:Write & {content:string}):Promise<MemoResult>
   memoUpdate(p:Write & {id:string; content:string}):Promise<MemoResult>

@@ -111,6 +111,24 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       openSettings(undefined, action.key)
     }
   })
+  bridge.on('tool-memo',()=>globalWindow?.webContents.send('memo-change'))
+  // Private Main -> backend decision. No renderer or external approval method.
+  let reviewing=false
+  bridge.on('tool-review',async review=>{
+    const decide=approve=>bridge.request('toolsDecision',{ticket:review.ticket,approve}).catch(()=>{})
+    if(reviewing)return decide(false)
+    reviewing=true
+    try {
+      const {kind,label,client,target,patch}=review
+      const detail=JSON.stringify({kind,label,client,target,patch},null,2)
+      if(detail.length>1800 || /[\u202a-\u202e\u2066-\u2069]/u.test(detail))return decide(false)
+      const answer=await require('electron').dialog.showMessageBox({
+        type:'warning',buttons:['拒绝','允许本次修改'],defaultId:0,cancelId:0,
+        message:'外部工具请求修改日程，请核对调用方、目标和修改字段',detail
+      })
+      await decide(answer.response===1)
+    }catch{await decide(false)}finally{reviewing=false}
+  })
   bridge.on('change', data => publish('bridge-change', data))
   bridge.on('offline', reason => publish('bridge-offline', reason))
   const shapes = {connect:[], health:[],

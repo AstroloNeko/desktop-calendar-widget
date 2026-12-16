@@ -1,0 +1,292 @@
+"""Deterministic external tools. All grant checks and writes run on the calendar owner."""
+from datetime import date
+from hashlib import sha256
+import json
+import os
+import re
+import secrets
+import time
+
+from desktop_calendar import quick_memos
+from desktop_calendar.reminders.reminder_rules import stored_event_rule
+from event_input import build_event_candidate
+
+SCOPES = dict(events_list='events.read', events_get='events.read', ddl_list='events.read',
+              categories_list='categories.read', events_create='events.create',
+              events_update='events.update', events_complete='events.complete', memos_create='memos.create')
+FIELDS = {'title', 'date', 'time', 'category_id', 'event_type'}
+ID = re.compile('[0-9a-f]{32}')
+
+
+def encode(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+
+
+def check(condition, code='invalid_arguments'):
+    if not condition:
+        raise ValueError(code)
+
+
+def atomic(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix('.tmp')
+    with tmp.open('wb') as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    tmp.replace(path)
+
+
+class Tools:
+    def __init__(self, runtime, emit):
+        self.r = runtime
+        self.emit = emit
+        config = runtime._core.configuration
+        self.protection = config.protector
+        self.path = config.folder / 'integration.dpapi'
+        self.identity = [str(self.path.resolve()), runtime.cursor()['epoch']]
+        self.pending = {}
+        self.enabled = True
+        self.grants = {}
+        self.agent = True
+        self.broken = False
+        if self.path.exists():
+            try:
+                data = json.loads(self.protection.decrypt(self.path.read_bytes()))
+                check(data['version'] == 1 and type(data['agent']) is bool)
+                self.agent = data['agent']
+                if data['profile'] == self.identity:
+                    self.grants = data['grants']
+            except Exception:
+                self.broken = True
+                self.agent = False
+                self.grants = {}
+
+    def credential(self, key):
+        return self.path.with_name('tools-' + key + '.dpapi')
+
+    def save(self):
+        data = dict(version=1, profile=self.identity, grants=self.grants, agent=self.agent)
+        atomic(self.path, self.protection.encrypt(encode(data)))
+
+    def control(self, command, p):
+        """Private desktop pipe only. Secrets never travel to the renderer."""
+        check(not self.broken, 'configuration_unavailable')
+        if command == 'toolsState':
+            return dict(agent=self.agent, grants=[dict(id=k, kind=g['kind'], label=g['label'],
+                        scopes=g['scopes']) for k,g in self.grants.items()])
+        if command == 'toolsDecision':
+            return self.decide(p['ticket'], p['approve'])
+        old = self.grants.copy(), self.agent
+        if command == 'toolsGrant':
+            check(p['kind'] in ('cli','mcp') and re.fullmatch(r'[\w .-]{1,48}', p['label']))
+            check(isinstance(p['scopes'], list) and p['scopes'] and set(p['scopes']) <= set(SCOPES.values()))
+            if {'events.update','events.complete'}.intersection(p['scopes']):
+                check('events.read' in p['scopes'])
+            check(len(self.grants)<16)
+            key = secrets.token_hex(16)
+            self.grants[key] = dict(kind=p['kind'], label=p['label'], scopes=sorted(set(p['scopes'])),
+                                    secret=secrets.token_hex(32), records={})
+        elif command == 'toolsRevoke':
+            key = p['id']
+            check(key in self.grants)
+            del self.grants[key]
+        elif command == 'toolsAgent':
+            check(type(p['enabled']) is bool)
+            self.agent = p['enabled']
+        else:
+            raise ValueError('unknown_method')
+        try:
+            if command == 'toolsGrant':
+                # The CLI reads only its own bootstrap secret, never the server ledger.
+                grant = self.grants[key]
+                data = dict(version=1, client=key, kind=grant['kind'], secret=grant['secret'])
+                atomic(self.credential(key), self.protection.encrypt(encode(data)))
+            self.save()
+        except Exception:
+            self.grants, self.agent = old
+            raise
+        if command == 'toolsRevoke':
+            self.pending = {k:v for k,v in self.pending.items() if v[0]!=key}
+            try:
+                self.credential(key).unlink(missing_ok=True)
+            except OSError:
+                return dict(id=key, revoked=True, cleanupRequired=True)
+        return dict(id=key) if command=='toolsGrant' else dict(ok=True)
+
+    def revision(self):
+        return sha256(encode(self.r.cursor())).hexdigest()
+
+    def read(self, method, a, client):
+        store = self.r._store
+        revision = self.revision()
+
+        def row(e):
+            check(e is not None, 'not_found')
+            return dict(id=e.id,title=e.title,date=str(e.due_date),time=e.due[11:16] if e.has_time else None,
+                        end=str(store.event_end_date(e)),event_type=e.event_type,done=e.done,
+                        category_id=e.category_id,revision=revision)
+
+        if method=='events_get':
+            check(set(a)=={'id'} and isinstance(a['id'],str))
+            return row(store.event_by_id(a['id']))
+        categories = method=='categories_list'
+        check(set(a) <= ({'cursor','limit'} if categories else {'start','end','cursor','limit','done'}))
+        size = a.get('limit',50)
+        check(type(size) is int and 1<=size<=100)
+        signature = sha256(encode([client,method,revision,{k:v for k,v in a.items() if k!='cursor'}])).hexdigest()
+        offset = 0
+        if 'cursor' in a:
+            stamp, n = a['cursor'].split('.')
+            check(stamp==signature and re.fullmatch('[0-9]{1,9}',n),'stale_cursor')
+            offset = int(n)
+        if categories:
+            rows = [dict(id=c.id,name=c.name) for c in store.sorted_categories()]
+        else:
+            start,end = date.fromisoformat(a['start']),date.fromisoformat(a['end'])
+            check(0 <= (end-start).days <= 365 and 1900<=start.year<=end.year<=2200)
+            check('done' not in a or type(a['done']) is bool)
+            rows = []
+            for e in store.events:
+                if e.due_date>end or ('done' in a and e.done!=a['done']):
+                    continue
+                if method=='ddl_list':
+                    if not store.event_has_deadline(e) or not start<=store.event_end_date(e)<=end:
+                        continue
+                elif not any(start<=d<=end for d in store.event_dates(e)):
+                    continue
+                rows.append(e)
+            rows.sort(key=lambda e:(e.due,e.id))
+        page = rows[offset:offset+size]
+        return dict(items=page if categories else [row(e) for e in page],
+                    nextCursor=f'{signature}.{offset+size}' if len(rows)>offset+size else None)
+
+    def proof(self, rec):
+        if rec['method']=='memos_create':
+            c = self.r.cursor()
+            proof = self.r._request('memoReceipt',dict(session=c['session'],epoch=c['epoch'],operation=rec['key']))
+            if proof['committedRevision'] is not None:
+                return dict(status='committed',data=dict(id=proof['id'],undo=False))
+        else:
+            key = 'bridge:'+str(self.identity[1])+':'+rec['key']
+            proof = self.r._store.repository.receipt(key)
+            if proof and proof['changed']:
+                ids = json.loads(proof['affected_ids'])['events']
+                if len(ids)==1:
+                    return dict(status='committed',data=dict(id=ids[0],committedRevision=proof['committed_revision']))
+        return dict(status='unknown')
+
+    def expire(self):
+        for ticket, entry in list(self.pending.items()):
+            if entry[2]<=time.monotonic() or entry[3]!=self.revision():
+                del self.pending[ticket]
+                rec = self.grants[entry[0]]['records'][entry[1]]
+                rec['expired'] = True
+
+    def invoke(self, client, req):
+        check(self.enabled and client in self.grants,'denied')
+        g = self.grants[client]
+        check(type(req['version']) is int and req['version']==1,'unsupported_version')
+        method,a = req['method'],req['args']
+        check(isinstance(a,dict) and isinstance(req['requestId'],str) and 1<=len(req['requestId'])<=80)
+        fields = {'version','method','args','requestId'}
+        self.expire()
+        if method in ('operations_get','operations_cancel'):
+            check(set(req)==fields and set(a)=={'operationId'})
+            op = a['operationId']
+            rec = g['records'].get(op)
+            check(rec and SCOPES[rec['method']] in g['scopes'],'not_found')
+            return self.status(client,op,rec,method=='operations_cancel')
+        check(method in SCOPES and SCOPES[method] in g['scopes'],'denied')
+        if SCOPES[method].endswith('.read'):
+            check(set(req)==fields)
+            return dict(status='ok',data=self.read(method,a,client))
+        check(set(req)==fields|{'operationId'} and ID.fullmatch(req['operationId']))
+        op = req['operationId']
+        digest = sha256(encode([method,a])).hexdigest()
+        rec = g['records'].get(op)
+        if rec:
+            check(rec['hash']==digest,'operation_conflict')
+            return self.status(client,op,rec,False)
+        check(len(g['records'])<4096,'grant_full')
+        if method=='memos_create':
+            check(set(a)=={'content'})
+            check(quick_memos._content(a['content']))
+        else:
+            new = method=='events_create'
+            if new:
+                check(set(a)<=FIELDS and {'title','date'}<=set(a))
+                values,current = a,None
+            else:
+                complete = method=='events_complete'
+                check(set(a)==({'id','expectedRevision'} if complete else {'id','expectedRevision','patch'}))
+                check(a['expectedRevision']==self.revision(),'conflict')
+                check(isinstance(a['id'],str) and a['id']!='new')
+                current = self.r._store.event_by_id(a['id'])
+                check(current is not None,'not_found')
+                values = dict(done=True) if complete else a['patch']
+                check(complete or (isinstance(values,dict) and values and set(values)<=FIELDS))
+            build_event_candidate(dict(values),current=current,identifier='preview' if new else current.id,
+                                  context=self.r._store)
+            if not new:
+                check(len(self.pending)<8,'busy')
+        # Persist a non-reusable reservation before dispatch. A crash or an evicted
+        # memo receipt leaves unknown, never a fresh opportunity to run this ID.
+        rec = dict(method=method,hash=digest,key=secrets.token_hex(16))
+        g['records'][op] = rec
+        try:
+            self.save()
+        except Exception:
+            del g['records'][op]
+            raise
+        if method=='memos_create':
+            c = self.r.cursor()
+            self.r._request('memoCreate',dict(content=a['content'],session=c['session'],epoch=c['epoch'],
+                expectedRevision=self.r._store.repository.read_memos()['revision'],operation=rec['key']))
+            self.emit(dict(method='tools.memo',params={}))
+            return self.proof(rec)
+        if new:
+            return self.commit(rec,'new',values)
+        ticket = secrets.token_hex(24)
+        self.pending[ticket]=(client,op,time.monotonic()+120,self.revision(),current.id,values)
+        self.emit(dict(method='tools.review',params=dict(ticket=ticket,client=client,label=g['label'],
+            kind=g['kind'],target=self.read('events_get',{'id':current.id},client),patch=values)))
+        return dict(status='pending')
+
+    def status(self,client,op,rec,cancel):
+        for ticket,entry in self.pending.items():
+            if entry[:2]==(client,op):
+                if not cancel:
+                    return dict(status='pending')
+                del self.pending[ticket]
+                rec['cancelled']=True
+                self.save()
+                break
+        if rec.get('unchanged'):
+            return dict(status='unchanged')
+        if rec.get('expired'):
+            return dict(status='expired')
+        return dict(status='cancelled') if rec.get('cancelled') else self.proof(rec)
+
+    def decide(self,ticket,approve):
+        self.expire()
+        check(type(approve) is bool and self.enabled and ticket in self.pending,'expired')
+        client,op,_,_,target,values = self.pending.pop(ticket)
+        grant = self.grants[client]
+        rec = grant['records'][op]
+        check(SCOPES[rec['method']] in grant['scopes'],'denied')
+        if not approve:
+            rec['cancelled']=True
+            self.save()
+            return dict(status='cancelled')
+        return self.commit(rec,target,values)
+
+    def commit(self,rec,target,values):
+        rule = None if target=='new' else stored_event_rule(self.r._store.settings,target)
+        result = self.r._request('saveEvent',dict(cursor=self.r.cursor(),operation=rec['key'],id=target,
+                                                  payload=json.dumps(dict(values=values,rule=rule))))
+        if not result['changed']:
+            rec['unchanged'] = True
+            self.save()
+            return dict(status='unchanged')
+        return self.proof(rec)

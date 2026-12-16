@@ -76,6 +76,33 @@ for (const product of [true,false]) test(product ? 'production bridge' : 'labora
   }
 })
 
+test('external approval comes only from Main and defaults to rejection',async()=>{
+  let bridge, answer=0
+  const calls=[], handlers=new Map()
+  class Bridge extends EventEmitter {
+    constructor(){super();bridge=this}
+    async request(method,p){calls.push([method,p.ticket,p.approve])}
+  }
+  const electron={app:{isPackaged:true},ipcMain:{handle:(key,fn)=>handlers.set(key,fn)},
+    dialog:{showMessageBox:async options=>{
+      assert.equal(options.defaultId,0)
+      assert.equal(options.cancelId,0)
+      return {response:answer}
+    }}}
+  const mod={exports:{}}
+  vm.runInNewContext(read('bridge-panel.js'),{module:mod,__dirname:dir,process:{resourcesPath:dir},
+    require:id=>id==='electron'?electron:id==='./bridge'?{Bridge}:id==='./package.json'?{main:'product-main.js'}:require(id)})
+  mod.exports.bridgePanel(dir)
+  const [review]=bridge.listeners('tool-review')
+  await review({ticket:'a'})
+  answer=1
+  await review({ticket:'b'})
+  await review({ticket:'c',label:'\u202e'})
+  assert.deepEqual(calls,[['toolsDecision','a',false],['toolsDecision','b',true],['toolsDecision','c',false]])
+  for(const method of ['toolsGrant','toolsRevoke','toolsDecision','toolsAgent'])
+    assert.equal(handlers.has('bridge-'+method),false)
+})
+
 test('memo IPC restricted to Global main frame, exact requests and five named methods', async()=>{
   const handlers=new Map(), worlds={}, calls=[]
   const electron={app:{isPackaged:true},ipcMain:{handle:(key,fn)=>handlers.set(key,fn)},
@@ -98,7 +125,14 @@ test('memo IPC restricted to Global main frame, exact requests and five named me
   const invoke=(method,p,w=owner,frame=w.webContents.mainFrame)=>
     handlers.get('bridge-'+method)({sender:w.webContents,senderFrame:frame},p)
   const id='a'.repeat(32), base={session:id,epoch:id,operation:id}, create={...base,expectedRevision:0,content:'你好'}
-  assert.deepEqual(Object.keys(worlds.calendarMemos).sort(),['memoCreate','memoDelete','memoReceipt','memoState','memoUpdate'])
+  assert.deepEqual(Object.keys(worlds.calendarMemos).sort(),['memoCreate','memoDelete','memoReceipt','memoState','memoUpdate','onExternalCreate'])
+  const notices=[]
+  const off=worlds.calendarMemos.onExternalCreate((...args)=>notices.push(args))
+  electron.ipcRenderer.emit('memo-change',{},'private')
+  off()
+  electron.ipcRenderer.emit('memo-change',{})
+  assert.deepEqual(notices,[[]])
+  assert.equal(handlers.has('bridge-toolsDecision'),false)
   await assert.rejects(invoke('memoState',{},compact),/unauthorized_frame/)
   await assert.rejects(invoke('memoState',{},owner,{url}),/unauthorized_frame/)
   for(const extra of [{cursor:{}},{expectedRevision:-1},{content:'x'.repeat(2001)},{operation:'bad'}])
@@ -108,7 +142,7 @@ test('memo IPC restricted to Global main frame, exact requests and five named me
   await invoke('memoUpdate',{...create,id})
   await invoke('memoDelete',{...base,id,expectedRevision:1})
   await invoke('memoReceipt',base)
-  assert.deepEqual(calls.sort(),Object.keys(worlds.calendarMemos).sort())
+  assert.deepEqual(calls.sort(),['memoCreate','memoDelete','memoReceipt','memoState','memoUpdate'])
 })
 
 test('file operations require native consent, reviewed identity and a single apply',async()=>{

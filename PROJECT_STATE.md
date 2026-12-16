@@ -2,11 +2,27 @@
 
 当前正式版为 [v0.16.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.16.0)，上一正式版为 v0.15.0。
 
-## 当前决策 · v0.16.0 Experience Revolution · 2026-12-15
+## 发布后状态 · 2026-12-16
+
+正式标签 v0.16.0 与发布提交 `5099dbf` 对应，Neon 视觉精修和 M3.5 已收口。后续按[产品路线图](ROADMAP.md)管理。
+
+**v0.16.1 Open Integration · OI-1 GO，OI-2 离线定向验证通过**。将原 v0.17 的统一确定性接口、官方本地 MCP Server、CLI 和 Agent 解耦提前独立开发、验收及发布。[整体规划](docs/development/v0.16.1-plan.md)已批准。OI-1 完成隔离验证，见[接口契约与证据](docs/development/oi1-contract.md)。备忘录采用 B，仅独立授权新增，无事项级 Undo。见 [OI-2 实施与 OI-3 交接](docs/development/oi2-handoff.md)。尚未启动 OI-3。硬性条件包括唯一可写 Runtime、零内部 LLM 调用、无模型密钥运行、可撤销分权、高风险独立审批、GUI 与提醒联动、QQ 兼容和真实第三方 Agent 验收。
+
+其他 v0.16.x 按真实反馈维护。v0.17.0 Interaction Evolution 聚焦窗口行为解耦、QQ 式边缘面板、弹性动效、Frosted 通透度与日常交互优化。长期材质与平台预研独立排期。
+
+OI-2 已接入 Python 业务层、回环监听及 Main 审批链。默认无授权，不监听。配对界面、独立工具和实机验收未完成。候选分工不转移写入权。下次实施须独立授权，先核对 main 根工作树、HEAD、未提交修改与唯一写入会话。
+
+## v0.16.0 Experience Revolution · 发布记录
 
 M3.5 工程与最终人工验收通过，发布结论 GO。沿用 [de9008b 冻结资产](docs/releases/v0.16.0-rc.md)。新档案默认 Slate、浅色、Frosted、372 DIP，历史偏好保留。接受原生失焦纯色，连续缩放成本见[联合验收](docs/architecture/m33c-frosted.md#联合工程验收)。
 
-v1.0.0 改为主动式个人时间管理系统愿景，精确时段、智能排期和账户与本地优先同步仅作规划。允许后续 0.x 版本。下文早期版本建议以[最新路线图](ROADMAP.md)为准。
+原 v1.0 三大支柱改为连续独立发布，以降低风险并提前收集反馈。每版独立开发、验收、构建 RC 和正式发布，立项时分别确定里程碑、技术选型、分工与验收标准。
+
+- **v0.18.0 Time Evolution** 首发精确时段管理。日周网格与时间块共用的领域模型兼顾后续同步语义及排期约束。
+- **v0.19.0 Connectivity** 首发 Google Calendar 与 Microsoft Outlook Calendar 双向同步。复用账户、共享及跨设备能力，降低自建成本。接入顺序待评估，先验收专属日历，再扩展至已有及共享日历。
+- **v1.0.0 Intelligence** 新增智能排期，整合前两版能力。国际化、ICS、引导、设置、文档、无障碍、稳定性与品牌等为成熟度候选，国际化与 ICS 可按依赖提前。
+
+SQLite 保持本地权威，默认不启用同步，无需账户或模型密钥即可离线使用日历。自建账户、云端日历数据库与独立应用数据同步转为远期候选，现有 QQ / 微信服务保留。详见[同步规划](ROADMAP.md#同步模式与使用边界)。同步规划不进入 v0.16.1 或 v0.17。下文早期建议以最新路线图为准。
 
 ## v0.16.0 Frosted 默认体验与设置/独立 AI 适配（Neon）· 2026-12-15（待人工实机验收）
 

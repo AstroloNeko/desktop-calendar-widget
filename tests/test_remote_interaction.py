@@ -65,7 +65,8 @@ class RemoteInteractionTests(unittest.TestCase):
             ('ddl', dict(end='2026-01-04', ddl_only=True, done=False), ['交报告']),
             ('tomorrow', dict(start='2026-01-04', end='2026-01-04', done=True), []),
         )
-        with patch.object(self.service, 'send_message', side_effect=AssertionError('query went through Agent')):
+        with patch.object(self.service, 'inference_enabled', return_value=False), \
+                patch.object(self.service, 'send_message', side_effect=AssertionError('query went through Agent')):
             for index, (command, filters, titles) in enumerate(queries):
                 with self.subTest(command=command, filters=filters):
                     row = self.process(self.native(f'quick-{index}', context=self.quick_query(command=command, **filters)))

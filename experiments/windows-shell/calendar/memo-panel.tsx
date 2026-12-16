@@ -90,6 +90,11 @@ export function QuickMemoPanel({
     const onFlush = () => {
       void controller.flushNow()
     }
+    const offMemo = window.calendarMemos?.onExternalCreate?.(() => {
+      const state = controller.getSnapshot()
+      if (!state.inFlight && !state.uncertainOp && !state.draft?.dirty && !state.draft?.composing)
+        void controller.loadState()
+    })
     const offOffline = window.bridge?.offline?.(() => controller.handleOffline())
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('pagehide', onFlush)
@@ -98,6 +103,7 @@ export function QuickMemoPanel({
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('pagehide', onFlush)
       window.removeEventListener('blur', onFlush)
+      offMemo?.()
       offOffline?.()
     }
   }, [controller, forceExpanded])

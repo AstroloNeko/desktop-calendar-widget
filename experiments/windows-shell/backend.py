@@ -13,6 +13,7 @@ from queue import SimpleQueue
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from desktop_calendar import bridge_binding
+from desktop_calendar.tools_http import Endpoint
 from desktop_calendar.weather import WeatherService
 from desktop_calendar.bridge_runtime import BridgeRuntime
 from desktop_calendar.bridge_chat import AgentPanel, FIELDS as CHAT_FIELDS
@@ -101,6 +102,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
 
     with (ChangeOutput(emit) as changes,
           BridgeRuntime(directory, notify, notification_backend=notification_backend or LabNotifications(), provider=provider) as runtime,
+          closing(Endpoint(runtime, emit)) as tools,
           closing(AgentPanel(runtime)) as chat, ThreadPoolExecutor(max_workers=1) as checks,
           closing(WeatherService(runtime, weather_changed, isolated=directory is not None)) as weather):
         check_lock = Lock()
@@ -152,6 +154,8 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                                   **runtime.request('health', {}))
                 elif not hello:
                     raise ValueError('handshake_required')
+                elif method in ('toolsState','toolsGrant','toolsRevoke','toolsDecision','toolsAgent'):
+                    result = tools.desktop(method,params)
                 elif method in ('weatherState','weatherSearch','weatherRefresh','saveWeather'):
                     def weather_reply(result, error, request_id=rid):
                         emit(dict(id=request_id,error=dict(code=-32000,message=error)) if error else
@@ -338,10 +342,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                             raise ValueError('请先检查数据文件')
                         action,path,fingerprint,reviewed_identity,cursor,memo_revision = reviewed
                         reviewed = None
-                        # Only this serial frame reader admits memo writes. No further
-                        # mutation frame is accepted between this check and shutdown.
-                        if memo_revision != runtime.request('memoState', {})['revision']:
-                            raise ValueError('备忘录已变化，请重新核对')
+                        tools.fence_restore(memo_revision)
                         weather.close()
                         chat.close()
                         manager = runtime.storage_session.manager
@@ -374,6 +375,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                     chat.submit(method,params,reply,lambda: emit(dict(method='agent.changed',params={})))
                     continue
                 elif method == 'shutdown' and not params:
+                    tools.close()
                     weather.close()
                     chat.close()
                     runtime.stop()

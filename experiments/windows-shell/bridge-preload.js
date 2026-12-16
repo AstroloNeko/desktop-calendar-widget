@@ -18,7 +18,11 @@ if(process.argv.some(arg=>['--compact-client','--global-client','--settings-clie
   contextBridge.exposeInMainWorld('calendarWeather',weather)
 }
 if(process.argv.includes('--global-client')){
-  const memos={}
+  const memos={onExternalCreate:callback=>{
+    const listener=()=>callback()
+    ipcRenderer.on('memo-change',listener)
+    return ()=>ipcRenderer.removeListener('memo-change',listener)
+  }}
   for(const method of ['memoState','memoReceipt','memoCreate','memoUpdate','memoDelete'])
     memos[method]=(params={})=>ipcRenderer.invoke('bridge-'+method,params)
   contextBridge.exposeInMainWorld('calendarMemos',memos)

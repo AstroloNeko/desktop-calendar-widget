@@ -76,7 +76,7 @@ def build_messages(state, history):
     return messages
 
 
-def run_model_turn(provider, state, history, diagnostic, *, dispatch, on_no_tools, stopped, tools=None):
+def run_model_turn(provider, state, history, diagnostic, *, dispatch, on_no_tools, stopped, tools=None, inference_enabled=lambda: True):
     """Run the tool protocol while the service owns calendar and session actions."""
     messages = build_messages(state, history)
     allowed_tools = None if tools is None else {tool['function']['name'] for tool in tools}
@@ -89,6 +89,8 @@ def run_model_turn(provider, state, history, diagnostic, *, dispatch, on_no_tool
             fail('AI服务已停止。', 'service_stopped')
         if time.monotonic() >= deadline:
             fail('处理超时。', 'planning_timeout')
+        if not inference_enabled():
+            fail("内置模型推理已关闭。", "model_unavailable")
         try:
             bounded = getattr(provider, 'complete_bounded', None)
             result = bounded(messages, tools, deadline-time.monotonic()) if callable(bounded) else provider.complete(messages, tools)
