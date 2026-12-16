@@ -40,7 +40,7 @@ const STATUS_PILL_MAP:Record<
   OpenToolsSnapshot['status'],
   {tone:'ok'|'accent'|'warn'|'danger'|'neutral';text:string}
 >={
-  unwired:{tone:'warn',text:'Main / Preload 接口待接入'},
+  unwired:{tone:'warn',text:'授权管理不可用'},
   loading:{tone:'accent',text:'正在读取授权状态…'},
   offline:{tone:'danger',text:'后端离线'},
   unavailable:{tone:'danger',text:'凭据台账不可用'},
@@ -157,7 +157,7 @@ export function OpenToolsSettingsPanel({
 
   const renderGuide=(grant:OpenToolGrant)=>{
     if(grant.kind==='mcp'){
-      const snippet=buildMcpConfigSnippet(grant.id,snap.dcalPath)
+      const snippet=buildMcpConfigSnippet(grant.id,snap.dcalPath,state?.development)
       return (
         <div className="ot-snippet-box" aria-label={`MCP 接入配置 ${grant.label}`}>
           <div className="ot-snippet-head">
@@ -180,20 +180,13 @@ export function OpenToolsSettingsPanel({
       )
     }
 
-    const examples=buildCliExamples(grant.id,grant.scopes,snap.dcalPath)
+    const examples=buildCliExamples(grant.id,grant.scopes,snap.dcalPath,state?.development)
     return (
       <div className="ot-snippet-box" aria-label={`CLI 调用示例 ${grant.label}`}>
         <div className="ot-snippet-head">
-          <span>CLI 命令示例（程序路径：{resolvedDcal}）</span>
-          <button
-            type="button"
-            className="btn-secondary btn-xs"
-            onClick={()=>void handleCopy(examples.map(e=>e.command).join('\n'),'已复制 CLI 命令示例')}
-          >
-            <CopyIcon size={11}/>
-            <span>复制全部命令</span>
-          </button>
+          <span>PowerShell 7.3+ · {resolvedDcal}</span>
         </div>
+        <p className="bento-desc">每笔新写入先执行 <code>$operationId = [guid]::NewGuid().ToString('N')</code> 并保存该值。修改前从查询结果填写 $eventId 和 $revision。结果未知时仅用原 ID 查询。</p>
         {examples.map(item=>(
           <div key={item.title} className="ot-cli-item">
             <div className="ot-cli-item-head">
@@ -362,9 +355,6 @@ export function OpenToolsSettingsPanel({
             <span className="status-pill tabular-nums" data-tone={statusPill.tone} role="status">
               {statusPill.text}
             </span>
-            {snap.demoMode&&(
-              <span className="status-pill" data-tone="warn">模拟预览中</span>
-            )}
           </div>
           <div className="ot-callout-actions">
             {snap.active&&(
@@ -378,42 +368,17 @@ export function OpenToolsSettingsPanel({
                 <span>重新读取</span>
               </button>
             )}
-            {snap.demoMode&&(
-              <button
-                type="button"
-                className="btn-secondary btn-xs"
-                onClick={()=>{
-                  setPairingOpen(false)
-                  setRevokingId(null)
-                  active.exitDemoMode()
-                }}
-              >
-                退出模拟
-              </button>
-            )}
           </div>
         </div>
 
-        {!snap.hasRealApi&&!snap.demoMode&&(
+        {!snap.hasRealApi&&(
           <div className="ot-callout" data-tone="warn" role="status">
             <div className="ot-callout-main">
               <AlertTriangleIcon size={15}/>
               <span>
-                当前 Main / Preload 尚未暴露受控 <code>window.calendarTools</code> 接口（待 Astra OI-5 接入 <code>toolsState</code> / <code>toolsAgent</code> / <code>toolsGrant</code> / <code>toolsRevoke</code> 与 <code>dcalPath</code>）。
-                界面不直接访问回环 HTTP、本地 DPAPI 文件或任何原生审批决定接口。
+                请从桌面月历打开独立设置中心，检查客户端连接。
               </span>
             </div>
-            {standalone&&(
-              <div className="ot-callout-actions">
-                <button
-                  type="button"
-                  className="btn-primary btn-xs"
-                  onClick={()=>active.enterDemoMode()}
-                >
-                  启用离线模拟演示
-                </button>
-              </div>
-            )}
           </div>
         )}
 

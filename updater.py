@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import hashlib
 import stat
 import ctypes
@@ -108,6 +109,16 @@ _RELEASED_ASSETS = {
     "settings-DJpPrfWB.js": "89ac4257a1ac7b30408e15030f92e9867cdab7c4e6505abfde3940bedfbcb573",
     "workspace-C9tXSEZ2.css": "c7a26116a11d537dd1eb9861aa02e5f188268ffd5eade69d64f76837d56c9248",
     "workspace-CkfkD3Si.js": "20a41db804c93e0fbb8d5522785a5532119a92853fa7c29269cfe836970272ef",
+    # v0.16.0 ZIP 86210939d1b6058a42ee562199b1fa9dbc638f2886a6f7e3420fb260bbffa215
+    "chat-CF4p_qd9.css": "644d65344ca3e73144cef1985e3eee4c55b9b8edf96fcd0fd91f06ee92695538",
+    "chat-Dxabe6dv.js": "fa748527d466a7b8c6bffe411c7e1746d7026e84e7f5bcc07fe743e449d3cce8",
+    "editor-Be5Gfz7T.js": "f94c35ef823e9b1cbd7318fe3dbcfc0bc8086461954d27af2558afb76e7161a7",
+    "index-BM9vQV1J.css": "8d31ecbb431225664d853fb650be7ebc0510faaa79209db4e02d55aa89974e79",
+    "index-otc20zsc.js": "4f681f2aad68ca88b0fb2a4373aa6471d9f0351e8528ffbef26b26cf43dbe9ca",
+    "settings-Bh58ZXgq.css": "1144e015b7d3cd8a159c5caa20ebb525d69f4483088286f21a1ee261fb95c40c",
+    "settings-BsZDAY7r.js": "9a9b950dd7be74b13b3261598558c91a779ac099639f8e682ed2dbe98d3aa5ec",
+    "workspace-BFrk84GU.css": "af3ee9124f06a406250f268db934422ec5f6a20f02ef15bb55c2f4ac088b333e",
+    "workspace-WgMqFN3T.js": "9b5be50f7999c31799c46a93b9024f1db15624239413532a07103c85215b4509",
 }
 
 
@@ -138,11 +149,56 @@ def obsolete_assets(source: Path, destination: Path) -> set[Path]:
     return obsolete
 
 
+
+def _guard_tool_files(source: Path, destination: Path, stack: ExitStack) -> None:
+    # An open writable image blocks Windows CreateProcess, including the bootloader
+    # before any Python mutex check. Keep it open through the entire copy.
+    incoming = source / 'dcal'
+    if not incoming.is_dir():
+        return
+    root = destination / 'dcal'
+    try:
+        info = root.lstat()
+    except FileNotFoundError:
+        return
+    if not stat.S_ISDIR(info.st_mode) or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise ValueError('dcal 目录异常，已取消更新。')
+    try:
+        image = incoming / 'dcal.exe'
+        for item in sorted(incoming.rglob('*'), key=lambda p: (p != image, len(p.parts))):
+            target = root / item.relative_to(incoming)
+            try:
+                info = target.lstat()
+            except FileNotFoundError:
+                continue
+            if getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                raise ValueError('dcal 路径异常，已取消更新。')
+            if item.is_dir() and stat.S_ISDIR(info.st_mode):
+                continue
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or item.is_dir():
+                raise ValueError('dcal 文件类型异常，已取消更新。')
+            if target == root / 'dcal.exe':
+                stack.enter_context(target.open('r+b'))
+            else:
+                with target.open('r+b'):
+                    pass
+    except OSError as exc:
+        raise RuntimeError('无法覆盖 dcal，请关闭使用它的 MCP 宿主和命令行工具，检查目录权限后重试。') from exc
+
+
 def copy_payload(source: Path, destination: Path, executable_name: str) -> None:
     if not (source / executable_name).is_file():
         raise RuntimeError(f"更新包中没有 {executable_name}。")
     obsolete = obsolete_assets(source, destination)
-    for item in source.rglob("*"):
+    with ExitStack() as stack:
+        _guard_tool_files(source, destination, stack)
+        _copy_checked(source, destination, obsolete)
+
+
+def _copy_checked(source: Path, destination: Path, obsolete: set[Path]) -> None:
+    # Publish the entry point last on first install, when there is no image to guard.
+    image = source / 'dcal' / 'dcal.exe'
+    for item in sorted(source.rglob("*"), key=lambda p: p == image):
         relative = item.relative_to(source)
         target = destination / relative
         if item.is_dir():

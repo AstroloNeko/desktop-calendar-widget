@@ -16,6 +16,7 @@ export interface OpenToolGrant {
 }
 
 export interface OpenToolsState {
+  development?: boolean
   agent: boolean
   listening: boolean
   grants: OpenToolGrant[]
@@ -37,7 +38,7 @@ export type OpenToolRevokeResponse =
   | {ok: true}
   | {id: string; revoked: true; cleanupRequired: true}
 
-// Controlled main-frame-only interface to be exposed by Main / Preload (OI-5).
+// Controlled main-frame-only interface exposed by Main / Preload (OI-5).
 // Intentionally excludes toolsDecision, approval tickets, raw tokens, and file paths.
 export interface OpenToolsAPI {
   toolsState(p: Record<string, never>): Promise<OpenToolsState>

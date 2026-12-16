@@ -301,14 +301,14 @@ export function resolveDcalCommandPath(statePath?: string | null, apiPath?: stri
   return DCAL_PATH_PLACEHOLDER
 }
 
-export function buildMcpConfigSnippet(grantId: string, dcalPath?: string | null): string {
+export function buildMcpConfigSnippet(grantId: string, dcalPath?: string | null, development=false): string {
   const command = resolveDcalCommandPath(dcalPath)
   return JSON.stringify(
     {
       mcpServers: {
         'desktop-calendar': {
           command,
-          args: ['--client', grantId, 'mcp'],
+          args: [...(development ? ['--dev-profile'] : []), '--client', grantId, 'mcp'],
         },
       },
     },
@@ -327,10 +327,11 @@ export function buildCliExamples(
   grantId: string,
   scopes: readonly OpenToolScope[],
   dcalPath?: string | null,
+  development=false,
 ): CliCommandExample[] {
   const exe = resolveDcalCommandPath(dcalPath)
-  const quotedExe = exe === DCAL_PATH_PLACEHOLDER || /\s/.test(exe) ? `"${exe}"` : exe
-  const base = `${quotedExe} --client ${grantId} --json`
+  const quotedExe = "& '" + exe.replaceAll("'", "''") + "'"
+  const base = `${quotedExe}${development?' --dev-profile':''} --client ${grantId} --json`
   const items: CliCommandExample[] = []
 
   if (scopes.includes('events.read')) {
@@ -349,31 +350,31 @@ export function buildCliExamples(
   if (scopes.includes('events.create')) {
     items.push({
       title: '新增日程（必须预先生成 32 位小写 hex operationId）',
-      command: `${base} events create --title "项目例会" --date 2026-12-20 --time 15:00 --operation-id <32位随机小写hex>`,
+      command: `${base} events create --title "项目例会" --date 2026-12-20 --time 15:00 --operation-id $operationId`,
     })
   }
   if (scopes.includes('events.update')) {
     items.push({
       title: '修改日程（须触发原生对话框审批）',
-      command: `${base} events update --id <事项ID> --expected-revision <读取修订值> --patch "{\\"time\\":\\"16:00\\"}" --operation-id <32位随机小写hex>`,
+      command: `${base} events update --id $eventId --expected-revision $revision --patch '{"time":"16:00"}' --operation-id $operationId`,
     })
   }
   if (scopes.includes('events.complete')) {
     items.push({
       title: '标记完成事项（须触发原生对话框审批）',
-      command: `${base} events complete --id <事项ID> --expected-revision <读取修订值> --operation-id <32位随机小写hex>`,
+      command: `${base} events complete --id $eventId --expected-revision $revision --operation-id $operationId`,
     })
   }
   if (scopes.includes('memos.create')) {
     items.push({
       title: '仅新增快捷备忘录（推荐 --content - 从 stdin 读 UTF-8）',
-      command: `echo 待办摘录 | ${base} memos create --content - --operation-id <32位随机小写hex>`,
+      command: `echo 待办摘录 | ${base} memos create --content - --operation-id $operationId`,
       note: '仅新增，不支持读取、搜索、修改或删除，且无事项级 Undo。',
     })
   }
   items.push({
     title: '结果未知或超时的唯一安全核对命令',
-    command: `${base} operations get --operation-id <原32位小写hex>`,
+    command: `${base} operations get --operation-id $operationId`,
     note: '不可跨授权代查；不可自动更换新 operationId 重发。',
   })
   return items
@@ -556,7 +557,6 @@ export interface OpenToolsFeedback {
 
 export interface OpenToolsSnapshot {
   hasRealApi: boolean
-  demoMode: boolean
   active: boolean
   loading: boolean
   busy: boolean
@@ -587,7 +587,6 @@ function deriveStatus(
 
 export class OpenToolsController {
   private readonly realApi: OpenToolsAPI | undefined
-  private demoApi: OpenToolsAPI | null = null
   private snapshot: OpenToolsSnapshot
   private listeners = new Set<() => void>()
   private offChanged: (() => void) | null = null
@@ -599,7 +598,6 @@ export class OpenToolsController {
     this.realApi = api ?? (typeof window !== 'undefined' ? window.calendarTools : undefined)
     this.snapshot = {
       hasRealApi: Boolean(this.realApi),
-      demoMode: false,
       active: Boolean(this.realApi),
       loading: false,
       busy: false,
@@ -612,7 +610,7 @@ export class OpenToolsController {
   }
 
   private currentApi(): OpenToolsAPI | undefined {
-    return this.realApi ?? this.demoApi ?? undefined
+    return this.realApi
   }
 
   subscribe = (cb: () => void): (() => void) => {
@@ -662,49 +660,6 @@ export class OpenToolsController {
     this.offChanged?.()
     this.offChanged = null
     this.listeners.clear()
-  }
-
-  enterDemoMode(options?: MockOpenToolsOptions): void {
-    if (this.realApi || this.disposed) return
-    this.demoApi = createMockOpenToolsAPI(
-      options ?? {
-        initialState: {
-          agent: true,
-          listening: false,
-          grants: [],
-          dcalPath: null,
-        },
-      },
-    )
-    this.lastErrorKind = null
-    this.bindListener()
-    this.update({
-      demoMode: true,
-      state: null,
-      feedback: {
-        kind: 'warn',
-        message: '已进入本地交互模拟模式（仅作界面与交互预览，不会写入真实配置或 DPAPI 凭据）。',
-      },
-      lastCreated: null,
-    })
-    void this.refresh(true)
-  }
-
-  exitDemoMode(): void {
-    if (!this.demoApi || this.disposed) return
-    this.readSeq++
-    this.offChanged?.()
-    this.offChanged = null
-    this.demoApi = null
-    this.lastErrorKind = null
-    this.update({
-      demoMode: false,
-      loading: false,
-      busy: false,
-      state: null,
-      feedback: null,
-      lastCreated: null,
-    })
   }
 
   async refresh(clearFeedback = false): Promise<void> {

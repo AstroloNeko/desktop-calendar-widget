@@ -39,7 +39,7 @@ def exchange(port, route, headers, body):
         conn.close()
 
 
-def call(client, kind, method, arguments):
+def call(client, kind, method, arguments, development=False):
     args = arguments.copy()
     request = dict(version=1, requestId=secrets.token_hex(16), method=method, args=args)
     write = method in WRITES
@@ -55,7 +55,9 @@ def call(client, kind, method, arguments):
         body = encode(request)
         if len(body) > 32768:
             return failure('invalid_arguments')
-        root = Path(os.environ['APPDATA']) / 'DesktopCalendar' / 'ai-assistant'
+        profile = (Path(os.environ['LOCALAPPDATA']) / 'DesktopCalendarDev' / 'bridge-profile'
+                   if development else Path(os.environ['APPDATA']) / 'DesktopCalendar')
+        root = profile / 'ai-assistant'
         file = root / f'tools-{client}.dpapi'
         if not file.is_file():
             return failure('denied')

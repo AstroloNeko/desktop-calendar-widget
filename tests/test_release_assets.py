@@ -62,3 +62,29 @@ class ReleaseAssetsTests(unittest.TestCase):
         (self.src / updater._ASSETS / self.old.name).write_bytes(b'replaced')
         self.install()
         self.assertEqual(self.old.read_bytes(), b'replaced')
+
+    def test_busy_tool_prevents_any_copy(self):
+        for root in (self.src, self.dst):
+            (root/'dcal').mkdir()
+            for name in ('dcal.exe','runtime.dll'):
+                (root/'dcal'/name).write_bytes(root.name.encode())
+        original = Path.open
+        for name in ('dcal.exe','runtime.dll'):
+            def guarded(path, *args, **kwargs):
+                if path == self.dst/'dcal'/name:
+                    raise PermissionError('busy')
+                return original(path, *args, **kwargs)
+            with patch.object(Path,'open',guarded), patch('updater.shutil.copy2') as copy:
+                with self.assertRaisesRegex(RuntimeError, 'MCP'):
+                    self.install()
+                copy.assert_not_called()
+            self.assertEqual((self.dst/'DesktopCalendar.exe').read_bytes(),b'target')
+            self.assertTrue(self.old.exists())
+        self.install()
+        self.assertEqual((self.dst/'dcal/dcal.exe').read_bytes(),b'source')
+
+    def test_v016_release_hashes(self):
+        self.assertIn('chat-Dxabe6dv.js',updater._RELEASED_ASSETS)
+        self.old.rename(self.old.with_name('chat-Dxabe6dv.js'))
+        with self.assertRaises(ValueError):
+            self.install()

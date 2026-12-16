@@ -36,7 +36,7 @@ TOOLS = {
 }
 
 
-async def serve(client):
+async def serve(client, development):
     from mcp import types
     from mcp.server.lowlevel import Server
     from mcp.server.stdio import stdio_server
@@ -58,7 +58,7 @@ async def serve(client):
             result = failure('invalid_arguments')
         else:
             async with gate:
-                result = await asyncio.to_thread(call,client,'mcp',name,arguments)
+                result = await asyncio.to_thread(call,client,'mcp',name,arguments,development)
         return types.CallToolResult(structuredContent=result,
             content=[types.TextContent(type='text',text=json.dumps(result,ensure_ascii=False))],
             isError=result['status'] in ('error','unknown','expired'))
@@ -74,6 +74,18 @@ def main(argv):
     if structured:
         argv.remove('--json')
 
+    from desktop_calendar.updates.update_state import update_in_progress
+    try:
+        updating = update_in_progress()
+    except OSError:
+        updating = True
+    if updating:
+        if structured:
+            print(json.dumps(failure('unavailable')))
+        else:
+            print('月历正在更新或无法确认更新状态，请稍后重试。', file=sys.stderr)
+        return 5
+
     class Parser(argparse.ArgumentParser):
         def error(self,message):
             if structured:
@@ -82,6 +94,7 @@ def main(argv):
             super().error('参数无效，请查看 --help')
 
     parser = Parser(prog='dcal',allow_abbrev=False)
+    parser.add_argument('--dev-profile',action='store_true',help='使用隔离开发版授权')
     parser.add_argument('--client',required=True,help='桌面授权 ID')
     parser.add_argument('--json',action='store_true',help='输出结构化 JSON')
     commands = parser.add_subparsers(required=True)
@@ -108,12 +121,13 @@ def main(argv):
                 kw.update(help='使用 - 从标准输入读取，避免正文进入命令历史')
             sub.add_argument('--'+option,**kw)
     args = vars(parser.parse_args(argv))
+    development = args.pop('dev_profile')
     method,client = args.pop('method'),args.pop('client')
     args.pop('json')
     if method=='mcp':
         if structured:
             parser.exit(2,'MCP requires stdio without --json\n')
-        asyncio.run(serve(client))
+        asyncio.run(serve(client,development))
         return 0
     if args.get('content')=='-':
         try:
@@ -125,7 +139,7 @@ def main(argv):
             parser.error('content')
     if 'done' in args:
         args['done']=args['done']=='true'
-    result = call(client,'cli',method,args)
+    result = call(client,'cli',method,args,development)
     status=result['status']
     code=result.get('error',{}).get('code',status)
     if structured:

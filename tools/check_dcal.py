@@ -26,12 +26,14 @@ def memory(proc):
     return dict(peakWS=c.values[0],workingSet=c.values[1],privateBytes=c.values[8])
 
 
-def probe(exe,root):
+def probe(exe,root,development=False):
+    flags=['--dev-profile'] if development else []
+    profile=root/'DesktopCalendarDev'/'bridge-profile' if development else root/'DesktopCalendar'
     env=dict(os.environ,APPDATA=str(root),LOCALAPPDATA=str(root))
     provider=Mock()
     changes=[]
     messages=[]
-    with BridgeRuntime(root/'DesktopCalendar',changes.append,provider=provider) as runtime:
+    with BridgeRuntime(profile,changes.append,provider=provider) as runtime:
         api=Endpoint(runtime,messages.append)
         try:
             api.desktop('toolsAgent',dict(enabled=False))
@@ -40,7 +42,7 @@ def probe(exe,root):
             cli,mcp=grant('cli'),grant('mcp')
             def run(*args,rc=0):
                 start=time.perf_counter()
-                with subprocess.Popen([exe,'--client',cli,'--json',*args],stdout=-1,stderr=-1,env=env,
+                with subprocess.Popen([exe,*flags,'--client',cli,'--json',*args],stdout=-1,stderr=-1,env=env,
                                       creationflags=subprocess.CREATE_NO_WINDOW) as p:
                     try:
                         samples=[]
@@ -69,7 +71,7 @@ def probe(exe,root):
             assert run('memos','create','--content','private','--operation-id',uuid4().hex)['data']['undo'] is False
             for i in range(3):
                 start=time.perf_counter()
-                with subprocess.Popen([exe,'--client',mcp,'mcp'],stdin=-1,stdout=-1,stderr=-1,
+                with subprocess.Popen([exe,*flags,'--client',mcp,'mcp'],stdin=-1,stdout=-1,stderr=-1,
                                       creationflags=subprocess.CREATE_NO_WINDOW,env=env) as p:
                     timer=threading.Timer(25,p.kill)
                     timer.start()
@@ -120,4 +122,4 @@ def probe(exe,root):
 
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as folder:
-        probe(Path(sys.argv[1]).resolve(),Path(folder))
+        probe(Path(sys.argv[1]).resolve(),Path(folder),'--dev-profile' in sys.argv)

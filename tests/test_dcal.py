@@ -27,8 +27,22 @@ class DcalTests(unittest.TestCase):
                 self.assertEqual(dcal.main(['--client','a','events','update','--id','1','--expected-revision','rev',
                     '--patch','{"title":"test"}','--operation-id',op,'--json']),code)
                 invoke.assert_called_once_with('a','cli','events_update',dict(id='1',expectedRevision='rev',
-                    patch=dict(title='test'),operationId=op))
+                    patch=dict(title='test'),operationId=op),False)
                 self.assertEqual(json.loads(out.getvalue()),invoke.return_value)
+
+    def test_dev_profile_is_explicit(self):
+        with patch('sys.stdout',Output()),patch.object(dcal,'call',return_value=dict(status='ok')) as invoke:
+            self.assertEqual(dcal.main(['--dev-profile','--client','a','categories','list']),0)
+            invoke.assert_called_once_with('a','cli','categories_list',{},True)
+
+    def test_update_blocks_stdio_before_sdk(self):
+        with patch('desktop_calendar.updates.update_state.update_in_progress',return_value=True), \
+                patch('sys.stdout',Output()) as out, patch('sys.stderr',Output()), patch.object(dcal,'serve') as serve:
+            self.assertEqual(dcal.main(['--client','a','mcp']),5)
+            serve.assert_not_called()
+            self.assertEqual(out.getvalue(),'')
+            self.assertEqual(dcal.main(['--client','a','--json','categories','list']),5)
+            self.assertEqual(json.loads(out.getvalue()),client.failure('unavailable'))
 
     def test_secret_and_replay(self):
         owner=uuid4().hex

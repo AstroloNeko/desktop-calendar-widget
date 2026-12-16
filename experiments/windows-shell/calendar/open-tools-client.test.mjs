@@ -64,6 +64,9 @@ test('command snippets preserve Main-provided path, avoid guessing directories, 
   assert.equal(parsed.mcpServers['desktop-calendar'].command, explicitPath)
   assert.deepEqual(parsed.mcpServers['desktop-calendar'].args, ['--client', grantId, 'mcp'])
 
+  assert.deepEqual(JSON.parse(buildMcpConfigSnippet(grantId, explicitPath, true)).mcpServers['desktop-calendar'].args,
+    ['--dev-profile','--client',grantId,'mcp'])
+  assert.ok(buildCliExamples(grantId,['events.read'],explicitPath,true).every(e=>e.command.includes('--dev-profile --client')))
   const cliExamples = buildCliExamples(grantId, ['events.read', 'memos.create'], explicitPath)
   assert.ok(cliExamples.some(e => e.command.includes('events list')))
   assert.ok(cliExamples.some(e => e.command.includes('memos create --content -')))
@@ -72,18 +75,11 @@ test('command snippets preserve Main-provided path, avoid guessing directories, 
   assert.ok(!JSON.stringify(cliExamples).includes('memos delete'))
 })
 
-test('controller handles unwired/demo transitions, independent agent switch, 16-grant limit, revoke cleanup, and zero retry on timeout', async () => {
-  // 1. Unwired state + opt-in demo mode
+test('controller handles unwired state, independent agent switch, 16-grant limit, revoke cleanup, and zero retry on timeout', async () => {
+  // 1. Unwired state
   const unwired = new OpenToolsController(undefined)
   unwired.start()
   assert.equal(unwired.getSnapshot().hasRealApi, false)
-  assert.equal(unwired.getSnapshot().status, 'unwired')
-  unwired.enterDemoMode()
-  await new Promise(r => setTimeout(r, 10))
-  assert.equal(unwired.getSnapshot().demoMode, true)
-  assert.equal(unwired.getSnapshot().status, 'unpaired')
-  unwired.exitDemoMode()
-  assert.equal(unwired.getSnapshot().demoMode, false)
   assert.equal(unwired.getSnapshot().status, 'unwired')
   unwired.dispose()
 
@@ -249,8 +245,8 @@ test('OpenToolsSettingsPanel SSR renders accessible controls, CLI/MCP separation
   const unwiredHtml = renderToStaticMarkup(
     createElement(OpenToolsSettingsPanel, {standalone: true, controller: unwiredCtrl}),
   )
-  assert.match(unwiredHtml, /启用离线模拟演示/)
-  assert.match(unwiredHtml, /Main \/ Preload 接口待接入/)
+  assert.doesNotMatch(unwiredHtml, /启用离线模拟演示/)
+  assert.match(unwiredHtml, /授权管理不可用/)
   ctrl.dispose()
   unwiredCtrl.dispose()
 })

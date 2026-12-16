@@ -131,6 +131,33 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   })
   bridge.on('change', data => publish('bridge-change', data))
   bridge.on('offline', reason => publish('bridge-offline', reason))
+  // Management is settings-only. Approval tickets never cross the renderer boundary.
+  const controls = {toolsState:[],toolsGrant:['kind','label','scopes'],toolsRevoke:['id'],toolsAgent:['enabled']}
+  const allowedScopes = new Set(['events.read','categories.read','events.create','events.update','events.complete','memos.create'])
+  for (const [method,keys] of Object.entries(controls)) {
+    ipcMain.handle('bridge-'+method, async (event,p) => {
+      if (!settingsWindow || settingsWindow.isDestroyed() || event.sender!==settingsWindow.webContents ||
+          event.senderFrame!==event.sender.mainFrame || event.senderFrame?.url!==calendarUrl)
+        throw new Error('unauthorized_frame')
+      if (!p || typeof p!=='object' || Array.isArray(p) || Object.keys(p).length!==keys.length ||
+          !keys.every(k=>Object.hasOwn(p,k)) ||
+          (method==='toolsAgent' && typeof p.enabled!=='boolean') ||
+          (method==='toolsRevoke' && (typeof p.id!=='string'||!/^[a-f0-9]{32}$/.test(p.id))) ||
+          (method==='toolsGrant' && (!['cli','mcp'].includes(p.kind) || typeof p.label!=='string' ||
+            !/^[\p{L}\p{N}_ .-]{1,48}$/u.test(p.label) || !p.label.trim() ||
+            !Array.isArray(p.scopes) || !p.scopes.length || p.scopes.length>allowedScopes.size ||
+            new Set(p.scopes).size!==p.scopes.length || !p.scopes.every(s=>allowedScopes.has(s)) ||
+            (p.scopes.some(s=>['events.update','events.complete'].includes(s))&&!p.scopes.includes('events.read')))))
+        throw new Error('invalid_arguments')
+      const development = !app.isPackaged && !!process.env?.LOCALAPPDATA &&
+        root===path.join(process.env.LOCALAPPDATA,'DesktopCalendarDev')
+      if (!product && !development) throw new Error('configuration_unavailable')
+      const exe = product ? path.resolve(process.resourcesPath,'../dcal/dcal.exe')
+        : path.resolve(__dirname,'../../build/oi5/dist/dcal/dcal.exe')
+      const result = await bridge.request(method,p)
+      return method==='toolsState' ? {...result,development,dcalPath:fs.existsSync(exe)?exe:null} : result
+    })
+  }
   const shapes = {connect:[], health:[],
     workspaceSearch:['text'],
     workspace:['date','mode','page','filter'],workspaceState:[],setDisplay:['mode','cursor'],setSidebar:['width','open','cursor'],

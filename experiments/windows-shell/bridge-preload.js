@@ -12,6 +12,10 @@ if(process.argv.some(arg=>['--compact-client','--global-client','--settings-clie
     }
   }
   if(process.argv.includes('--settings-client')){
+    const tools={}
+    for(const name of ['toolsState','toolsAgent','toolsGrant','toolsRevoke'])
+      tools[name]=p=>ipcRenderer.invoke('bridge-'+name,p)
+    contextBridge.exposeInMainWorld('calendarTools',tools)
     weather.weatherSearch=params=>ipcRenderer.invoke('bridge-weatherSearch',params)
     weather.saveWeather=params=>ipcRenderer.invoke('bridge-saveWeather',params)
   }

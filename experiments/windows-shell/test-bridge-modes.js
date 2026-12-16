@@ -99,8 +99,9 @@ test('external approval comes only from Main and defaults to rejection',async()=
   await review({ticket:'b'})
   await review({ticket:'c',label:'\u202e'})
   assert.deepEqual(calls,[['toolsDecision','a',false],['toolsDecision','b',true],['toolsDecision','c',false]])
-  for(const method of ['toolsGrant','toolsRevoke','toolsDecision','toolsAgent'])
-    assert.equal(handlers.has('bridge-'+method),false)
+  assert.equal(handlers.has('bridge-toolsDecision'),false)
+  for(const method of ['toolsState','toolsGrant','toolsRevoke','toolsAgent'])
+    await assert.rejects(handlers.get('bridge-'+method)({},{}),/unauthorized_frame/)
 })
 
 test('memo IPC restricted to Global main frame, exact requests and five named methods', async()=>{
@@ -273,6 +274,8 @@ test('weather preload limits management to settings and removes listener',()=>{
     const electron={ipcRenderer,contextBridge:{exposeInMainWorld:(key,value)=>{worlds[key]=value}}}
     vm.runInNewContext(read('bridge-preload.js'),{process:{argv:['--calendar-product','--'+mode+'-client']},
       require:id=>id==='electron'?electron:require(id)})
+    assert.deepEqual(Object.keys(worlds.calendarTools??{}).sort(),mode==='settings'
+      ? ['toolsAgent','toolsGrant','toolsRevoke','toolsState'] : [])
     const api=worlds.calendarWeather
     if(mode==='agent'){assert.equal(api,undefined);continue}
     assert.equal('saveWeather' in api,mode==='settings')
@@ -317,10 +320,10 @@ test('independent settings and chat windows defer show until ready-to-show and r
   const mod={exports:{}}
   class MockBridge extends EventEmitter{online=true;async request(method){return method} async stop(){}}
   vm.runInNewContext(read('bridge-panel.js'),{
-    module:mod,__dirname:dir,process:{resourcesPath:dir},setTimeout,clearTimeout,
+    module:mod,__dirname:dir,process:{resourcesPath:dir,env:{LOCALAPPDATA:dir}},setTimeout,clearTimeout,
     require:id=>id==='electron'?electron:id==='./bridge'?{Bridge:MockBridge}:id==='./package.json'?{main:'main.js'}:require(id)
   })
-  const panel=mod.exports.bridgePanel(dir,undefined,true,{
+  const panel=mod.exports.bridgePanel(path.join(dir,'DesktopCalendarDev'),undefined,true,{
     windowAppearance:()=>appState,
     materialState:()=>matState,
     syncAuxiliaryMaterial:()=>{auxSyncs++},
@@ -332,6 +335,14 @@ test('independent settings and chat windows defer show until ready-to-show and r
   const sWin=created[0]
   const sender=sWin.webContents
   sender.mainFrame={url:require('node:url').pathToFileURL(path.join(dir,'calendar','dist','index.html')).href}
+  const grant=handlers.get('bridge-toolsGrant')
+  const pair={kind:'cli',label:'QA',scopes:['events.read']}
+  const frame={sender,senderFrame:sender.mainFrame}
+  assert.equal(await grant(frame,pair),'toolsGrant')
+  assert.equal((await handlers.get('bridge-toolsState')(frame,{})).development,true)
+  await assert.rejects(grant({...frame,senderFrame:{...sender.mainFrame}},pair),/unauthorized_frame/)
+  for(const invalid of [{...pair,ticket:'x'},{...pair,scopes:['events.update']},{...pair,scopes:['admin']}])
+    await assert.rejects(grant(frame,invalid),/invalid_arguments/)
   const save=handlers.get('bridge-saveWeather')
   const disable={version:'a'.repeat(32),choice:''}
   assert.equal(await save({sender,senderFrame:sender.mainFrame},disable),'saveWeather')

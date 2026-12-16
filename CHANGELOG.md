@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.16.1 — Open Integration — RC
+
+- 设置中心可分别授权本地 CLI 和 MCP，并独立开关内置 Agent。外部工具无需模型密钥。
+- 日程修改及完成需桌面确认。备忘录仅可单独授权新增，不支持事项级撤销。
+- 更新或修复前请先关闭正在使用 dcal 的工具和 MCP 宿主。
+
 ## v0.16.0 — Experience Revolution — 2026-12-15
 
 - 更新 Modern / Slate、深浅色、Compact 三档密度和 Windows 原生 Frosted。

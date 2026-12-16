@@ -131,7 +131,9 @@ class Endpoint:
             if command=='toolsState':
                 result['listening'] = self.server is not None
             return result
-        except Exception:
+        except Exception as exc:
+            if isinstance(exc,ValueError) and str(exc)=='configuration_unavailable':
+                raise ValueError('configuration_unavailable') from None
             raise ValueError('tools_control_failed') from None
         finally:
             if not self.tools.grants:
