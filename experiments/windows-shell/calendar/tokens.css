@@ -140,6 +140,14 @@
   /* --- Restrained Motion --- */
   --dur-fast: 90ms;
   --dur-normal: 130ms;
+  /* IE-4: opt-in movement. Keep existing colour and surface timing intact. */
+  --dur-panel: 220ms;
+  --dur-layout: 280ms;
+  --ease-enter: cubic-bezier(.16, 1, .3, 1);
+  --ease-exit: cubic-bezier(.4, 0, 1, 1);
+  --ease-spring: linear(0, .15, .45, .72, .9, .99, 1.026, 1.022, 1.011, 1.003, 1);
+  --motion-shift: 8px;
+  --motion-press: .97;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
   /* --- Theme Personality Switches (Modern: DDL ring + explicit control edges) --- */
@@ -659,6 +667,10 @@
   :root {
     --dur-fast: 0ms;
     --dur-normal: 0ms;
+    --dur-panel: 0ms;
+    --dur-layout: 0ms;
+    --motion-shift: 0px;
+    --motion-press: 1;
   }
 }
 

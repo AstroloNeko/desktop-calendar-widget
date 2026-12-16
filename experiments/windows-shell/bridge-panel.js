@@ -132,6 +132,12 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   bridge.on('change', data => publish('bridge-change', data))
   bridge.on('offline', reason => publish('bridge-offline', reason))
   // Management is settings-only. Approval tickets never cross the renderer boundary.
+  ipcMain.handle('bridge-windowControls',(event,action,value)=>{
+    if(!settingsWindow||settingsWindow.isDestroyed()||event.sender!==settingsWindow.webContents||
+       event.senderFrame!==event.sender.mainFrame||event.senderFrame?.url!==calendarUrl)
+      throw Error('unauthorized_frame')
+    return shellSettings.windowControls(action,value)
+  })
   const controls = {toolsState:[],toolsGrant:['kind','label','scopes'],toolsRevoke:['id'],toolsAgent:['enabled']}
   const allowedScopes = new Set(['events.read','categories.read','events.create','events.update','events.complete','memos.create'])
   for (const [method,keys] of Object.entries(controls)) {
@@ -406,6 +412,9 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
     return preloadedAppearance
   }
   return {
+    publishControls(data){
+      if(settingsWindow&&!settingsWindow.isDestroyed())settingsWindow.webContents.send('window-controls',data)
+    },
     prepareStartup,
     async prepareProduct() {
       if(product) await prepareStartup()

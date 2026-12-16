@@ -58,6 +58,8 @@ interface SettingsAPI {
   currentAppearanceHint?():AppearanceHint|null
   systemColorMode?():ColorMode
   onSystemColorMode?(fn:(mode:ColorMode)=>void):()=>void
+  windowControls?:(action:string,value?:string|boolean)=>Promise<ControlState>
+  onWindowControls?:(fn:(s:ControlState)=>void)=>()=>void
   standalone?:boolean
   onNotification?(fn:(action:{kind:'event';date:string;id:string}|{kind:'batch';key:string})=>void):()=>void
   initialDate?:string
@@ -66,6 +68,28 @@ interface SettingsAPI {
 }
 interface Write {version:string;payload:string}
 declare global {interface Window{calendarSettings:SettingsAPI}}
+interface ControlState {behavior:string;locked:boolean;startup?:boolean|null;revision:number}
+export function useWindowControls(){
+  const [state,set]=useState<ControlState>()
+  const [busy,wait]=useState(false)
+  const [failed,fail]=useState(false)
+  const accept=(next:ControlState)=>set(old=>old&&old.revision>next.revision?old:next)
+  useEffect(()=>{
+    const api=window.calendarSettings
+    let live=true
+    const off=api.onWindowControls?.(accept)
+    api.windowControls?.('read').then(s=>{if(live)accept(s)},()=>{if(live)fail(true)})
+    return ()=>{live=false;off?.()}
+  },[])
+  async function change(action:string,value?:string|boolean){
+    if(busy)return
+    wait(true);fail(false)
+    try{accept(await window.calendarSettings.windowControls!(action,value))}
+    catch{fail(true)}
+    finally{wait(false)}
+  }
+  return {state,busy,failed,change}
+}
 export const settingsClient={
   delivery:(slot:string,channel:string,version:string,brief:Fields,privacy:boolean)=>window.calendarSettings.testDelivery({slot,channel,version,payload:JSON.stringify({brief,private:privacy})}),
   checkUpdate:()=>window.calendarSettings.checkUpdate?.(),

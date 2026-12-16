@@ -24,7 +24,7 @@ const key = 'Control+Shift+Alt+F11'
 const command = (!product || entrySmoke) && process.argv.includes('--lab-quit') ? 'quit' : 'show'
 const wins = new Map()
 let mode = 'compact'
-let autoLower = true
+let autoLower = true, edgeMode=false, edge
 const pinned = new Set()
 let tray, lowerTimer, recoveryTimer, delayedSample
 let ready = false
@@ -73,7 +73,7 @@ function layerPayload(target) {
   const g = wins.get('global')
   return {
     pinned: pinned.has(target),
-    autoLower,
+    autoLower,...(target==='compact'&&edgeMode?{edgeMode:true}:{}),
     maximized: target === 'global' && Boolean(g && !g.isDestroyed() && g.isMaximized?.()),
   }
 }
@@ -176,14 +176,16 @@ function resizeCompact(win, expanded, position, densityOverride) {
   }
   const left = Math.max(area.x, Math.min(nextX, area.x + area.width - targetW))
   const top = Math.max(area.y, Math.min(baseY, area.y + area.height - targetH))
+  const canonical={x:left,y:top,width:targetW,height:targetH}
   if (current.width === targetW && current.height === targetH &&
-      current.x === left && current.y === top) return
+      current.x === left && current.y === top) return canonical
   // setPosition feeds rounded fixed-window bounds back into sizing at high DPI.
   // Restore the origin and canonical size together while resizing is unlocked.
   win.setResizable(true)
   try {
-    win.setBounds({ x: left, y: top, width: targetW, height: targetH })
+    win.setBounds(canonical)
   } finally { win.setResizable(false) }
+  return canonical
 }
 function startUpdate(){
         const child=require('node:child_process').spawn(path.join(path.dirname(process.execPath),'DesktopCalendarRepair.exe'),[],{detached:true,stdio:'ignore'})
@@ -212,6 +214,7 @@ const trayBadge = require('./tray-badge').createTrayBadgeController({
   fallbackImage: () => nativeImage.createFromPath(process.execPath),
 })
 const shellSettings={
+  windowControls,
   startUpdate,
   installUpdate,
   isClosing:()=>closing,
@@ -247,6 +250,9 @@ const shellSettings={
     }
   },
   apply(prefs){
+    const realign=edge&&(prefs.window_mode!==appearance?.window_mode||
+      prefs.compact_density!==appearance?.compact_density||prefs.agenda_open!==appearance?.agenda_open)
+    edge?.settle()
     const prevMode=appearance?normAppearanceMode(appearance.appearance_mode):undefined
     appearance=prefs
     syncNativeThemeSource(prefs?.appearance_mode,{broadcastSystem:true,prevMode})
@@ -255,10 +261,16 @@ const shellSettings={
       if(win.isDestroyed())continue
       const pin=target==='compact'?prefs.window_mode==='pinned':prefs.global_pinned
       if(pin)pinned.add(target);else pinned.delete(target)
-      if(win.isAlwaysOnTop()!==pin)win.setAlwaysOnTop(pin)
+      if((target!=='compact'||!edge||realign)&&win.isAlwaysOnTop()!==pin)win.setAlwaysOnTop(pin)
+      if(target==='compact'&&pin)pending=pending.then(()=>{
+        if(!closing&&!win.isDestroyed()&&pinned.has(target)&&!win.isAlwaysOnTop())win.setAlwaysOnTop(true)
+      })
       if(materialLab&&!formalLab)materialLab.sync(win,prefs.opacity,resolveWindowAppearance().backgroundColor)
       else if(material?.state!=='frosted'&&Math.abs(win.getOpacity()-prefs.opacity)>.005)win.setOpacity(prefs.opacity)
-      if(target==='compact'&&compactClient)resizeCompact(win,Boolean(prefs.agenda_open))
+      if(target==='compact'&&compactClient){
+        resizeCompact(win,Boolean(prefs.agenda_open))
+        if(realign)edge?.align(true)
+      }
       win.webContents.send('lab-layer',layerPayload(target))
     }
   }
@@ -272,7 +284,8 @@ if (compactClient) {
   } catch { /* First launch or unreadable window preferences. */ }
   if (geometry.pinned === true) pinned.add('compact')
   if (geometry.global?.pinned===true) pinned.add('global')
-  autoLower=geometry.autoLower !== false
+  edgeMode=geometry.edgeMode===true
+  autoLower=!edgeMode&&geometry.autoLower !== false
 }
 function storedSize(value, fallback, min, max) {
   return Number.isInteger(value) && value>=min && value<=max ? value : fallback
@@ -294,7 +307,7 @@ function sample(win, action, reason) {
 
 async function probe(win, action, reason, requestedAt) {
   if (closing || !win || win.isDestroyed()) return
-  if ((action === 'desktop' && !autoLower) ||
+  if ((!autoLower && ['desktop','raise'].includes(action)) ||
       (pinned.has('compact') && ['raise', 'desktop'].includes(action)))
     action = 'snapshot'
   if (['desktop', 'raise'].includes(action) && (win !== wins.get(mode) ||
@@ -331,9 +344,27 @@ async function probe(win, action, reason, requestedAt) {
   return native
 }
 
+function initEdge(win){
+  if(!edgeMode||edge||!compactClient||!win)return
+  edge=require('./edge-panel').edgePanel({
+    win,screen,
+    active:()=>edgeMode&&ready&&!closing&&!draining&&!!tray&&mode==='compact',
+    motion:()=>{
+      const prefs=require('electron').systemPreferences.getAnimationSettings()
+      return prefs.shouldRenderRichAnimation&&!prefs.prefersReducedMotion
+    },
+    pinned:()=>pinned.has('compact'),
+    // At fractional pixel origins Windows may report 561 DIP for a locked 560.
+    place:bounds=>resizeCompact(win,appearance?.agenda_open!==false,bounds),
+    allowed:async()=>Boolean((await sample(win,'edge-safe','edge-hover'))?.allowed),
+    report:error=>log('edge-error',{error})
+  })
+  if(ready&&win.isVisible())edge.align()
+}
 function show(target, interactive = false) {
   if (!ready || closing) return
   clearTimeout(lowerTimer)
+  edge?.reset()
   const previous = wins.get(mode)
   const win = wins.get(target)
   mode = target
@@ -341,6 +372,7 @@ function show(target, interactive = false) {
   if (interactive) { win.show(); win.focus() }
   else win.showInactive()
   sample(win, target === 'compact' && !win.isFocused() ? 'desktop' : 'snapshot', 'show')
+  if(target==='compact')edge?.align()
   log('mode-show', { interactive })
 }
 
@@ -350,7 +382,7 @@ function changeLayer(action) {
   if (action === 'pin') {
     if (pinned.has(target)) pinned.delete(target)
     else pinned.add(target)
-  } else if (target === 'compact') autoLower = !autoLower
+  } else if (target === 'compact') return windowControls('behavior',autoLower?'normal':'desktop').catch(()=>log('compact-settings-error',{}))
   clearTimeout(lowerTimer)
   // Finish any in-flight HWND_NOTOPMOST before applying the user's choice.
   pending = pending.then(() => {
@@ -362,18 +394,84 @@ function changeLayer(action) {
   sample(win, target === 'compact' && !win.isFocused() ? 'desktop' : 'snapshot', action)
 }
 
-let startupEnabled
-async function startupSetting(action) {
+let positionLocked = geometry.positionLocked === true
+let startupEnabled, startupQueue=Promise.resolve(), controlRevision=0
+function controlsState(){
+  return {behavior:edgeMode?'edge':autoLower?'desktop':'normal',locked:positionLocked,
+    startup:product&&!entrySmoke ? startupEnabled??null : undefined, revision:controlRevision}
+}
+function broadcastControls(){
+  controlRevision++
+  backendPanel?.publishControls?.(controlsState())
+}
+function setBehavior(behavior,locked){
+  const win=wins.get('compact')
+  if(!win||win.isDestroyed()||closing||draining)throw Error('window_unavailable')
+  const next={...geometry,autoLower:behavior==='desktop',positionLocked:locked,edgeMode:behavior==='edge'}
+  const staged=compactSettings+'.tmp'
+  fs.writeFileSync(staged,JSON.stringify(next))
+  fs.renameSync(staged,compactSettings)
+  geometry=next
+  positionLocked=locked
+  const changed=edgeMode!==next.edgeMode
+  edgeMode=next.edgeMode
+  if(changed){
+    edge?.reset(true)
+    edge?.dispose()
+    edge=null
+    if(edgeMode)initEdge(win)
+  }
+  autoLower=next.autoLower
+  clearTimeout(lowerTimer)
+  win.webContents.send('lab-layer',layerPayload('compact'))
+  broadcastControls()
+  if(mode==='compact'&&win.isVisible()&&!win.isMinimized()&&!pinned.has('compact')){
+    if(autoLower&&!win.isFocused())sample(win,'desktop','behavior')
+    else if(!autoLower)pending=pending.then(()=>{
+      if(!closing&&!autoLower&&mode==='compact'&&!win.isDestroyed()&&win.isVisible()&&!win.isMinimized())win.moveTop()
+    })
+  }
+}
+async function windowControls(action,value){
+  if(closing||draining)throw Error('window_unavailable')
+  if(action==='behavior'&&['desktop','normal','edge'].includes(value))setBehavior(value,positionLocked)
+  else if(action==='lock'&&typeof value==='boolean')setBehavior(controlsState().behavior,value)
+  else if(action==='startup'&&product&&!entrySmoke&&typeof value==='boolean'){
+    if(typeof startupEnabled!=='boolean')throw Error('startup_unavailable')
+    if(!await startupSetting(value?'enable':'disable'))throw Error('startup_failed')
+  }else if(action==='read'&&value===undefined){
+    if(product&&!entrySmoke)await startupSetting('status')
+  }else throw Error('invalid_arguments')
+  return controlsState()
+}
+function startupSetting(action){
+  if(!product||entrySmoke)return Promise.resolve(false)
+  const task=startupQueue.then(()=>closing?false:runStartup(action))
+  startupQueue=task.catch(()=>{})
+  return task
+}
+async function runStartup(action) {
+  const before=startupEnabled
   const executable=path.join(process.resourcesPath,'helpers','CalendarWindowProbe','CalendarWindowProbe.exe')
+  const read=async command=>{
+    const {stdout}=await require('node:util').promisify(execFile)(executable,['--startup-'+command],{windowsHide:true,timeout:10000})
+    const enabled=JSON.parse(stdout).enabled
+    if(typeof enabled!=='boolean')throw Error('invalid_status')
+    return enabled
+  }
+  let ok=true
   try {
-    const {stdout}=await require('node:util').promisify(execFile)(executable,['--startup-'+action],{windowsHide:true,timeout:10000})
-    startupEnabled=JSON.parse(stdout).enabled
+    if(action!=='status')await read(action)
+    startupEnabled=await read('status')
+    if(action!=='status' && startupEnabled!==(action==='enable'))throw Error('startup_mismatch')
   } catch(error) {
-    startupEnabled=undefined
+    ok=false
+    startupEnabled=action==='status'?undefined:await read('status').catch(()=>undefined)
     log('startup-setting-error',{action})
     if(action!=='status')require('electron').dialog.showErrorBox('自启设置失败','请核对当前安装和已有自启脚本。')
   }
-  if(ready&&!closing)makeTray()
+  if(ready&&!closing){if(action!=='status'||before!==startupEnabled)makeTray();broadcastControls()}
+  return ok
 }
 function makeTray() {
   if (tray) tray.destroy()
@@ -386,7 +484,7 @@ function makeTray() {
       { label: '将 Compact 带到前台', click: () => show('compact', true) },
       { label: '打开 Global', click: () => show('global', true) },
       ...(compactClient?[{label:'AI 私人助理',click:()=>backendPanel?.openChat()}]:[]),
-      { label: '隐藏', click: () => wins.get(mode).hide() },
+      { label: '隐藏', click: () => {edge?.reset();wins.get(mode).hide()} },
       ...(product&&!entrySmoke?[{label:'开机自动启动',type:'checkbox',enabled:typeof startupEnabled==='boolean',
         checked:startupEnabled===true,click:item=>void startupSetting(item.checked?'enable':'disable')}]:[]),
       ...(product&&!entrySmoke?[{label:'退出并检查更新或修复',click:()=>{
@@ -396,13 +494,19 @@ function makeTray() {
     ]))
     tray.on('double-click', () => show(mode, true))
     log('tray-created')
-  } catch (error) { log('tray-error', { error: error.message }) }
+  } catch (error) { tray=null;edge?.reset(true);log('tray-error', { error: error.message }) }
 }
 
 function recover(reason) {
   clearTimeout(recoveryTimer)
   recoveryTimer = setTimeout(() => {
     if (!ready || closing) return
+    if(edge&&mode==='compact'){
+      const win=wins.get('compact')
+      edge.reset(true)
+      resizeCompact(win,appearance?.agenda_open!==false)
+      if(win.isVisible())edge.align()
+    }
     if(appearance?.material==='frosted')material?.apply(appearance,resolveWindowAppearance().backgroundColor,true)
     const win = wins.get(mode)
     sample(win, mode === 'compact' && win.isVisible() && !win.isMinimized() &&
@@ -485,6 +589,17 @@ async function start() {
     win.on('close', event => {
       if (!closing) { event.preventDefault(); win.hide() }
     })
+    if(calendar&&compact){
+      win.on('will-move',event=>{
+        if(positionLocked)event.preventDefault()
+        else edge?.startDrag()
+      })
+      win.on('moved',()=>edge?.moved())
+      win.on('hide',()=>edge?.manualHide())
+      win.on('minimize',()=>edge?.reset())
+      win.on('restore',()=>edge?.align())
+      win.on('blur',()=>edge?.leave())
+    }
     let geometryTimer
     win.once('closed',()=>clearTimeout(geometryTimer))
     for (const event of ['focus', 'blur', 'hide', 'show', 'minimize', 'restore', 'moved', 'resized']) {
@@ -545,6 +660,9 @@ async function start() {
   powerMonitor.on('resume', () => recover('resume'))
   screen.on('display-metrics-changed', () => recover('display-metrics'))
   if (compactClient) resizeCompact(wins.get('compact'), appearance?.agenda_open !== false)
+  screen.on('display-removed',()=>recover('display-removed'))
+  screen.on('display-added',()=>recover('display-added'))
+  initEdge(wins.get('compact'))
   ready = true
   if (compactClient) wins.get('compact').webContents.send('lab-layer',layerPayload('compact'))
   show('compact')
@@ -572,6 +690,14 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
     const win=[...wins.values()].find(w=>w.webContents===event.sender)
     return Boolean(win && event.senderFrame===win.webContents.mainFrame && win.isVisible()&&!win.isMinimized())
   })
+  ipcMain.on('compact-edge-input',(event,type)=>{
+    const win=wins.get('compact')
+    if(!edge||!win||win.isDestroyed()||event.sender!==win.webContents||
+       event.senderFrame!==win.webContents.mainFrame)return
+    if(type==='enter')edge.enter()
+    if(type==='leave')edge.leave()
+    if(type==='hold'||type==='free')edge.protect(type==='hold')
+  })
   ipcMain.on('lab-action', (event, action) => {
     const win = wins.get(mode)
     if (!ready || closing || event.sender !== win.webContents ||
@@ -589,7 +715,9 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
       case 'expand-agenda':
       case 'collapse-agenda': {
         if (!compactClient || mode!=='compact')break
+        edge?.settle()
         resizeCompact(win, action==='expand-agenda')
+        edge?.align(true)
         break
       }
       case 'chat': backendPanel?.openChat(); break
@@ -627,6 +755,7 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
       event.preventDefault()
       if (!draining) {
         draining = true
+        edge?.dispose()
         const release = releaseGuard
         releaseGuard = null
         const stopBackend = backendPanel?.running
@@ -637,11 +766,8 @@ if (process.platform !== 'win32' || !app.requestSingleInstanceLock({ command }))
       return
     }
     closing = true
-    const compact=wins.get('compact')
-    if (compactClient && compact && !compact.isDestroyed() && appearance) {
-      try {fs.writeFileSync(compactSettings,JSON.stringify({openHeight:geometry.openHeight,closedHeight:geometry.closedHeight,autoLower}))}
-      catch(error){log('compact-settings-error',{error:error.message})}
-    }
+    edge?.dispose()
+    // Behavior preferences are saved atomically when changed.
     activeHelper?.kill()
     for (const timer of [lowerTimer, recoveryTimer, delayedSample]) clearTimeout(timer)
     if (nativeThemeListening && typeof nativeTheme?.removeListener === 'function') {

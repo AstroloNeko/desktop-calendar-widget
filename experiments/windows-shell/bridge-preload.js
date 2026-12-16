@@ -54,6 +54,35 @@ if(agent.standalone){
 }
 contextBridge.exposeInMainWorld('calendarAgent',agent)
 const isCompactClient = process.argv.includes('--compact-client')
+if(isCompactClient){
+  let stop
+  ipcRenderer.on('lab-layer',(_,layer)=>{
+    if(!layer.edgeMode){stop?.();stop=undefined;return}
+    if(stop)return
+    const ctl=new AbortController()
+    const opts={signal:ctl.signal,capture:true}
+    let pressed=false,held
+    const send=value=>ipcRenderer.send('compact-edge-input',value)
+    const sync=()=>{
+      const field=document.activeElement
+      const hold=pressed||!!document.querySelector('dialog[open],details.window-menu[open],.record-menu,[role="dialog"],:popover-open')||
+        (document.hasFocus()&&!!field?.matches('textarea,input,select,[contenteditable="true"]'))
+      if(hold!==held){held=hold;send(hold?'hold':'free')}
+    }
+    const check=()=>queueMicrotask(sync)
+    const release=()=>{pressed=false;check()}
+    const on=(type,fn)=>window.addEventListener(type,fn,opts)
+    on('pointerdown',()=>{pressed=true;sync()})
+    for(const key of ['pointerup','pointercancel','blur','dragend'])on(key,release)
+    for(const key of ['focusin','focusout','toggle','close','click','keyup'])on(key,check)
+    on('mouseout',e=>{if(!e.relatedTarget)send('leave')})
+    on('mouseover',e=>{if(!e.relatedTarget)send('enter')})
+    const overlays=new MutationObserver(()=>{if(!pressed)sync()})
+    overlays.observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['open']})
+    stop=()=>{ctl.abort();overlays.disconnect()}
+    sync()
+  })
+}
 const readArg=(prefix)=>process.argv.find(arg=>arg.startsWith(prefix))?.slice(prefix.length)
 const normTheme=v=>v==='slate'||v==='gemini_reviewing'?'slate':'modern'
 const normMode=v=>v==='dark'||v==='system'?v:'light'
@@ -155,6 +184,12 @@ settings.onSystemColorMode=callback=>{
 settings.standalone=process.argv.includes('--settings-client')
 settings.openWindow=date=>ipcRenderer.invoke('bridge-settingsWindow',{date})
 if(settings.standalone){
+  settings.windowControls=(action,value)=>ipcRenderer.invoke('bridge-windowControls',action,value)
+  settings.onWindowControls=fn=>{
+    const listener=(_,state)=>fn(state)
+    ipcRenderer.on('window-controls',listener)
+    return ()=>ipcRenderer.removeListener('window-controls',listener)
+  }
   let currentDate=process.argv.find(arg=>arg.startsWith('--settings-date='))?.slice('--settings-date='.length)||''
   let dateListener
   ipcRenderer.on('settings-date',(_e,date)=>{currentDate=date;dateListener?.(date)})

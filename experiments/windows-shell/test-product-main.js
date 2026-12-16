@@ -37,7 +37,7 @@ function shell() {
       resourcesPath:'resources',argv:[],env:{APPDATA:'synthetic'}},clearTimeout,setImmediate})
   vm.runInContext(readFileSync(path.join(process.env.RC_BRIDGE_TEST_DIR || __dirname,'main.js'),'utf8'),ctx)
   const run=source=>vm.runInContext(source,ctx)
-  return {ctx,app,calls,run,child:()=>child}
+  return {ctx,app,calls,run,modules,child:()=>child}
 }
 
 test('installer exclusion precedes creation of windows and Runtime',async()=>{
@@ -471,4 +471,61 @@ test('Compact 3-tier densities update width immediately with edge anchoring, wor
   compactWin.boundsLog.length=0
   shellRef.apply({...initialPrefs,compact_density:'spacious',agenda_open:false})
   assert.deepEqual(compactWin.boundsLog,[{x:-460,y:40,width:460,height:560}])
+})
+
+test('window behavior and position lock survive independently from pin and geometry',async()=>{
+  const {run,modules,ctx}=shell()
+  let saved
+  Object.assign(modules['node:fs'],{writeFileSync:(_,s)=>saved=JSON.parse(s),renameSync(){}})
+  ctx.win={isDestroyed:()=>false,isVisible:()=>false,webContents:{send(){}}}
+  run("wins.set('compact',win); pinned.add('compact'); geometry={autoLower:true,openHeight:756}")
+  await run("windowControls('behavior','normal')")
+  await run("windowControls('lock',true)")
+  assert.deepEqual(saved,{autoLower:false,positionLocked:true,openHeight:756,edgeMode:false})
+  assert.equal(run("layerPayload('compact').pinned"),true)
+  await assert.rejects(run("windowControls('lock','false')"),/invalid_arguments/)
+  modules['node:fs'].renameSync=()=>{throw Error('locked')}
+  await assert.rejects(run("windowControls('behavior','desktop')"),/locked/)
+  assert.equal(run('autoLower'),false)
+})
+
+test('startup writes serialize with tray, verify status and fail closed on helper error',async()=>{
+  const {run,modules}=shell()
+  let enabled=false,broken=false
+  const seen=[],updates=[]
+  modules['node:util']={promisify:()=>async(_,args)=>{
+    const action=args[0]
+    seen.push(action)
+    if(broken)throw Error('other installation')
+    if(action!=='--startup-status')enabled=action==='--startup-enable'
+    return {stdout:JSON.stringify({enabled})}
+  }}
+  modules.electron.dialog={showErrorBox(){}}
+  run('ready=true;backendPanel={}').publishControls=s=>updates.push(s.startup)
+  await assert.rejects(run("windowControls('startup',true)"),/startup_unavailable/)
+  await run("windowControls('read')")
+  seen.length=updates.length=0
+  await Promise.all([run("windowControls('startup',true)"),run("startupSetting('disable')")])
+  assert.deepEqual(seen,['--startup-enable','--startup-status','--startup-disable','--startup-status'])
+  assert.deepEqual(updates,[true,false])
+  broken=true
+  await assert.rejects(run("windowControls('startup',true)"),/startup_failed/)
+  assert.equal(updates.at(-1),null)
+})
+
+test('edge dock and settle use agenda preference, never rounded height as open flag',()=>{
+  const {modules,ctx,run}=shell()
+  let policy
+  modules['./edge-panel']={edgePanel:p=>{policy=p;return {}}}
+  modules.electron.screen.getDisplayNearestPoint=()=>({workArea:{x:0,y:0,width:1440,height:762}})
+  let actual
+  ctx.win={isDestroyed:()=>false,getBounds:()=>actual,setResizable(){},setBounds:b=>actual=b}
+  run("edgeMode=true;appearance={agenda_open:false,compact_density:'compact'};initEdge(win)")
+  for(const expanded of [false,true,false]){
+    run('appearance.agenda_open='+expanded)
+    for(const h of [561,757,560]){
+      actual={x:1067,y:0,width:373,height:h}
+      assert.deepEqual({...policy.place(actual)},{x:1068,y:0,width:372,height:expanded?756:560})
+    }
+  }
 })

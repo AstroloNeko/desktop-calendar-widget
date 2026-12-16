@@ -12,7 +12,7 @@ class ProductEntryTests(unittest.TestCase):
     def test_build_has_only_the_electron_main_client(self):
         root = Path(__file__).resolve().parents[1]
         script = (root / "build_release.ps1").read_text(encoding="utf8")
-        for name in ("product-main.js", "product_backend.py", "window_probe.py", "window-material.js",
+        for name in ("product-main.js", "product_backend.py", "window_probe.py", "window-material.js", "edge-panel.js",
                      "updater.py", "repair_launcher.py", "--mode product"):
             self.assertIn(name, script)
         self.assertNotIn("app.py", script)

@@ -100,6 +100,7 @@ test('external approval comes only from Main and defaults to rejection',async()=
   await review({ticket:'c',label:'\u202e'})
   assert.deepEqual(calls,[['toolsDecision','a',false],['toolsDecision','b',true],['toolsDecision','c',false]])
   assert.equal(handlers.has('bridge-toolsDecision'),false)
+  assert.throws(()=>handlers.get('bridge-windowControls')({},'startup',true),/unauthorized_frame/)
   for(const method of ['toolsState','toolsGrant','toolsRevoke','toolsAgent'])
     await assert.rejects(handlers.get('bridge-'+method)({},{}),/unauthorized_frame/)
 })
@@ -338,6 +339,7 @@ test('independent settings and chat windows defer show until ready-to-show and r
   const grant=handlers.get('bridge-toolsGrant')
   const pair={kind:'cli',label:'QA',scopes:['events.read']}
   const frame={sender,senderFrame:sender.mainFrame}
+  assert.throws(()=>handlers.get('bridge-windowControls')({...frame,senderFrame:{...sender.mainFrame}},'read'),/unauthorized_frame/)
   assert.equal(await grant(frame,pair),'toolsGrant')
   assert.equal((await handlers.get('bridge-toolsState')(frame,{})).development,true)
   await assert.rejects(grant({...frame,senderFrame:{...sender.mainFrame}},pair),/unauthorized_frame/)

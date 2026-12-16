@@ -1,0 +1,43 @@
+.motion-lab {
+  box-sizing: border-box;
+  width: min(340px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+  margin: auto;
+  padding: var(--space-4);
+  color: var(--text-primary);
+  background: var(--surface-panel);
+  border: 1px solid var(--border-window);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-dialog);
+  font-variant-numeric: tabular-nums;
+  -webkit-app-region: no-drag;
+}
+.motion-lab :is(header, div, label) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+.motion-lab output { min-width: 4ch; text-align: right }
+.motion-lab input { accent-color: var(--accent); min-width: 0 }
+.motion-lab button, .motion-lab section {
+  border: 1px solid var(--border-window);
+  color: inherit;
+  background: var(--surface-card);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+}
+.motion-lab button { cursor: pointer; transition: scale var(--lab-time) var(--lab-curve) }
+.motion-lab button:hover { background: var(--accent-soft) }
+.motion-lab button:active { scale: var(--lab-press); transition: scale var(--dur-fast) var(--ease-standard) }
+.motion-lab section {
+  margin-block: var(--space-4);
+  border-inline-start: var(--space-1) solid var(--accent);
+  transition: translate var(--lab-time) var(--lab-curve), opacity var(--dur-normal) var(--ease-standard);
+}
+.motion-lab section[data-open=false] { translate: 0 var(--lab-offset); opacity: 0 }
+@media (prefers-reduced-motion: reduce) {
+  .motion-lab button, .motion-lab section { transition: none !important; translate: none !important; scale: none !important }
+}

@@ -36,6 +36,36 @@ def inspect_window(command, hwnd):
             raise ValueError("Target is stale or belongs to another process")
 
     verify()
+    if command == "edge-safe":
+        # Fail closed for presentations, exclusive games and borderless fullscreen.
+        state = c.c_int()
+        query = bind(c.WinDLL("shell32"), "SHQueryUserNotificationState",
+                     c.c_long, c.POINTER(c.c_int))
+        fg = foreground()
+        if not fg or query(c.byref(state)) != 0 or state.value != 5:
+            return dict(allowed=False)
+        cls = c.create_unicode_buffer(128)
+        if not bind(user, "GetClassNameW", c.c_int, handle, w.LPWSTR, c.c_int)(fg, cls, len(cls)):
+            return dict(allowed=False)
+        if cls.value in ("Progman", "WorkerW"):
+            return dict(allowed=True)
+        rect = w.RECT()
+        if not bind(user, "GetWindowRect", w.BOOL, handle, c.POINTER(w.RECT))(fg, c.byref(rect)):
+            return dict(allowed=False)
+
+        class Info(c.Structure):
+            _fields_ = [("size", w.DWORD), ("monitor", w.RECT),
+                        ("work", w.RECT), ("flags", w.DWORD)]
+
+        monitor = bind(user, "MonitorFromWindow", handle, handle, w.DWORD)(fg, 2)
+        info = Info()
+        info.size = c.sizeof(info)
+        if not bind(user, "GetMonitorInfoW", w.BOOL, handle, c.POINTER(Info))(monitor, c.byref(info)):
+            return dict(allowed=False)
+        m = info.monitor
+        covers = (rect.left <= m.left and rect.top <= m.top and
+                  rect.right >= m.right and rect.bottom >= m.bottom)
+        return dict(allowed=not covers and foreground() == fg)
     if command == "material":
         # DWMWA_SYSTEMBACKDROP_TYPE confirms configuration, not visible blur.
         read = bind(c.WinDLL("dwmapi"), "DwmGetWindowAttribute", w.LONG,

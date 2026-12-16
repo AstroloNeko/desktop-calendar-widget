@@ -5,7 +5,7 @@ import {
   normalizeTheme,
   resolveColorMode,
   settingsClient as client,
-  useMaterial,
+  useMaterial, useWindowControls,
   useSystemDark,
   type Fields,
   type SettingsState,
@@ -110,7 +110,7 @@ const OPTION_ITEMS:Record<string,[string,string][]>={
   appearance_mode:[['light','浅色'],['dark','深色'],['system','跟随系统']],
   compact_density:[['compact','紧凑（372 DIP）'],['standard','默认（420 DIP）'],['spacious','宽松（460 DIP）']],
   opacity:[['1','100%（不透明）'],['0.97','97%（微透）'],['0.92','92%（轻透）']],
-  window_mode:[['desktop','桌面层（自动沉底）'],['pinned','始终置顶']],
+
   general_days:[['0','当天（0 天）'],['1','提前 1 天'],['3','提前 3 天']],
   ddl_days:[['0','当天（0 天）'],['1','提前 1 天'],['3','提前 3 天']],
   remote_safety_check_minutes:[['0','关闭'],['10','每 10 分钟'],['30','每 30 分钟'],['60','每 60 分钟']],
@@ -211,6 +211,33 @@ export const DELIVERY_STATUS_LABELS:Record<string,string>={
   skipped:'无事项，已跳过',
   rate_limited:'发送频率受限',
   user_opt_out:'用户已关闭主动通知',
+}
+
+function WindowControls(){
+  const {state,busy,failed,change}=useWindowControls()
+  return <div className="check-stack">
+    {state?.startup!==undefined&&<label className="setting-check">
+      <input type="checkbox" disabled={busy||state.startup===null} checked={state.startup===true}
+        onChange={e=>change('startup',e.target.checked)}/>开机自动启动
+    </label>}
+    {state&&<>
+      <label className="setting-row"><span className="setting-label">Compact 窗口行为</span>
+        <select className="setting-select" disabled={busy} value={state.behavior}
+          onChange={e=>change('behavior',e.target.value)}>
+          <option value="desktop">桌面挂件（失焦归位）</option>
+          <option value="normal">普通窗口</option>
+          <option value="edge">边缘面板（上、左、右）</option>
+        </select>
+      </label>
+      {state.behavior==='edge'&&<span>拖到屏幕上沿或左右边缘停靠。置顶时暂停隐藏，可从托盘找回。</span>}
+      <label className="setting-check"><input type="checkbox" disabled={busy} checked={state.locked}
+        onChange={e=>change('lock',e.target.checked)}/>锁定 Compact 位置</label>
+    </>}
+    {(failed||state?.startup===null)&&<div role="alert">
+      {state?.startup===null?'无法核验自启脚本，请检查安装位置和启动目录。':'窗口设置未能完成。'}
+      <button type="button" disabled={busy} onClick={()=>change('read')}>重新读取</button>
+    </div>}
+  </div>
 }
 
 export function deliveryChannelLabel(channel:string):string{
@@ -651,16 +678,14 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                             {OPTION_ITEMS.opacity.map(([val,text])=><option key={val} value={val}>{text}</option>)}
                           </select>
                         </label>
-                        <label className="setting-row">
-                          <span className="setting-label">紧凑窗口模式</span>
-                          <select
-                            className="setting-select"
-                            name="window_mode"
-                            value={String(v.appearance.window_mode??'desktop')}
-                            onChange={e=>applyAppearanceNow({window_mode:e.target.value})}
-                          >
-                            {OPTION_ITEMS.window_mode.map(([val,text])=><option key={val} value={val}>{text}</option>)}
-                          </select>
+                      </section>
+                      <section className="bento-card">
+                        <div className="bento-card-head"><h3>启动与窗口行为</h3></div>
+                        <WindowControls/>
+                        <label className="setting-check">
+                          <input type="checkbox" name="window_mode" checked={v.appearance.window_mode==='pinned'}
+                            onChange={e=>applyAppearanceNow({window_mode:e.target.checked?'pinned':'desktop'})}/>
+                          <span>Compact 始终置顶</span>
                         </label>
                       </section>
 

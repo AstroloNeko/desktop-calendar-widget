@@ -140,7 +140,7 @@ function App(){
           : dueSoonCount>0
             ? `24h 内 ${dueSoonCount} 项`
             : `紧急 DDL ${pinnedTotal} 项`
-  const layerText=layer.pinned?'置顶':layer.autoLower?'桌面层':'普通'
+  const layerText=layer.pinned?'置顶':layer.edgeMode?'边缘面板':layer.autoLower?'桌面层':'普通'
   const compactHeaderTitle=`${(view.date||now).slice(0,4)}年 ${(view.date||now).slice(5,7)}月`
   const maxHabitPills=compactDensity==='compact'?2:3
   const showSystemFooter=!compact||Boolean(view.error||message||infoError||!m||window.bridge.fixtureDate)
@@ -200,7 +200,7 @@ function App(){
         {compact ? <>
           <IconButton
             className="icon-btn pin-btn"
-            label={layer.pinned?`窗口已置顶 · 点击恢复${layer.autoLower?'桌面层':'普通窗口'}`:`当前${layerText}模式 · 点击置顶`}
+            label={layer.pinned?`窗口已置顶 · 点击恢复${layer.edgeMode?'边缘面板':layer.autoLower?'桌面层':'普通窗口'}`:`当前${layerText}模式 · 点击置顶`}
             pressed={layer.pinned}
             onClick={()=>void quick({window_mode:layer.pinned?'desktop':'pinned'})}
           >
@@ -608,6 +608,7 @@ function StandaloneSettings(){
     <Suspense fallback={null}><SettingsWindow standalone date={date} close={close}/></Suspense>
   </main>
 }
+const MotionLab=import.meta.env.MODE==='production'?lazy(()=>import('./motion-lab')):null
 function Host(){
   const host=window.calendarHost
   const [active,show]=useState(!host)
@@ -621,7 +622,10 @@ function Host(){
   if(window.calendarAgent?.standalone)return <StandaloneChat/>
   if(window.calendarSettings?.standalone)return <StandaloneSettings/>
   if(!active)return null
-  return host?.mode==='global'?<Suspense fallback={<p>正在打开工作台…</p>}><Workspace/></Suspense>:<App/>
+  return <>
+    {host?.mode==='global'?<Suspense fallback={<p>正在打开工作台…</p>}><Workspace/></Suspense>:<App/>}
+    {MotionLab&&host&&!window.bridge.fixtureDate&&<Suspense fallback={null}><MotionLab/></Suspense>}
+  </>
 }
 applyInitialRootAppearance()
 createRoot(document.getElementById('root')!).render(<Profiler id="calendar" onRender={(_id,_phase,ms)=>{commits.reactMs+=ms}}><Host/></Profiler>)
