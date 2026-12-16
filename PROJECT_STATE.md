@@ -6,11 +6,11 @@
 
 正式标签 v0.16.0 与发布提交 `5099dbf` 对应，Neon 视觉精修和 M3.5 已收口。后续按[产品路线图](ROADMAP.md)管理。
 
-**v0.16.1 Open Integration · OI-1 GO，OI-2 离线定向验证通过**。将原 v0.17 的统一确定性接口、官方本地 MCP Server、CLI 和 Agent 解耦提前独立开发、验收及发布。[整体规划](docs/development/v0.16.1-plan.md)已批准。OI-1 完成隔离验证，见[接口契约与证据](docs/development/oi1-contract.md)。备忘录采用 B，仅独立授权新增，无事项级 Undo。见 [OI-2 实施与 OI-3 交接](docs/development/oi2-handoff.md)。尚未启动 OI-3。硬性条件包括唯一可写 Runtime、零内部 LLM 调用、无模型密钥运行、可撤销分权、高风险独立审批、GUI 与提醒联动、QQ 兼容和真实第三方 Agent 验收。
+**v0.16.1 Open Integration · OI-1 GO，OI-2 与 OI-3 离线定向验证通过**。将原 v0.17 的统一确定性接口、官方本地 MCP Server、CLI 和 Agent 解耦提前独立开发、验收及发布。[整体规划](docs/development/v0.16.1-plan.md)已批准。OI-1 完成隔离验证，见[接口契约与证据](docs/development/oi1-contract.md)。备忘录采用 B，仅独立授权新增，无事项级 Undo。见 [OI-2 实施与 OI-3 交接](docs/development/oi2-handoff.md)。[OI-3 记录](docs/development/oi3-dcal.md)与 [Neon 交接](docs/development/OI4-NEON.md)已就绪。硬性条件包括唯一可写 Runtime、零内部 LLM 调用、无模型密钥运行、可撤销分权、高风险独立审批、GUI 与提醒联动、QQ 兼容和真实第三方 Agent 验收。
 
 其他 v0.16.x 按真实反馈维护。v0.17.0 Interaction Evolution 聚焦窗口行为解耦、QQ 式边缘面板、弹性动效、Frosted 通透度与日常交互优化。长期材质与平台预研独立排期。
 
-OI-2 已接入 Python 业务层、回环监听及 Main 审批链。默认无授权，不监听。配对界面、独立工具和实机验收未完成。候选分工不转移写入权。下次实施须独立授权，先核对 main 根工作树、HEAD、未提交修改与唯一写入会话。
+OI-2 已接入 Python 业务层、回环监听及 Main 审批链。默认无授权，不监听。Astra 已完成 CLI、MCP stdio 与独立工具构建。OI-4 由 Neon 负责授权、配对及审批展示，OI-5 由 Astra 负责集成、安全复核、完整回归及 RC，OI-6 由产品负责人完成人工验收及发布决策。候选分工不转移写入权。下次实施须独立授权，先核对 main 根工作树、HEAD、未提交修改与唯一写入会话。
 
 ## v0.16.0 Experience Revolution · 发布记录
 

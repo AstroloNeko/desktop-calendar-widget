@@ -111,6 +111,7 @@ $storageOutput = @(& $pythonExe -c "import json; from version import __version__
 if ($LASTEXITCODE -ne 0) { throw "Unable to read storage capabilities" }
 $storageOutput[-1] | Set-Content -LiteralPath (Join-Path $appDir "storage-capabilities.json") -Encoding ascii
 
+& (Join-Path $projectDir 'tools/build_dcal.ps1') -PythonExe $pythonExe -AppDir $appDir -WorkDir (Join-Path $buildDir 'dcal-work')
 New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
 $repairAsset = Join-Path $releaseDir "DesktopCalendarRepair.exe"
 Copy-Item (Join-Path $buildDir "repair-dist\DesktopCalendarRepair.exe") $repairAsset -Force

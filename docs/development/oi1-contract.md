@@ -52,4 +52,4 @@ quick_memos 使用独立文档修订、session、epoch 和最近 32 条回执。
 
 - `python -B tools/oi1_probe.py`。一次性合成 SQLite 档案、临时回环端口和 Mock Provider。未监听时不可用，创建后收到变更，强制终止子进程、升级停服模拟、正常重启均通过。两次重开均仅一条事项、原回执可查、旧实例令牌拒绝，检查点 Provider 调用为零。仅测试固定请求和临时令牌，未实现正式认证，未模拟提交中途断电。
 - `py -3 tools/run_tests.py -p test_quick_memos.py -p test_bridge_runtime.py` 通过 26/26。覆盖备忘录回执淘汰、丢响应、重启、损坏拒写、共享提交流、Undo、恢复后旧状态拒绝及生产者关闭。未验证真实 SDK、外部 Agent、正式更新安装、GUI 审批或全工具零推理。
-- OI-2 Astra 验证分权、撤销与可信审批、唯一写入、无模型与 QQ 分流、增量及提醒。OI-3 Carbon 验证双入口契约、SDK 与进程生命周期。OI-4 Neon 验证开关、用户授权和拒绝流程。OI-5 Sol 主导、Carbon 协助、Astra 专审，冻结后跑完整 L3、发行升级与 Repair、真实第三方 Agent 和跨入口核验，按阶段方案逐项记录。OI-6 产品负责人最终决策。
+- OI-2 Astra 验证分权、撤销与可信审批、唯一写入、无模型与 QQ 分流、增量及提醒。OI-3 Astra 验证双入口契约、SDK 与进程生命周期。OI-4 Neon 验证开关、用户授权和拒绝流程。OI-5 Astra 主导并安全审查，冻结后跑完整 L3、发行升级与 Repair、真实第三方 Agent 和跨入口核验，按阶段方案逐项记录。OI-6 产品负责人最终决策。

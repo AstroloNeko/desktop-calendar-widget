@@ -1,0 +1,58 @@
+import io
+import json
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+import dcal
+from desktop_calendar import dcal_client as client
+from desktop_calendar.open_tools import SCOPES
+
+
+class Output(io.StringIO):
+    def reconfigure(self, **kwargs):
+        pass
+
+
+class DcalTests(unittest.TestCase):
+    def test_tools(self):
+        self.assertEqual(set(dcal.TOOLS),set(SCOPES)|{'operations_get','operations_cancel'})
+        self.assertEqual([t for t in dcal.TOOLS if t.startswith('memos')],['memos_create'])
+
+    def test_cli(self):
+        for status,code in [('unknown',7),('pending',6),('expired',4),('cancelled',0),('grant_full',8),('denied',3)]:
+            with self.subTest(status=status),patch('sys.stdout',Output()) as out,patch('sys.stderr',Output()),patch.object(dcal,'call') as invoke:
+                invoke.return_value=client.failure(status) if status in ('grant_full','denied') else dict(status=status)
+                op=uuid4().hex
+                self.assertEqual(dcal.main(['--client','a','events','update','--id','1','--expected-revision','rev',
+                    '--patch','{"title":"test"}','--operation-id',op,'--json']),code)
+                invoke.assert_called_once_with('a','cli','events_update',dict(id='1',expectedRevision='rev',
+                    patch=dict(title='test'),operationId=op))
+                self.assertEqual(json.loads(out.getvalue()),invoke.return_value)
+
+    def test_secret_and_replay(self):
+        owner=uuid4().hex
+        op=uuid4().hex
+        secret='1'*64
+        args=dict(operationId=op,content='sensitive')
+        credential=dict(client=owner,version=1,kind='cli',secret=secret)
+        with patch.object(client,'UserProtection') as protection,patch.object(client,'exchange') as send, \
+                patch.object(client.Path,'is_file',return_value=True),patch.object(client.Path,'read_bytes',return_value=b''), \
+                patch.object(client.Path,'read_text',return_value='45678'):
+            protection.return_value.decrypt.return_value=client.encode(credential)
+            self.assertEqual(client.call(owner,'mcp','memos_create',args),client.failure('denied'))
+            send.assert_not_called()
+            send.return_value=dict(challenge='a'*64,signature='invalid')
+            self.assertEqual(client.call(owner,'cli','memos_create',args),client.failure('denied'))
+            self.assertNotIn('sensitive',str(send.call_args))
+            send.reset_mock()
+            def exchange(port,route,headers,body):
+                if route=='challenge':
+                    nonce=json.loads(body)['nonce']
+                    challenge='a'*64
+                    proof=client.hmac.digest(bytes.fromhex(secret),f'server:{nonce}:{challenge}'.encode(),'sha256')
+                    return dict(challenge=challenge,signature=proof.hex())
+                raise TimeoutError
+            send.side_effect=exchange
+            self.assertEqual(client.call(owner,'cli','memos_create',args),dict(status='unknown',operationId=op))
+            self.assertEqual(send.call_count,2)
