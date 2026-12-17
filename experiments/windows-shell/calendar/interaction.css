@@ -4,11 +4,11 @@
   :root {
     --motion-release: 560ms;
     --motion-surface: 660ms;
-    --motion-dialog: 735ms;
+    --motion-dialog: 1091ms;
     --motion-lift: 24px;
     --motion-pop: .95;
-    /* Sampled from springCurve(440, .55, 2). Retain the same overshoot at shorter durations. */
-    --motion-soft: linear(0,0.0335,0.1199,0.2401,0.3777,0.5193,0.6549,0.7773,0.8823,0.9676,1.0328,1.0791,1.1083,1.1231,1.1261,1.1204,1.1084,1.0927,1.0751,1.0572,1.0404,1.0253,1.0125,1.0023,0.9945,0.9891,0.9858,0.9843,0.9841,0.985,0.9867,0.9887,0.991,0.9932,0.9953,0.9971,0.9987,0.9999,1.0009,1.0015,1);
+    /* Sampled from springCurve(200, .55, 2). Retain the same overshoot at shorter durations. */
+    --motion-soft: linear(0,0.0335,0.1201,0.2404,0.3781,0.5198,0.6554,0.7779,0.8829,0.9681,1.0332,1.0794,1.1085,1.1231,1.1261,1.1203,1.1083,1.0924,1.0748,1.057,1.0401,1.0251,1.0123,1.0021,0.9944,0.989,0.9858,0.9843,0.9841,0.9851,0.9867,0.9888,0.991,0.9933,0.9953,0.9972,0.9987,1,1.0009,1.0015,1);
   }
 
   /* Native transitions reverse from the current sample, including during rapid taps. */
@@ -27,7 +27,7 @@
     }
   }
 
-  .compact .compact-agenda-card .agenda-chevron {
+  .compact .compact-agenda-card .agenda-arrow {
     transition: transform var(--motion-release) var(--motion-soft);
   }
 
@@ -47,18 +47,16 @@
     animation: ie-fade var(--dur-normal) var(--ease-enter);
   }
 
-  .compact .compact-agenda-body, .settings-center .settings-page-head-text,
+  .settings-center .settings-page-head-text,
   .compact .system-footer, .workspace .statusbar-alert, .workspace .batch-bar, .memo-banner, .agent-feedback {
     animation: ie-rise var(--motion-surface) var(--motion-soft), ie-fade var(--dur-normal) var(--ease-enter);
   }
   .workspace .cat-sidebar { --side-shift: calc(-1 * var(--motion-lift)) }
-  .workspace .work-side { --side-shift: var(--motion-lift) }
-  .workspace .cat-sidebar > :is(.cat-section,.memo-panel),
-  .workspace .work-side > :is(.side-chat,.side-body) {
+  .workspace .work-layout > .cat-sidebar {
     animation: ie-side var(--motion-dialog) var(--motion-soft), ie-fade var(--dur-normal) var(--ease-enter);
   }
-  .workspace .work-center > :is(.grid,.flow,.axis-scroll) {
-    animation: ie-fade var(--dur-normal) var(--ease-enter);
+  :is(.compact,.workspace) .agenda-empty {
+    animation: ie-rise var(--motion-surface) var(--motion-soft), ie-fade var(--dur-normal) var(--ease-enter);
   }
 
   /* Animate the label and check glyph only. Never animate the month cell list. */
@@ -78,6 +76,146 @@
   @keyframes ie-pop { from { scale: var(--motion-pop); translate: 0 var(--pop-offset, calc(-1 * var(--motion-shift))) } }
   @keyframes ie-rise { from { translate: 0 var(--motion-shift) } }
   @keyframes ie-side { from { translate: var(--side-shift) 0 } }
+  @keyframes ie-bottom { from { translate: 0 var(--motion-lift) } }
   @keyframes ie-dialog { from { translate: 0 var(--motion-lift); scale: var(--motion-pop) } }
   @keyframes ie-pick { from { scale: .8 } }
+}
+
+/* IE-5B. A single non-interactive surface travels beneath the live labels. */
+.selection-slide { display: none }
+@media (prefers-reduced-motion: no-preference) {
+  :is(div,nav):has(> .selection-slide) {
+    position: relative;
+    isolation: isolate;
+  }
+  :root :is(div,nav):has(> .selection-slide) > button {
+    transition-property: scale, color !important;
+  }
+  [data-sliding] > button:is([aria-selected=true],[aria-pressed=true]) {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+  [data-sliding] > .selection-slide {
+    display: block;
+    position: absolute;
+    box-sizing: border-box;
+    pointer-events: none;
+    z-index: -1;
+    transform-origin: top left;
+  }
+  :root .settings-center .ot-switch-thumb {
+    transition: transform var(--motion-release) var(--motion-soft), scale var(--motion-release) var(--motion-soft);
+  }
+  .settings-center .ot-switch-btn:active:not(:disabled) .ot-switch-thumb {
+    scale: 1.18 .9;
+    transition-duration: var(--dur-fast);
+  }
+  :is(.settings-center,.event-editor) input[type=checkbox] {
+    transition: scale var(--motion-release) var(--motion-soft);
+  }
+  :is(.settings-center,.event-editor) input[type=checkbox]:active:not(:disabled) {
+    scale: .82;
+    transition-duration: var(--dur-fast);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root .settings-center :is(.ot-switch-track,.ot-switch-thumb) { transition: none }
+}
+
+/* The real grid and pointer capture stay in place during schedule gestures. */
+[data-schedule][data-lifted] { opacity: .45 }
+[data-axis-day][data-drop-target] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background-color: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.schedule-ghost {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 100;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: nowrap;
+  padding: 4px 6px;
+  border: 1px solid var(--item-color,var(--accent));
+  border-left-width: 4px;
+  background: var(--surface-canvas);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+  border-radius: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.schedule-ghost span { flex: 1; overflow: hidden; text-overflow: ellipsis }
+.schedule-ghost b { color: var(--accent) }
+.schedule-ghost[data-preview]::after { content: none }
+@media (prefers-reduced-motion: no-preference) {
+  .schedule-ghost[data-preview] { animation: schedule-lift var(--motion-release) var(--motion-soft) }
+  @keyframes schedule-lift { from { scale: var(--motion-pop) } }
+}
+
+.schedule-ghost[data-narrow] { overflow: visible }
+.schedule-ghost[data-narrow] b {
+  position: absolute;
+  top: 100%;
+  background: var(--surface-canvas);
+  padding: 2px 6px;
+  border-radius: inherit;
+  box-shadow: var(--shadow-card);
+}
+
+
+/* Snapshot only the changing region. The segmented control remains live. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-scene] {
+    view-transition-name: none;
+    --scene-ease: cubic-bezier(.2,.78,.2,1);
+    --page-offset: 100%;
+    --panel-offset: 100% 0;
+  }
+  :root:is([data-scene=back],[data-scene=month-prev]) { --page-offset: -100% }
+  :root[data-scene]::view-transition { pointer-events: none }
+  :root:is([data-scene=back],[data-scene=forward]) .workspace .work-center { view-transition-name: pages }
+  /* Keep the controls and weekday headers anchored as the dates travel. */
+  :root[data-scene^="month-"] :is(.compact-calendar-card > .grid,.workspace .work-center) {
+    view-transition-name: pages;
+  }
+  :root[data-scene^="month-"] .workspace .grid > label { view-transition-name: match-element }
+  :root[data-scene^="month-"] :is(.compact .header-left,.workspace .month-trigger-btn) h1 {
+    animation: none;
+    view-transition-name: month-title;
+  }
+  :root::view-transition-image-pair(month-title),
+  :root::view-transition-image-pair(pages) { overflow: clip; isolation: isolate }
+  :root::view-transition-old(month-title), :root::view-transition-new(month-title),
+  :root::view-transition-old(pages), :root::view-transition-new(pages) {
+    mix-blend-mode: normal;
+    animation: page-enter var(--motion-surface) cubic-bezier(.35,0,.65,1) var(--page-delay,0ms) both;
+  }
+  :root::view-transition-old(month-title), :root::view-transition-old(pages) { animation-name: page-leave }
+  @keyframes page-enter { from { translate: var(--page-offset) } to { translate: 0 } }
+  @keyframes page-leave { from { translate: 0 } to { translate: calc(-1 * var(--page-offset)) } }
+
+  :root:is([data-scene=open],[data-scene=close]) .workspace .work-main { view-transition-name: canvas }
+  :root:is([data-scene=open],[data-scene=close]) .workspace .work-side { view-transition-name: panel }
+  :root::view-transition-group(canvas), :root::view-transition-group(panel) {
+    animation-duration: var(--motion-release);
+    animation-timing-function: var(--scene-ease);
+  }
+  :root::view-transition-old(canvas), :root::view-transition-new(canvas) {
+    height: 100%;
+    object-fit: fill;
+  }
+  :root::view-transition-new(panel) { animation: panel-in var(--motion-release) var(--scene-ease) both }
+  :root::view-transition-old(panel) { animation: panel-out var(--motion-release) var(--scene-ease) both }
+  @keyframes panel-in { from { translate: var(--panel-offset) } to { translate: 0 0 } }
+  @keyframes panel-out { from { translate: 0 0 } to { translate: var(--panel-offset) } }
+  @media (max-width:820px) {
+    :root[data-scene] { --panel-offset: 0 100% }
+  }
 }

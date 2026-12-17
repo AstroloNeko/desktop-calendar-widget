@@ -68,7 +68,7 @@ async function one(count){
         else if(method==='resources')result={electron:[],python:await bridge.request('resources'),wire:{...bridge.wire}}
         else if((settings||compact)&&['settingsState','appearanceState','saveAppearance','saveReminders','holidayLabels','commandSearch'].includes(method))result=await bridge.request(method,p)
         else if(chat&&['agentNew','agentSend','agentState'].includes(method))result=await bridge.request(method,p)
-        else if(['renderMonth','renderEvent','edit','create','delete','undo','compactInfo','workspace','workspaceState','setDisplay','setSidebar','editorRead','previewSchedule','commitSchedule','saveEvent','redo'].includes(method))result=await bridge.request(method,p)
+        else if(['renderMonth','renderEvent','edit','create','delete','undo','compactInfo','workspace','workspaceState','setDisplay','setSidebar','editorRead','previewSchedule','commitSchedule','bulkEvents','saveEvent','redo'].includes(method))result=await bridge.request(method,p)
         else throw Error('unsupported')
       }catch(e){error=String(e)}
       await evaluate('reply('+JSON.stringify({id,result,error})+')')
@@ -80,7 +80,7 @@ async function one(count){
       window.reply=({id,result,error})=>{let p=pending.get(id);pending.delete(id);error?p.reject(Error(error)):p.resolve(result)}
       window.change=c=>subscribers.forEach(f=>f(c))
       window.bridge={fixtureDate:'2026-08-01',changed:f=>{subscribers.add(f);return ()=>subscribers.delete(f)},offline:()=>()=>{}}
-      for(const method of ['connect','renderMonth','renderEvent','edit','create','delete','undo','resources','compactInfo','workspace','workspaceState','setDisplay','setSidebar','editorRead','previewSchedule','commitSchedule','saveEvent','redo'])
+      for(const method of ['connect','renderMonth','renderEvent','edit','create','delete','undo','resources','compactInfo','workspace','workspaceState','setDisplay','setSidebar','editorRead','previewSchedule','commitSchedule','bulkEvents','saveEvent','redo'])
         bridge[method]=p=>new Promise((resolve,reject)=>{pending.set(++serial,{resolve,reject});rpc(JSON.stringify({id:serial,method,p}))})
     `})
     if(settings||compact){
@@ -135,6 +135,52 @@ async function one(count){
       const start=Date.now()
       while(Date.now()-start<ms){if(await evaluate(expr))return;await pause(100)}
       throw Error('Timed out: '+expr+' '+await evaluate('document.body.innerText.slice(-500)'))
+    }
+    async function checkMonthSlide(){
+      const heading=()=>evaluate("document.querySelector('h1').textContent")
+      const original=await heading()
+      const start=calls.length
+      for(const [dir,label] of [['next',compact?'下个月':'下月'],['prev',compact?'上个月':'上月']]){
+        await evaluate(`document.querySelector('button[aria-label="${label}"]').click()`)
+        await until(`document.documentElement.dataset.scene==='month-${dir}'&&document.getAnimations().some(a=>a.animationName==='page-enter')`,2500)
+        const sample=await evaluate(`(()=>{
+          const names=document.getAnimations().map(a=>a.animationName)
+          return [names.filter(n=>n==='page-enter').length,names.filter(n=>n==='page-leave').length,
+            getComputedStyle(document.documentElement).getPropertyValue('--page-offset').trim(),document.querySelectorAll('.day').length]
+        })()`)
+        assert.deepEqual(sample,[2,2,dir==='next'?'100%':'-100%',42])
+        await until('!document.documentElement.dataset.scene',2000)
+        assert.equal((await heading())===original,dir==='prev')
+      }
+      assert.equal(calls.slice(start).filter(x=>x==='renderMonth').length,2)
+    }
+    async function checkCompletion(){
+      const selector='.agenda article[data-entity=event][data-done=false]'
+      await until(`!!document.querySelector("${selector}")`,4000)
+      const id=await evaluate(`document.querySelector("${selector}").dataset.record`)
+      const nextTop=()=>evaluate(`document.querySelector('.agenda article')?.getBoundingClientRect().top`)
+      const before=await evaluate(`document.querySelector("${selector}").nextElementSibling?.getBoundingClientRect().top`)
+      const start=calls.length
+      await evaluate(`document.querySelector("${selector} .agenda-check").click()`)
+      await until("!!document.querySelector('.done-flight')",4000)
+      assert.ok(await evaluate("document.querySelector('.done-flight').getAnimations()[0].effect.getTiming().duration>600"))
+      assert.ok(await evaluate("document.querySelector('.done-flight i').getAnimations()[0].effect.getTiming().duration<180"))
+      await pause(400)
+      if(before){
+        const during=await nextTop()
+        assert.ok(Math.abs(during-before)<2,`row moved before collection finished: ${before} -> ${during}`)
+      }
+      await until("!document.querySelector('.done-flight')",3000)
+      if(compact)await evaluate("document.querySelector('.completed-tab').click()")
+      const restore=`.done-grid [data-record="${id}"] [role=checkbox]`
+      await until(`!!document.querySelector('${restore}')`,4000)
+      await until("!document.querySelector('.done-flight')",3000)
+      await evaluate(`document.querySelector('${restore}').click()`)
+      await until(`!document.querySelector('${restore}')`,4000)
+      if(compact)await evaluate("document.querySelector('.agenda-tab').click()")
+      await until(`!!document.querySelector('.agenda [data-record="${id}"][data-done=false]')`,4000)
+      assert.equal(calls.slice(start).filter(x=>x==='bulkEvents').length,2)
+      assert.equal(calls.slice(start).includes('renderMonth'),false)
     }
     if(globalView){
       const frame=()=>evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))")
@@ -211,15 +257,16 @@ async function one(count){
         const open=()=>press('完整新增')
         await open();await until("!!document.querySelector('dialog[open] textarea')")
         await press('关闭');await until("!document.querySelector('dialog')")
-        const gesture=async(cancel)=>{
+        const gesture=async(cancel,resize=false)=>{
           const {x,y,to}=await evaluate(`(()=>{
             const el=[...document.querySelectorAll('.flow-block')].find(el=>{
               const box=el.getBoundingClientRect(),week=el.closest('.flow-week').getBoundingClientRect()
-              return box.width>12 && box.right <week.right-week.width/7
+              return (!${resize}||el.dataset.end==='true') && box.width>12 && box.right <week.right-week.width/7
             })
             el.scrollIntoView({block:'center'})
             const box=el.getBoundingClientRect(),week=el.closest('.flow-week').getBoundingClientRect()
-            return {x:box.x+box.width/2,y:box.y+box.height/2,to:box.x+box.width/2+week.width/7}
+            const x=${resize}?box.right-3:box.x+box.width/2
+            return {x,y:box.y+box.height/2,to:x+week.width/7}
           })()`)
           await frame()
           const start=calls.length
@@ -227,9 +274,22 @@ async function one(count){
           for(let i=1;i<=16;i++)await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:x+(to-x)*i/16,y,buttons:1})
           await frame();assert.equal(calls.length,start)
           assert.ok(await evaluate("!!document.querySelector('[data-preview]')"),"Missing preview on "+await evaluate("document.elementFromPoint("+x+","+y+")?.outerHTML"))
+          assert.ok(await evaluate("!!document.querySelector('.schedule-ghost[data-preview]') && !!document.querySelector('[data-drop-target]') && !!document.querySelector('[data-lifted]')"))
+          assert.ok(await evaluate(`(()=>{
+            const card=document.querySelector('.schedule-ghost[data-preview]')
+            const animation=card.getAnimations()[0]
+            if(!animation)return false
+            animation.pause()
+            const center=t=>{animation.currentTime=t;const r=card.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}
+            const first=center(0),last=center(300)
+            animation.play()
+            return Math.hypot(first[0]-last[0],first[1]-last[1])<1
+          })()`),'lift shifted the pointer anchor')
+          if(resize)assert.ok(await evaluate("document.querySelector('.schedule-ghost[data-preview]').offsetWidth > document.querySelector('[data-lifted]').offsetWidth"))
           if(cancel)await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")
           await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:to,y,button:'left',clickCount:1})
           await frame()
+          assert.equal(await evaluate("document.querySelectorAll('[data-drop-target],[data-lifted],.schedule-ghost[data-preview]').length"),0)
           if(cancel)assert.equal(calls.length,start)
           else {
             for(let n=0;n<100&&!calls.slice(start).includes('renderEvent');n++)await pause(30)
@@ -238,11 +298,34 @@ async function one(count){
             assert.equal(calls.slice(start).includes('renderMonth'),false)
           }
         }
-        await gesture(true);await gesture(false)
+        const scene=async(action,name)=>{
+          await action()
+          await until(`document.getAnimations().some(a=>a.animationName==='${name}')`,2000)
+          await until('!document.documentElement.dataset.scene',2000)
+        }
+        const side=()=>evaluate("document.querySelector('.side-toggle-btn').click()")
+        await until('!document.documentElement.dataset.scene',2000)
+        await press('月历')
+        await until("document.getAnimations().some(a=>a.animationName==='page-leave')",2000)
+        await pause(120)
+        await press('月度排期')
+        assert.ok(await evaluate("parseFloat(document.documentElement.style.getPropertyValue('--page-delay'))<0"))
+        await until("!!document.querySelector('.flow-block')&&!document.documentElement.dataset.scene",3000)
+        await scene(()=>press('月历'),'page-leave')
+        await checkMonthSlide()
+        await scene(()=>press('时间轴'),'page-enter')
+        await scene(()=>press('月度排期'),'page-leave')
+        await scene(side,'panel-out')
+        await scene(side,'panel-in')
+        await checkCompletion()
+        await gesture(true,true);await gesture(true);await gesture(false)
+        await until("!document.querySelector('.schedule-ghost')")
         await evaluate('toggleVisible(false)');await until("listenerCount()===0 && !document.querySelector('dialog')")
         console.log(JSON.stringify({count,pointerMovesPerGesture:16,moveIPC:0,cancelIPC:0,releasePreviews:1,releaseCommits:1,eventPatches:1,monthReloads:0,hiddenSubscribers:0}))
         return
       }
+      // Measure steady Flow selection independently of the page transition.
+      await until('!document.documentElement.dataset.scene',2000)
       const snapshot=bridge.wire.requests
       const times=[]
       for(let i=0;i<10;i++){
@@ -290,9 +373,11 @@ async function one(count){
           const layout=await evaluate(`(()=>{
             const root=document.documentElement
             const toggle=document.querySelector('.agenda-toggle').getBoundingClientRect()
-            return {inner:innerWidth,width:root.scrollWidth,height:root.scrollHeight,bottom:toggle.bottom}
+            const tab=document.querySelector('.completed-tab')?.getBoundingClientRect()
+            const add=document.querySelector('.agenda-full-add').getBoundingClientRect()
+            return {inner:innerWidth,width:root.scrollWidth,height:root.scrollHeight,bottom:toggle.bottom,overlap:!!tab&&tab.right>add.left+1}
           })()`)
-          assert.ok(layout.inner===width && layout.width<=width && layout.height<=height && layout.bottom<=height,
+          assert.ok(!layout.overlap && layout.inner===width && layout.width<=width && layout.height<=height && layout.bottom<=height,
             JSON.stringify({width,height,scale,layout}))
         }
       }
@@ -326,6 +411,18 @@ async function one(count){
       await until("!!document.querySelector('.agenda')")
       await setDensity('compact')
       await checkSize(372,756)
+      for(const [index,tab] of ['ddl','habits','done','agenda'].entries()){
+        await evaluate("document.querySelector('.agenda-toggle').click()")
+        await until("!document.querySelector('.compact-agenda-body')",3000)
+        assert.equal(await evaluate("document.querySelectorAll('.agenda-tabs [role=tab]').length"),4)
+        assert.ok(await evaluate("document.querySelector('.agenda-toggle').offsetWidth<=24"))
+        await evaluate("document.querySelector('.agenda-header').click()")
+        assert.equal(await evaluate("document.querySelector('.agenda-toggle').ariaExpanded"),'false')
+        await evaluate(`document.querySelectorAll('.agenda-tab')[${(index+1)%4}].click()`)
+        await until(`!!document.querySelector('.compact-agenda-card[data-tab="${tab}"][data-open=true] .compact-agenda-body')`,3000)
+      }
+      await checkCompletion()
+      await checkMonthSlide()
       assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"))
     }else await evaluate(`(()=>{const el=document.querySelector('input[type=month]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'2026-08');el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))})()`)
     await until("document.querySelector('h1').textContent.includes('08') && document.querySelectorAll('.day').length===42")

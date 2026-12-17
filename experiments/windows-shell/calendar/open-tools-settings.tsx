@@ -1,3 +1,4 @@
+import {SelectionSlide} from './selection-slide'
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react'
 import {
   AlertTriangleIcon,
@@ -528,6 +529,7 @@ export function OpenToolsSettingsPanel({
                 >
                   CLI（dcal）
                 </button>
+                <SelectionSlide value={draftKind}/>
               </div>
             </div>
 

@@ -1,3 +1,6 @@
+import {CompletedShelf,useCompleted} from './completed'
+import {SelectionSlide} from './selection-slide'
+import {useCalendarMotion,useSurfaceTransition} from './content-motion'
 import {lazy,Profiler,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useReducer,useRef,useState,type CSSProperties} from 'react'
 import {createRoot} from 'react-dom/client'
 import {View,type API,type Row} from './model'
@@ -17,7 +20,7 @@ import {WeatherCapsule} from './weather-capsule'
 import {
   CheckCircleIcon,
   CheckIcon,
-  ChevronDownIcon,
+  ArrowUpIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CircleIcon,
@@ -57,21 +60,40 @@ function App(){
   const [title,setTitle]=useState(''),[message,msg]=useState('')
   const [report,setReport]=useState(''),[measuring,measure]=useState(false)
   const [settingsOpen,setSettingsOpen]=useState(false)
-  const [agendaTab,setAgendaTab]=useState<'agenda'|'ddl'|'habits'>('agenda')
+  const [agendaTab,setAgendaTab]=useState<'agenda'|'ddl'|'habits'|'done'>('agenda')
   const firstCommit=useRef(0), alive=useRef(false)
   const cold=useRef<Promise<unknown>|null>(null)
   const m=view.month
   const management=useManagement(view.pending?undefined:m?.cursor,selected,msg)
+  useCalendarMotion(management.root,m?view.date.slice(0,7):'',selected)
   const compact=Boolean(window.compactShell)
+  const transition=useSurfaceTransition('calendar',compact&&!!m,view.date.slice(0,7))
   const layer=useWindowLayer()
   const {info,error:infoError}=useCompactInfo(view.ddlVersion,Boolean(m))
   const frosted=useMaterial()==='frosted'
   const {prefs,theme,colorMode,compactDensity}=useResolvedAppearance(info?.theme)
   const agendaOpen=!compact||(prefs?.agenda_open??info?.agendaOpen??true)
+  // Retain the content while Main shrinks the viewport; the dock follows its
+  // bottom edge. Also settle when the platform cannot deliver a final resize.
+  const [holdAgenda,setHoldAgenda]=useState(false)
+  useLayoutEffect(()=>{
+    if(agendaOpen){setHoldAgenda(true);return}
+    const finish=()=>setHoldAgenda(false)
+    if(innerHeight<=561||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return}
+    const resized=()=>{if(innerHeight<=561)finish()}
+    const timer=setTimeout(finish,420)
+    window.addEventListener('resize',resized)
+    return ()=>{clearTimeout(timer);window.removeEventListener('resize',resized)}
+  },[agendaOpen])
+  const showAgenda=agendaOpen||holdAgenda
 
   const quick=(patch:Parameters<typeof settingsClient.quick>[0])=>settingsClient.quick(patch).catch(e=>msg(String(e)))
+  function chooseAgendaTab(tab:typeof agendaTab){
+    setAgendaTab(tab)
+    if(!agendaOpen)toggleAgenda()
+  }
   function toggleAgenda(){
-    void settingsClient.quick({agenda_open:!agendaOpen}).then(()=>window.compactShell?.act(agendaOpen?'collapse-agenda':'expand-agenda')).catch(e=>msg(String(e)))
+    void settingsClient.quick({agenda_open:!agendaOpen}).catch(e=>msg(String(e)))
   }
   const choose=useCallback((date:string)=>{compactDate=date;select(date);setTitle('')},[])
   useEffect(()=>{
@@ -86,12 +108,12 @@ function App(){
   useLayoutEffect(()=>{if(m&&!firstCommit.current){
     firstCommit.current=performance.now();if(import.meta.env.MODE!=='product' && (!compact || window.bridge.fixtureDate))cold.current=window.bridge.resources().catch(String)
   }},[m])
-  const go=(date:string)=>{
+  const go=(date:string)=>transition({month:date.slice(0,7)},()=>{
     compactMonth=date
     choose(date)
     msg('')
     if(!view.month || view.date.slice(0,7)!==date.slice(0,7))void view.load(date)
-  }
+  })
   const move=(n:number)=>{const d=new Date((view.date||now).slice(0,7)+'-01T12:00:00');d.setMonth(d.getMonth()+n);go(iso(d))}
   useCalendarKeys(prefs,selected,go,move,()=>{if(!agendaOpen)toggleAgenda();requestAnimationFrame(()=>document.querySelector('.agenda')?.scrollIntoView({block:'nearest'}))},management.runHistory)
   const edit=management.openRow
@@ -108,8 +130,9 @@ function App(){
   const selectedRows=m?.cells[i]??empty
   const eventRows=useMemo(()=>selectedRows.filter(r=>r.kind!=='habit'),[selectedRows])
   const habitRows=useMemo(()=>selectedRows.filter(r=>r.kind==='habit'),[selectedRows])
+  const shelf=useCompleted(eventRows,i,[selected,agendaOpen,agendaTab,m?.cursor.epoch,m?.cursor.session].join('/'),management.toggleDone)
   const eventTotal=eventRows.length
-  const eventDone=i>=0?eventRows.filter(r=>r.done.includes(i)).length:0
+  const eventDone=shelf.done.length
   const eventRemaining=eventTotal-eventDone
   const habitDoneCount=i>=0?habitRows.filter(r=>r.done.includes(i)).length:0
   const isSelectedToday=selected===now
@@ -301,7 +324,7 @@ function App(){
 
         {management.overlay}
 
-        <section className="compact-agenda-card" data-open={agendaOpen?'true':'false'} data-tab={agendaTab} aria-label="日程与截止列表">
+        <section className="compact-agenda-card" data-open={showAgenda?'true':'false'} data-tab={agendaTab} aria-label="日程与截止列表">
           <div className="agenda-header">
             <div className="agenda-header-main">
               <button
@@ -312,22 +335,17 @@ function App(){
                 title={agendaOpen?'收起日程卡片':'展开日程卡片'}
                 onClick={toggleAgenda}
               >
-                <ChevronDownIcon size={12} className="agenda-chevron"/>
-                {!agendaOpen && (
-                  <span className="agenda-collapsed-summary tabular-nums">
-                    {dayWord}日程 {eventTotal} · 临近 DDL {upcomingDdlTotal} · 习惯 {habitDoneCount}/{habitRows.length}
-                  </span>
-                )}
+                <ArrowUpIcon size={14} className="agenda-arrow"/>
               </button>
-              {agendaOpen && <div className="agenda-tabs" role="tablist" aria-label="日程视图切换">
+              <div className="agenda-tabs" role="tablist" aria-label="日程视图切换">
                 <button
                   type="button"
                   role="tab"
                   className="agenda-tab"
                   aria-selected={agendaTab==='agenda'}
-                  onClick={()=>setAgendaTab('agenda')}
+                  onClick={()=>chooseAgendaTab('agenda')}
                 >
-                  <span className="tabular-nums">{dayWord}日程 {eventTotal}</span>
+                  <span className="tabular-nums">{dayWord}日程 {eventRemaining}</span>
                 </button>
                 <button
                   type="button"
@@ -335,7 +353,7 @@ function App(){
                   className="agenda-tab"
                   aria-selected={agendaTab==='ddl'}
                   data-urgent={pinnedTotal>0?'true':undefined}
-                  onClick={()=>setAgendaTab('ddl')}
+                  onClick={()=>chooseAgendaTab('ddl')}
                 >
                   <span className="tabular-nums">临近 DDL {upcomingDdlTotal}</span>
                 </button>
@@ -344,11 +362,17 @@ function App(){
                   role="tab"
                   className="agenda-tab"
                   aria-selected={agendaTab==='habits'}
-                  onClick={()=>setAgendaTab('habits')}
+                  onClick={()=>chooseAgendaTab('habits')}
                 >
                   <span className="tabular-nums">习惯 {habitDoneCount}/{habitRows.length}</span>
                 </button>
-              </div>}
+                <button type="button" role="tab" className="agenda-tab completed-tab" data-done-target=""
+                  aria-selected={agendaTab==='done'} aria-label={'已完成 '+eventDone} title="查看已完成日程"
+                  onClick={()=>chooseAgendaTab('done')}>
+                  <CheckCircleIcon size={13}/><span className="tabular-nums">{eventDone}</span>
+                </button>
+                <SelectionSlide value={agendaTab}/>
+              </div>
             </div>
             <div className="agenda-header-actions">
               {management.selectedIds.length>0 ? <>
@@ -357,14 +381,17 @@ function App(){
                 </button>
                 <button type="button" className="btn-quiet" onClick={management.clearSelection}>取消</button>
               </> : (
-                <button type="button" className="agenda-full-add" disabled={!m} onClick={()=>management.open('event')}>
+                <button type="button" className="agenda-full-add" title="完整新增" aria-label="完整新增" disabled={!m} onClick={()=>management.open('event')}>
                   <PlusIcon size={12}/><span>完整新增</span>
                 </button>
               )}
             </div>
           </div>
 
-          {agendaOpen && agendaTab==='agenda' && <>
+          {showAgenda && agendaTab==='done' && <div className="compact-agenda-body">
+            <CompletedShelf key={selected} compact rows={shelf.done} index={i} toggle={management.toggleDone} edit={edit}/>
+          </div>}
+          {showAgenda && agendaTab==='agenda' && <>
             <div className="compact-agenda-body">
               <Deadlines variant="inline" edit={management.openRow} title="紧急 DDL" group={info?.pinned} now={now} onMore={()=>setAgendaTab('ddl')}/>
               {m&&<Agenda
@@ -373,10 +400,10 @@ function App(){
                 i={i}
                 compact={compact}
                 timeRight
-                rows={eventRows}
+                rows={shelf.active} reserved={shelf.reserved} reservedHeight={shelf.reservedHeight} completedCount={shelf.done.length}
                 edit={edit}
                 remove={management.removeRow}
-                toggle={management.toggleDone}
+                toggle={shelf.check}
               />}
             </div>
             <div className="compact-habits-bar" role="group" aria-label="每日习惯快速打卡">
@@ -415,7 +442,7 @@ function App(){
             </div>
           </>}
 
-          {agendaOpen && agendaTab==='ddl' && <>
+          {showAgenda && agendaTab==='ddl' && <>
             <div className="compact-agenda-body">
               {upcomingDdlTotal===0 ? (
                 <div className="agenda-empty">
@@ -435,7 +462,7 @@ function App(){
             </div>
           </>}
 
-          {agendaOpen && agendaTab==='habits' && <>
+          {showAgenda && agendaTab==='habits' && <>
             <div className="compact-agenda-body">
               {habitRows.length===0 ? (
                 <div className="agenda-empty">

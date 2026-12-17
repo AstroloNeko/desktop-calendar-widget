@@ -1,3 +1,6 @@
+import {CompletedShelf,useCompleted} from './completed'
+import {SelectionSlide} from './selection-slide'
+import {useCalendarMotion,usePanelMotion,useSurfaceTransition} from './content-motion'
 import {lazy,Suspense,useCallback,useEffect,useMemo,useReducer,useRef,useState,type CSSProperties,type PointerEvent as ReactPointerEvent} from 'react'
 import {useManagement} from './management'
 import {Day,Agenda} from './calendar-components'
@@ -146,6 +149,10 @@ export default function Workspace(){
   const connected=Boolean(m)
   const queryKey=JSON.stringify([session,month,mode,categoryKey,page,focus])
   const schedule=connected && response?.key===queryKey?response.data:null
+  const displayed=m&&view.date.slice(0,7)===month&&(mode==='calendar'||schedule)
+  useCalendarMotion(management.root,displayed?month:'',date,mode,page)
+  const transition=useSurfaceTransition(mode,!!displayed,month)
+  usePanelMotion(layout,catOpen)
   useEffect(()=>{
     let active=true
     if(!connected||!settings||mode==='calendar')return
@@ -169,9 +176,9 @@ export default function Workspace(){
   },[])
   const pick=useCallback((item:Item,day:string)=>{choose(day);select(item.id);open(true)},[choose])
   const inspectRow=useCallback((r:Row)=>select(r.id),[])
-  const navigate=(day:string)=>{
+  const navigate=(day:string)=>transition({month:day.slice(0,7)},()=>{
     choose(day);locate('');setMonth(day.slice(0,7));sessionStorage.setItem('global.month',day.slice(0,7));setPage(0)
-  }
+  })
   const move=(n:number)=>{const d=new Date(month+'-01T12:00:00');d.setMonth(d.getMonth()+n);navigate(iso(d))}
   useEffect(()=>window.calendarSettings?.onNotification?.(action=>{
     if(action.kind==='event'){
@@ -180,7 +187,7 @@ export default function Workspace(){
   }),[])
   const changeMode=(next:Mode)=>{
     if(mode===next||!m)return
-    setMode(next);setPage(0);select('');msg('')
+    transition(next,()=>{setMode(next);setPage(0);select('');msg('')})
     void api.setDisplay({mode:next,cursor:m.cursor}).catch(e=>msg(String(e)))
   }
   const saveSidebar=(size:number,show:boolean)=>{
@@ -228,6 +235,7 @@ export default function Workspace(){
   }
   const activeCatCount=filters===null?allCatIds.length:filters.length
   const i=m?.dates.indexOf(date)??-1,rows=visible(m?.cells[i]??empty)
+  const shelf=useCompleted(rows,i,[date,mode,opened,chat,m?.cursor.epoch,m?.cursor.session].join('/'),management.toggleDone)
   const item=schedule?.rows?.find(r=>r.id===selected) ||
     schedule?.weeks?.flatMap(w=>w.blocks).find(b=>b.item.id===selected)?.item
   const dayItem=rows.find(r=>r.id===selected)
@@ -414,6 +422,7 @@ export default function Workspace(){
             {k==='calendar'?<CalendarGridIcon size={13}/>:k==='flow'?<FlowLayoutIcon size={13}/>:<TimelineBarsIcon size={13}/>}
             {names[k]}
           </button>)}
+          <SelectionSlide value={mode}/>
         </div>
         <div className="cmd-search-wrap">
           <CommandPanel
@@ -458,7 +467,7 @@ export default function Workspace(){
           aria-expanded={opened}
           aria-label={opened?'收起右栏':'展开右栏'}
           title={opened?'收起右栏':'展开右栏'}
-          onClick={()=>{open(!opened);saveSidebar(width,!opened)}}
+          onClick={()=>{transition(opened?'close':'open',()=>open(!opened));saveSidebar(width,!opened)}}
         ><SidebarRightIcon size={15}/></button>
         <span className="hdr-sep" aria-hidden="true"/>
         <WindowMenu
@@ -586,6 +595,7 @@ export default function Workspace(){
         <nav className="side-tabs" aria-label="侧栏视图">
           <button type="button" aria-pressed={!chat} onClick={()=>showChat(false)}>日程详情</button>
           <button type="button" aria-pressed={chat} onClick={()=>showChat(true)}>AI 助理</button>
+          <SelectionSlide value={chat}/>
         </nav>
         {chat
           ? <div className="side-chat"><Suspense fallback={<p className="side-loading">正在打开助理…</p>}><Chat/></Suspense></div>
@@ -623,15 +633,16 @@ export default function Workspace(){
                 <Agenda
                   key={date}
                   date={date}
-                  rows={rows}
+                  rows={shelf.active} reserved={shelf.reserved} reservedHeight={shelf.reservedHeight} completedCount={shelf.done.length}
                   i={i}
                   selectedId={selected}
                   edit={startEdit}
                   remove={management.removeRow}
-                  toggle={management.toggleDone}
+                  toggle={shelf.check}
                   inspect={inspectRow}
                 />
               </div>
+              <CompletedShelf key={date} rows={shelf.done} index={i} toggle={management.toggleDone} edit={startEdit}/>
               <QuickAddBar
                 variant="global"
                 date={date}

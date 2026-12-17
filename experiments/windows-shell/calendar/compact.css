@@ -834,37 +834,13 @@
   transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
 }
 
-.compact .compact-agenda-card:not([data-open="true"]) .agenda-toggle {
-  flex: 1 1 auto;
-  justify-content: flex-start;
-  padding: 0 6px 0 3px;
-  color: var(--text-primary);
-}
-
 .compact .agenda-toggle:hover {
   background: var(--state-hover);
   color: var(--text-primary);
 }
 
-.compact .agenda-chevron {
-  flex-shrink: 0;
-  color: var(--text-secondary);
-  transition: transform var(--dur-fast) var(--ease-standard);
-}
-
-.compact .agenda-toggle[aria-expanded="false"] .agenda-chevron {
-  transform: rotate(-90deg);
-}
-
-.compact .agenda-collapsed-summary {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--text-primary);
+.compact .agenda-toggle[aria-expanded="false"] .agenda-arrow {
+  transform: rotate(180deg);
 }
 
 .compact .agenda-tabs {
@@ -2279,10 +2255,6 @@
   min-width: 18px;
   height: 22px;
   padding: 0 2px;
-}
-
-.compact[data-density="compact"] .compact-agenda-card:not([data-open="true"]) .agenda-toggle {
-  padding: 0 4px 0 2px;
 }
 
 .compact[data-density="compact"] .agenda-tab {

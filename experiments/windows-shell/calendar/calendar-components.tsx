@@ -1,6 +1,7 @@
 import {memo,useLayoutEffect,useState,type CSSProperties} from 'react'
 import type {DayState,Row} from './model'
 import {commits} from './metrics'
+import {AgendaSurface} from './content-motion'
 import {CheckIcon,EditIcon,TrashIcon} from './icons'
 
 const fmt=new Intl.DateTimeFormat('zh-CN',{weekday:'long'})
@@ -94,16 +95,19 @@ export const Day=memo(function Day({date,state,showHolidays,deadline,rows,dots,d
   </button>
 })
 
-export const Agenda=memo(function Agenda({date,rows,i,compact,timeRight,selectedId,edit,remove,toggle,inspect}:{
+export const Agenda=memo(function Agenda({date,rows,i,reserved,reservedHeight,completedCount=0,compact,timeRight,selectedId,edit,remove,toggle,inspect}:{
   date:string
   rows:Row[]
   i:number
+  reservedHeight?:number
+  reserved?:Row
+  completedCount?:number
   compact?:boolean
   timeRight?:boolean
   selectedId?:string
   edit:(r:Row)=>void
   remove:(r:Row)=>void
-  toggle?:(r:Row,dayIndex:number)=>void
+  toggle?:(r:Row,dayIndex:number,button:HTMLButtonElement)=>void
   inspect?:(r:Row)=>void
 }){
   useLayoutEffect(()=>{commits.agenda++})
@@ -111,9 +115,9 @@ export const Agenda=memo(function Agenda({date,rows,i,compact,timeRight,selected
   const last=Math.max(0,Math.ceil(rows.length/16)-1),p=Math.min(page,last)
 
   if(compact){
-    return <section className="agenda" aria-label={date+' 日程列表'}>
+    return <AgendaSurface date={date} page={p} rows={rows}>
       <h2>{date} <small>{fmt.format(new Date(date+'T12:00:00'))} · {rows.length} 项</small></h2>
-      {!rows.length && <div className="agenda-empty"><p>当天暂无安排</p><small>在上方输入标题并回车可快速添加</small></div>}
+      {!rows.length && <div className="agenda-empty"><p>{completedCount?'当天日程已全部完成':'当天暂无安排'}</p><small>在上方输入标题并回车可快速添加</small></div>}
       {rows.slice(p*16,p*16+16).map(r=>{
         const done=r.done.includes(i)
         const routine=isRoutine(r)
@@ -138,6 +142,7 @@ export const Agenda=memo(function Agenda({date,rows,i,compact,timeRight,selected
           </div>
         </div>
 
+        if(r===reserved)return <div aria-hidden="true" key="completion-slot" style={{height:reservedHeight,flexShrink:0}}/>
         return <article
           data-done={done}
           data-record={r.id}
@@ -153,7 +158,7 @@ export const Agenda=memo(function Agenda({date,rows,i,compact,timeRight,selected
             role="checkbox"
             aria-checked={done}
             aria-label={(done?'取消完成 ':'标为完成 ')+r.title}
-            onClick={e=>{e.stopPropagation();toggle?.(r,i)}}
+            onClick={e=>{e.stopPropagation();toggle?.(r,i,e.currentTarget)}}
           >
             {done&&<CheckIcon size={10}/>}
           </button>
@@ -177,19 +182,19 @@ export const Agenda=memo(function Agenda({date,rows,i,compact,timeRight,selected
         <span className="tabular-nums">{p+1} / {last+1}</span>
         <button type="button" disabled={p===last} onClick={()=>setPage(p+1)}>下一页</button>
       </footer>}
-    </section>
+    </AgendaSurface>
   }
 
   const dateObj=new Date(date+'T12:00:00')
   const weekdayShort=['周日','周一','周二','周三','周四','周五','周六'][dateObj.getDay()]??''
   const shortDate=Number.isNaN(dateObj.getTime())?date:`${dateObj.getMonth()+1}月${dateObj.getDate()}日`
 
-  return <section className="agenda" aria-label={date+' 日程列表'}>
+  return <AgendaSurface date={date} page={p} rows={rows}>
     <header className="agenda-head">
       <h2 className="tabular-nums">{shortDate}{weekdayShort&&` · ${weekdayShort}`}</h2>
-      <small className="agenda-count tabular-nums">{rows.length} 项</small>
+      <small className="agenda-count tabular-nums">{rows.length+completedCount-(reserved?1:0)} 项</small>
     </header>
-    {!rows.length&&<div className="agenda-empty"><p>当天暂无安排</p><small>在下方输入标题并回车可快速添加</small></div>}
+    {!rows.length&&<div className="agenda-empty"><p>{completedCount?'当天日程已全部完成':'当天暂无安排'}</p><small>在下方输入标题并回车可快速添加</small></div>}
     <div className="agenda-list">
       {rows.slice(p*16,p*16+16).map(r=>{
         const done=r.done.includes(i)
@@ -209,6 +214,7 @@ export const Agenda=memo(function Agenda({date,rows,i,compact,timeRight,selected
           !badge&&!done&&!r.span?'一般':''
         ].filter(Boolean)
 
+        if(r===reserved)return <div aria-hidden="true" key="completion-slot" style={{height:reservedHeight,flexShrink:0}}/>
         return <article
           data-done={done}
           data-record={r.id}
@@ -225,7 +231,7 @@ export const Agenda=memo(function Agenda({date,rows,i,compact,timeRight,selected
             role="checkbox"
             aria-checked={done}
             aria-label={(done?'取消完成 ':'标为完成 ')+r.title}
-            onClick={e=>{e.stopPropagation();toggle(r,i)}}
+            onClick={e=>{e.stopPropagation();toggle(r,i,e.currentTarget)}}
           >
             {done&&<CheckIcon size={10}/>}
           </button>}
@@ -250,5 +256,5 @@ export const Agenda=memo(function Agenda({date,rows,i,compact,timeRight,selected
       <span className="tabular-nums">{p+1} / {last+1}</span>
       <button type="button" disabled={p===last} onClick={()=>setPage(p+1)}>下一页</button>
     </footer>}
-  </section>
+  </AgendaSurface>
 })

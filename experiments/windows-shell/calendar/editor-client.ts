@@ -52,7 +52,8 @@ export async function schedule(r:Request,edge:string,anchor:string,target:string
   if(anchor===target)return
   const data={edge,anchor,target}
   const preview=await api().previewSchedule({id:r.id,cursor:r.cursor,payload:JSON.stringify(data)})
-  if(preview.changed)await save('commitSchedule',r,data)
+  if(!preview.changed)return false
+  return (await save('commitSchedule',r,data)).changed
 }
 
 export const listOptions=(r:Request,kind:'categories'|'completions',page:number)=>

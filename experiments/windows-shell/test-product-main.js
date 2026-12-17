@@ -529,3 +529,26 @@ test('edge dock and settle use agenda preference, never rounded height as open f
     }
   }
 })
+
+test('agenda motion interpolates canonical DIP bounds and reverses with the window locked',()=>{
+  const {ctx,run,modules}=shell()
+  let time=0,frame,locked=true,reduce=false
+  let bounds={x:-500,y:60,width:372,height:560}
+  modules.electron.systemPreferences={getAnimationSettings:()=>({shouldRenderRichAnimation:true,prefersReducedMotion:reduce})}
+  Object.assign(ctx,{Date:{now:()=>time},setTimeout:fn=>{frame=fn;return 1},clearTimeout:()=>{frame=null},
+    win:{isVisible:()=>true,isMinimized:()=>false,isDestroyed:()=>false,getBounds:()=>({...bounds}),
+      setResizable:b=>{locked=!b},setBounds:b=>{assert.ok(!locked);bounds={...b}}}})
+  const fold=expanded=>run('resizeCompact(win,'+expanded+',undefined,undefined,true)')
+  const step=ms=>{time+=ms;frame();assert.ok(locked);assert.ok(bounds.y+bounds.height<=620)}
+  fold(true);step(80)
+  assert.ok(bounds.height>560&&bounds.height<620)
+  fold(false);step(330)
+  assert.equal(bounds.height,560)
+  fold(true);step(330)
+  assert.deepEqual(bounds,{x:-500,y:0,width:372,height:620})
+  assert.equal(frame,null)
+  reduce=true;fold(false)
+  assert.equal(frame,null)
+  assert.equal(bounds.height,560)
+  assert.ok(locked)
+})

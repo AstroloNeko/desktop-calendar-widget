@@ -1,3 +1,4 @@
+import {SelectionSlide} from './selection-slide'
 import {useEffect,useRef,useState,type ComponentType} from 'react'
 import {
   normalizeAppearanceMode,
@@ -503,6 +504,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
               </button>
             )
           })}
+          <SelectionSlide value={tab}/>
         </nav>
 
         <div className="settings-main">

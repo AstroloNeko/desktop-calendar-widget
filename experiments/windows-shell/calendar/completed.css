@@ -1,0 +1,88 @@
+/* Keep the Compact count accessible even at the smallest density. */
+.compact .agenda-tab.completed-tab {
+  display: inline-flex;
+  gap: 3px;
+  flex-shrink: 0;
+  padding-inline: 5px;
+}
+.compact .agenda-header { container-type: inline-size }
+@container (width < 395px) {
+  .compact .agenda-header .agenda-tab { padding-inline: 4px }
+  .compact .agenda-header .agenda-full-add span { display: none }
+}
+.done-shelf {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding-block: 6px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.compact .done-shelf { padding: 6px 10px; border: 0 }
+.done-bar, .done-grid > div, .done-shelf button {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.done-bar { gap: 4px; margin-bottom: 4px }
+.done-bar strong { margin-right: auto; transform-origin: left center }
+.done-grid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 4px;
+}
+.done-grid > div {
+  background: var(--surface-secondary);
+  border-radius: var(--radius-sm);
+}
+.done-shelf button {
+  background: transparent;
+  border: none;
+  color: var(--accent-text);
+  font: inherit;
+  border-radius: var(--radius-xs);
+  min-height: 24px;
+  padding: 3px 5px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.done-grid button + button {
+  display: block;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  color: var(--text-secondary);
+  text-decoration: line-through;
+  padding-left: 0;
+}
+.done-shelf button:hover:enabled { background: var(--accent-soft) }
+.done-shelf button:disabled { opacity: .45; cursor: default }
+.done-flight {
+  position: fixed;
+  z-index: 100;
+  pointer-events: none;
+  box-sizing: border-box;
+  display: block;
+  align-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+  border-radius: var(--radius-md);
+  border-left: 4px solid var(--item-color,var(--accent));
+  padding-inline: 10px;
+  font-size: var(--text-sm);
+}
+.done-flight i {
+  position: absolute;
+  inset: calc(50% - 1px) 5% auto;
+  height: 3px;
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+  transform-origin: left center;
+}

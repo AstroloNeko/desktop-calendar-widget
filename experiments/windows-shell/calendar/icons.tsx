@@ -30,6 +30,10 @@ export const ChevronRightIcon = (p: IconProps) => (
   <Svg {...p}><path d="M6 3.5L10.5 8 6 12.5" /></Svg>
 )
 
+export const ArrowUpIcon = (p: IconProps) => (
+  <Svg {...p}><path d="M8 13.5V2.5M3 7.5l5-5 5 5" /></Svg>
+)
+
 export const ChevronDownIcon = (p: IconProps) => (
   <Svg {...p}><path d="M3.5 6L8 10.5 12.5 6" /></Svg>
 )

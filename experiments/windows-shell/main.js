@@ -153,7 +153,39 @@ function normCompactDensity(value) {
 function compactWidthFor(prefs = appearance) {
   return COMPACT_WIDTHS[normCompactDensity(prefs?.compact_density)]
 }
-function resizeCompact(win, expanded, position, densityOverride) {
+let agendaMotion
+function animateAgenda(win,from,to){
+  const prefs=require('electron').systemPreferences?.getAnimationSettings?.()
+  if(!prefs?.shouldRenderRichAnimation||prefs.prefersReducedMotion||!win.isVisible()||win.isMinimized())return false
+  const start=Date.now(),duration=320
+  let timer
+  const state={
+    cancel(){clearTimeout(timer);agendaMotion=undefined},
+    finish(){
+      state.cancel()
+      if(win.isDestroyed())return
+      setCompactBounds(win,to)
+      if(!closing)edge?.align(true)
+    }
+  }
+  const tick=()=>{
+    if(win.isDestroyed()){state.cancel();return}
+    const t=Math.max(0,(Date.now()-start)/duration)
+    if(t>=1||closing||!win.isVisible()){state.finish();return}
+    // Always interpolate from the same DIP endpoints, never a rounded frame.
+    const ease=1-(1-t)**3
+    const lerp=(a,b)=>Math.round(a+(b-a)*ease)
+    const height=lerp(from.height,to.height)
+    const y=lerp(from.y,to.y)
+    if(height===to.height&&y===to.y){state.finish();return}
+    setCompactBounds(win,{...to,height,y})
+    timer=setTimeout(tick,16)
+  }
+  agendaMotion=state
+  timer=setTimeout(tick,16)
+  return true
+}
+function resizeCompact(win, expanded, position, densityOverride, animate=false) {
   if (!win || win.isDestroyed()) return
   const current = win.getBounds()
   const baseX = position ? position.x : current.x
@@ -177,15 +209,21 @@ function resizeCompact(win, expanded, position, densityOverride) {
   const left = Math.max(area.x, Math.min(nextX, area.x + area.width - targetW))
   const top = Math.max(area.y, Math.min(baseY, area.y + area.height - targetH))
   const canonical={x:left,y:top,width:targetW,height:targetH}
+  agendaMotion?.cancel()
+  if(animate&&current.width===targetW&&current.x===left&&current.height!==targetH&&
+      animateAgenda(win,current,canonical))return canonical
   if (current.width === targetW && current.height === targetH &&
       current.x === left && current.y === top) return canonical
+  setCompactBounds(win,canonical)
+  return canonical
+}
+function setCompactBounds(win,canonical){
   // setPosition feeds rounded fixed-window bounds back into sizing at high DPI.
   // Restore the origin and canonical size together while resizing is unlocked.
   win.setResizable(true)
   try {
     win.setBounds(canonical)
   } finally { win.setResizable(false) }
-  return canonical
 }
 function startUpdate(){
         const child=require('node:child_process').spawn(path.join(path.dirname(process.execPath),'DesktopCalendarRepair.exe'),[],{detached:true,stdio:'ignore'})
@@ -250,6 +288,8 @@ const shellSettings={
     }
   },
   apply(prefs){
+    const fold=ready&&mode==='compact'&&appearance&&appearance.agenda_open!==prefs.agenda_open&&
+      appearance.compact_density===prefs.compact_density&&appearance.window_mode===prefs.window_mode
     const realign=edge&&(prefs.window_mode!==appearance?.window_mode||
       prefs.compact_density!==appearance?.compact_density||prefs.agenda_open!==appearance?.agenda_open)
     edge?.settle()
@@ -268,8 +308,8 @@ const shellSettings={
       if(materialLab&&!formalLab)materialLab.sync(win,prefs.opacity,resolveWindowAppearance().backgroundColor)
       else if(material?.state!=='frosted'&&Math.abs(win.getOpacity()-prefs.opacity)>.005)win.setOpacity(prefs.opacity)
       if(target==='compact'&&compactClient){
-        resizeCompact(win,Boolean(prefs.agenda_open))
-        if(realign)edge?.align(true)
+        resizeCompact(win,Boolean(prefs.agenda_open),undefined,undefined,fold)
+        if(realign&&!agendaMotion)edge?.align(true)
       }
       win.webContents.send('lab-layer',layerPayload(target))
     }
@@ -590,7 +630,10 @@ async function start() {
       if (!closing) { event.preventDefault(); win.hide() }
     })
     if(calendar&&compact){
+      win.on('hide',()=>agendaMotion?.finish())
+      win.on('minimize',()=>agendaMotion?.finish())
       win.on('will-move',event=>{
+        agendaMotion?.finish()
         if(positionLocked)event.preventDefault()
         else edge?.startDrag()
       })
