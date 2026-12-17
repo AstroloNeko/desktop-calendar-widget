@@ -1,20 +1,21 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react'
 import {IconButton} from './compact'
-import {springCurve} from './motion'
+import {springCurve,softPlus,relaxed} from './motion'
 import './motion-lab.css'
 
 const presets=[
   {name:'轻快',k:1600,z:.88},
   {name:'柔弹',k:1100,z:.74},
-  {name:'平稳',k:820,z:1}
+  {name:'平稳',k:820,z:1},
+  softPlus,relaxed
 ]
 function Preview({close}:{close:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null)
   const [show,setShow]=useState(true)
-  const [tune,setTune]=useState(presets[1])
-  const [shift,setShift]=useState(8)
-  const [scale,setScale]=useState(96)
-  const [mass,setMass]=useState(1)
+  const [tune,setTune]=useState<typeof presets[number]>(relaxed)
+  const [shift,setShift]=useState(relaxed.shift)
+  const [scale,setScale]=useState(relaxed.scale)
+  const [mass,setMass]=useState(relaxed.mass)
   const [reduced,reduce]=useState(false)
   useEffect(()=>{
     const el=dialog.current!
@@ -34,8 +35,12 @@ function Preview({close}:{close:()=>void}){
   }
   return <dialog aria-label="动效实验台" className="motion-lab" style={style} ref={dialog} onClose={close}>
     <header><strong>动效实验台</strong><button onClick={close}>关闭</button></header>
-    <div>{presets.map(p=><button key={p.name} onClick={()=>{setTune(p);setMass(1)}}>{p.name}</button>)}</div>
-    {slider('刚度',tune.k,400,2000,20,k=>setTune({...tune,k}))}
+    <div>{presets.map(p=><button key={p.name} onClick={()=>{
+      setTune(p)
+      if('mass' in p){setMass(p.mass);setShift(p.shift);setScale(p.scale)}
+      else{setMass(1);setShift(8);setScale(96)}
+    }}>{p.name}</button>)}</div>
+    {slider('刚度',tune.k,200,2000,20,k=>setTune({...tune,k}))}
     {slider('阻尼比',tune.z,.55,1,.01,z=>setTune({...tune,z}))}
     {slider('质量',mass,.5,2,.1,setMass)}
     {slider('位移',shift,0,24,1,setShift)}

@@ -13,6 +13,7 @@ class ProductEntryTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         script = (root / "build_release.ps1").read_text(encoding="utf8")
         for name in ("product-main.js", "product_backend.py", "window_probe.py", "window-material.js", "edge-panel.js",
+                     "approval-window.js", "approval-preload.js", "approval.html", "approval.css", "calendar/tokens.css",
                      "updater.py", "repair_launcher.py", "--mode product"):
             self.assertIn(name, script)
         self.assertNotIn("app.py", script)

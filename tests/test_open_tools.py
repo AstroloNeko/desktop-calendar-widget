@@ -7,6 +7,8 @@ import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
+from calendar_core import Event
+from event_input import build_event_candidate
 from desktop_calendar.bridge_runtime import BridgeRuntime
 from desktop_calendar.open_tools import SCOPES, encode
 from desktop_calendar.tools_http import Endpoint, mac
@@ -68,6 +70,40 @@ class OpenToolsTests(unittest.TestCase):
     def decide(self,ticket,approve=True):
         return self.endpoint.desktop('toolsDecision',dict(ticket=ticket,approve=approve))
 
+    def test_private_review_uses_validated_candidate_and_not_agent_explanation(self):
+        identifier = self.create()
+        row = self.call('events_get',dict(id=identifier))['data']
+        op = uuid4().hex
+        args = dict(id=identifier,expectedRevision=row['revision'],
+                    patch=dict(date='2026-12-19',time='09:30',title='<script>'))
+        self.assertEqual(self.call('events_update',args,op), {'status':'pending'})
+        review = self.messages[-1]['params']
+        summary = review['summary']
+        self.assertEqual((summary['scope'],summary['operation']), ('events.update',op))
+        changes = {r['field']:(r['before'],r['after']) for r in summary['rows'] if r['before']!=r['after']}
+        self.assertEqual(changes['标题'], ('demo','<script>'))
+        self.assertNotIn('结束日期',changes)
+        self.assertEqual(changes['开始日期'], ('2026-12-16','2026-12-19'))
+        self.assertEqual(changes['时刻'], ('未设置','09:30'))
+        self.assertEqual(self.call('events_get',dict(id=identifier))['data'],row)
+        self.decide(review['ticket'],False)
+        _,ticket = self.pending(identifier,True)
+        complete = self.messages[-1]['params']['summary']
+        self.assertEqual(complete['scope'],'events.complete')
+        self.assertEqual([r['field'] for r in complete['rows'] if r['before']!=r['after']],['状态'])
+        self.decide(ticket,False)
+
+    def test_review_exposes_indirect_end_and_cleared_reminder(self):
+        def project():
+            current = Event('sample','review','2026-12-15T12:00',duration_days=3,reminder=15)
+            candidate = build_event_candidate(dict(date='2026-12-16',time=None),
+                current=current,identifier=current.id,context=self.r._store)
+            return self.tools._review(current,candidate,'events_update',uuid4().hex)
+        rows = self.r._call(project)['rows']
+        changes = {r['field']:(r['before'],r['after']) for r in rows if r['before']!=r['after']}
+        self.assertEqual(changes['结束日期'],('2026-12-17','2026-12-18'))
+        self.assertEqual(changes['提醒'],('提前 15 分钟','无'))
+
     def test_commands(self):
         with patch.object(self.r,'_invalidate_reminders',wraps=self.r._invalidate_reminders) as tick:
             identifier = self.create()
@@ -95,6 +131,7 @@ class OpenToolsTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.call('operations_get',dict(operationId=op),client=reader)
         with self.assertRaises(ValueError): self.call('events_create',{},uuid4().hex,reader)
         self.call('operations_cancel',dict(operationId=op))
+        self.assertEqual(self.messages[-1],dict(method='tools.reviewClosed',params=dict(ticket=ticket)))
         with self.assertRaises(ValueError): self.decide(ticket)
         _,ticket = self.pending(identifier)
         self.create()

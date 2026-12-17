@@ -113,7 +113,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   })
   bridge.on('tool-memo',()=>globalWindow?.webContents.send('memo-change'))
   // Private Main -> backend decision. No renderer or external approval method.
-  let reviewing=false
+  let reviewing=false, activeReview
   bridge.on('tool-review',async review=>{
     const decide=approve=>bridge.request('toolsDecision',{ticket:review.ticket,approve}).catch(()=>{})
     if(reviewing)return decide(false)
@@ -122,15 +122,33 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       const {kind,label,client,target,patch}=review
       const detail=JSON.stringify({kind,label,client,target,patch},null,2)
       if(detail.length>1800 || /[\u202a-\u202e\u2066-\u2069]/u.test(detail))return decide(false)
+      if(review.summary){
+        if(maintaining || shellSettings?.isClosing?.())return decide(false)
+        activeReview=require('./approval-window').openReview(BrowserWindow,review,shellSettings?.windowAppearance?.())
+        const allow=await activeReview.result
+        await decide(allow===true && !maintaining && !shellSettings?.isClosing?.())
+        return
+      }
+      // Previous Runtime builds supplied only the target and raw patch.
       const answer=await require('electron').dialog.showMessageBox({
         type:'warning',buttons:['拒绝','允许本次修改'],defaultId:0,cancelId:0,
         message:'外部工具请求修改日程，请核对调用方、目标和修改字段',detail
       })
       await decide(answer.response===1)
-    }catch{await decide(false)}finally{reviewing=false}
+    }catch{await decide(false)}finally{activeReview=null;reviewing=false}
   })
-  bridge.on('change', data => publish('bridge-change', data))
-  bridge.on('offline', reason => publish('bridge-offline', reason))
+  bridge.on('tool-review-closed', ({ticket}) => {
+    if (activeReview && activeReview.ticket === ticket) activeReview.cancel()
+  })
+  bridge.on('change', data => {
+    // The backend binds every pending edit to the current calendar revision.
+    activeReview?.cancel()
+    publish('bridge-change', data)
+  })
+  bridge.on('offline', reason => {
+    activeReview?.cancel()
+    publish('bridge-offline', reason)
+  })
   // Management is settings-only. Approval tickets never cross the renderer boundary.
   ipcMain.handle('bridge-windowControls',(event,action,value)=>{
     if(!settingsWindow||settingsWindow.isDestroyed()||event.sender!==settingsWindow.webContents||
@@ -161,6 +179,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       const exe = product ? path.resolve(process.resourcesPath,'../dcal/dcal.exe')
         : path.resolve(__dirname,'../../build/oi5/dist/dcal/dcal.exe')
       const result = await bridge.request(method,p)
+      if(method==='toolsRevoke' && activeReview?.client===p.id)activeReview.cancel()
       return method==='toolsState' ? {...result,development,dcalPath:fs.existsSync(exe)?exe:null} : result
     })
   }
@@ -464,6 +483,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
     },
     get running() { return Boolean(bridge.child) },
     stop: async geometry => {
+      activeReview?.cancel()
       cancelSettingsReveal?.();cancelSettingsReveal=null
       cancelChatReveal?.();cancelChatReveal=null
       preloadedAppearance = null

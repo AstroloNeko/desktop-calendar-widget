@@ -76,6 +76,39 @@ for (const product of [true,false]) test(product ? 'production bridge' : 'labora
   }
 })
 
+test('private reviews cannot overlap and cancel only on matching ticket, invalidation or disconnect',async()=>{
+  let bridge, choice
+  const calls=[], handlers=new Map()
+  class Bridge extends EventEmitter {
+    constructor(){super();bridge=this}
+    async request(method,p){calls.push([method,p.ticket,p.approve])}
+  }
+  const electron={app:{isPackaged:true},ipcMain:{handle:(key,fn)=>handlers.set(key,fn)}}
+  const panel={openReview:(_,review)=>({
+    ticket:review.ticket,result:new Promise(resolve=>{choice=resolve}),cancel:()=>choice(false)
+  })}
+  const mod={exports:{}}
+  vm.runInNewContext(read('bridge-panel.js'),{module:mod,__dirname:dir,process:{resourcesPath:dir},
+    require:id=>id==='electron'?electron:id==='./approval-window'?panel:id==='./bridge'?{Bridge}:id==='./package.json'?{main:'product-main.js'}:require(id)})
+  mod.exports.bridgePanel(dir)
+  const [review]=bridge.listeners('tool-review')
+  const pending=review({ticket:'A',summary:{}})
+  await review({ticket:'B',summary:{}})
+  bridge.emit('tool-review-closed',{ticket:'B'})
+  choice(true)
+  await pending
+  for(const event of ['tool-review-closed','offline','change']){
+    const waiting=review({ticket:event,summary:{}})
+    bridge.emit(event,{ticket:event})
+    choice(true)
+    await waiting
+    assert.deepEqual(calls.at(-1),['toolsDecision',event,false])
+  }
+  assert.deepEqual(calls.slice(0,2),[['toolsDecision','B',false],['toolsDecision','A',true]])
+  assert.equal(handlers.has('bridge-toolsDecision'),false)
+  assert.equal(handlers.has('review-choice'),false)
+})
+
 test('external approval comes only from Main and defaults to rejection',async()=>{
   let bridge, answer=0
   const calls=[], handlers=new Map()

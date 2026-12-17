@@ -9,6 +9,7 @@ import './tailwind.css'
 import './tokens.css'
 import './modern.css'
 import './compact.css'
+import './interaction.css'
 import {QuickAddBar} from './quick-add'
 import type {QuickCategory} from './quick-add-model'
 import {Deadlines,IconButton,WindowMenu,useCompactInfo,useWindowLayer} from './compact'
@@ -188,7 +189,7 @@ function App(){
     <header>
       <div className={compact?'header-left':'header-title'}>
         {!compact&&<small>桌面月历</small>}
-        <h1 className="tabular-nums">{compact?compactHeaderTitle:(view.date||now).slice(0,7).replace('-',' 年 ')+' 月'}</h1>
+        <h1 key={compactHeaderTitle} className="tabular-nums">{compact?compactHeaderTitle:(view.date||now).slice(0,7).replace('-',' 年 ')+' 月'}</h1>
         {compact&&<div className="nav-cluster" role="group" aria-label="月份导航">
           <IconButton className="icon-btn" label="上个月" onClick={()=>move(-1)}><ChevronLeftIcon size={14}/></IconButton>
           <IconButton className="today-btn" label="回到今天" onClick={()=>go(now)}>今</IconButton>

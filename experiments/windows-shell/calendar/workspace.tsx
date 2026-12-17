@@ -380,7 +380,7 @@ export default function Workspace(){
             title="切换月份"
             onClick={openMonthPicker}
           >
-            <h1 className="tabular-nums">{monthHeading}</h1>
+            <h1 key={monthHeading} className="tabular-nums">{monthHeading}</h1>
             <ChevronDownIcon size={13} className="month-trigger-chevron"/>
           </button>
           <input

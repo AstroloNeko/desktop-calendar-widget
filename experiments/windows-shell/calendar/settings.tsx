@@ -556,7 +556,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                 <fieldset className="settings-fieldset" disabled={busy}>
                   <div className="settings-body">
                     <div className="settings-page-head">
-                      <div className="settings-page-head-text">
+                      <div className="settings-page-head-text" key={tab}>
                         <h3>{meta.title}</h3>
                         <p>{meta.desc}</p>
                       </div>

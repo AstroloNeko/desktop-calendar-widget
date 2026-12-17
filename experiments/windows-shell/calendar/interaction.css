@@ -1,0 +1,83 @@
+/* IE-5. The desktop window follows its own geometry and timing in Main.
+   Keep motion off hit-test grids, resize handles and draggable records. */
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --motion-release: 560ms;
+    --motion-surface: 660ms;
+    --motion-dialog: 735ms;
+    --motion-lift: 24px;
+    --motion-pop: .95;
+    /* Sampled from springCurve(440, .55, 2). Retain the same overshoot at shorter durations. */
+    --motion-soft: linear(0,0.0335,0.1199,0.2401,0.3777,0.5193,0.6549,0.7773,0.8823,0.9676,1.0328,1.0791,1.1083,1.1231,1.1261,1.1204,1.1084,1.0927,1.0751,1.0572,1.0404,1.0253,1.0125,1.0023,0.9945,0.9891,0.9858,0.9843,0.9841,0.985,0.9867,0.9887,0.991,0.9932,0.9953,0.9971,0.9987,0.9999,1.0009,1.0015,1);
+  }
+
+  /* Native transitions reverse from the current sample, including during rapid taps. */
+  :root :is(.compact,.workspace,.settings-center,.agent-chat,.event-editor,.command-palette)
+  :is(button,summary):is(.icon-btn,.hdr-btn,.nav-icon-btn,.today-btn,.nav-today-btn,
+    .hero-today-btn,.btn-primary,.btn-primary-sm,.btn-secondary,.btn-quiet,.btn-quiet-sm,
+    .dialog-close,.quick-submit,.btn-accent-icon,.view-tab,.agenda-tab,.settings-nav-item,
+    .dock-settings,.dock-search,.palette-tab,.agent-btn-primary,.agent-prompt-chip,.agent-tool-btn) {
+    transition: scale var(--motion-release) var(--motion-soft),
+      color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
+    &:active:not(:disabled) {
+      scale: var(--motion-pop);
+      transition-duration: var(--dur-fast);
+      transition-timing-function: var(--ease-standard);
+    }
+  }
+
+  .compact .compact-agenda-card .agenda-chevron {
+    transition: transform var(--motion-release) var(--motion-soft);
+  }
+
+  /* Mounted surfaces start at the trigger. Removal and native close are never delayed. */
+  :is(.window-menu-panel,.record-menu,.quick-add-popover,.memo-narrow-popover,
+      .cat-dropdown-pop,.weather-setup-panel) {
+    transform-origin: top left;
+    animation: ie-pop var(--motion-surface) var(--motion-soft), ie-fade var(--dur-normal) var(--ease-enter);
+  }
+  .window-menu .window-menu-panel, .memo-narrow-popover { transform-origin: top right }
+  .quick-add-popover { transform-origin: bottom right; --pop-offset: var(--motion-shift) }
+
+  dialog[open]:is(.event-editor,.command-palette,.settings-center) {
+    animation: ie-dialog var(--motion-dialog) var(--motion-soft), ie-fade var(--dur-normal) var(--ease-enter);
+  }
+  dialog[open]:is(.event-editor,.command-palette,.settings-center)::backdrop {
+    animation: ie-fade var(--dur-normal) var(--ease-enter);
+  }
+
+  .compact .compact-agenda-body, .settings-center .settings-page-head-text,
+  .compact .system-footer, .workspace .statusbar-alert, .workspace .batch-bar, .memo-banner, .agent-feedback {
+    animation: ie-rise var(--motion-surface) var(--motion-soft), ie-fade var(--dur-normal) var(--ease-enter);
+  }
+  .workspace .cat-sidebar { --side-shift: calc(-1 * var(--motion-lift)) }
+  .workspace .work-side { --side-shift: var(--motion-lift) }
+  .workspace .cat-sidebar > :is(.cat-section,.memo-panel),
+  .workspace .work-side > :is(.side-chat,.side-body) {
+    animation: ie-side var(--motion-dialog) var(--motion-soft), ie-fade var(--dur-normal) var(--ease-enter);
+  }
+  .workspace .work-center > :is(.grid,.flow,.axis-scroll) {
+    animation: ie-fade var(--dur-normal) var(--ease-enter);
+  }
+
+  /* Animate the label and check glyph only. Never animate the month cell list. */
+  .compact .header-left h1, .workspace .month-trigger-btn h1 {
+    animation: ie-rise var(--motion-release) var(--motion-soft);
+  }
+  :is(.compact,.workspace) .day[aria-pressed="true"] .day-num,
+  :is(.compact,.workspace) .agenda-check[aria-checked="true"] svg {
+    animation: ie-pick var(--motion-release) var(--motion-soft);
+  }
+
+  :is(.compact,.workspace) .agenda article[data-done] .agenda-title {
+    transition: color var(--dur-normal) var(--ease-standard), opacity var(--dur-normal) var(--ease-standard);
+  }
+
+  @keyframes ie-fade { from { opacity: 0 } }
+  @keyframes ie-pop { from { scale: var(--motion-pop); translate: 0 var(--pop-offset, calc(-1 * var(--motion-shift))) } }
+  @keyframes ie-rise { from { translate: 0 var(--motion-shift) } }
+  @keyframes ie-side { from { translate: var(--side-shift) 0 } }
+  @keyframes ie-dialog { from { translate: 0 var(--motion-lift); scale: var(--motion-pop) } }
+  @keyframes ie-pick { from { scale: .8 } }
+}

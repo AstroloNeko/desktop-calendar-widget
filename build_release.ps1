@@ -57,7 +57,7 @@ if (Test-Path -LiteralPath $defaultApp) { Remove-Item -LiteralPath $defaultApp }
 $app = (New-Item -ItemType Directory (Join-Path $appDir 'resources/app')).FullName
 Copy-Item -LiteralPath (Join-Path $projectDir 'assets/calendar.ico') -Destination $app
 Invoke-PythonBuild -Arguments @((Join-Path $projectDir 'tools/set_electron_icon.py'),(Join-Path $appDir 'DesktopCalendar.exe'),(Join-Path $app 'calendar.ico')) -FailureMessage 'Cannot apply product executable icon'
-foreach ($file in 'product-main.js','main.js','instance-guard.js','bridge.js','bridge-panel.js','bridge-preload.js','shortcut-bindings.js','tray-badge.js','window-material.js','edge-panel.js') {
+foreach ($file in 'product-main.js','main.js','instance-guard.js','bridge.js','bridge-panel.js','bridge-preload.js','shortcut-bindings.js','tray-badge.js','window-material.js','edge-panel.js','approval-window.js','approval-preload.js','approval.html','approval.css') {
     Copy-Item -LiteralPath (Join-Path $shellDir $file) -Destination $app
 }
 $version = & $pythonExe -c "from version import __version__; print(__version__)"
@@ -69,6 +69,7 @@ try {
     if ($LASTEXITCODE) { throw 'TypeScript check failed' }
     & npm.cmd exec --offline -- vite build --mode product --outDir (Join-Path $app 'calendar/dist')
     if ($LASTEXITCODE) { throw 'Production renderer build failed' }
+    Copy-Item -LiteralPath (Join-Path $shellDir 'calendar/tokens.css') -Destination (Join-Path $app 'calendar/tokens.css')
 } finally { Pop-Location }
 $common = @('-m','PyInstaller','--noconfirm','--onedir','--console','--paths',$projectDir,'--workpath',(Join-Path $buildDir 'helpers'),'--specpath',(Join-Path $buildDir 'spec'))
 Invoke-PythonBuild -Arguments ($common + @('--name','CalendarWindowProbe','--distpath',(Join-Path $appDir 'resources/helpers'),(Join-Path $shellDir 'window_probe.py'))) -FailureMessage 'Window helper build failed'

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>桌面月历 · 外部操作审批</title>
+  <link rel="stylesheet" href="calendar/tokens.css">
+  <link rel="stylesheet" href="approval.css">
+</head>
+<body>
+  <header>
+    <small id="source"></small>
+    <h1 id="action"></h1>
+  </header>
+  <main tabindex="0" aria-label="本次操作内容">
+    <section id="subject"></section>
+    <h2 id="count"></h2>
+    <section id="diff"></section>
+    <details><summary>未变字段与技术详情</summary><section id="meta"></section></details>
+  </main>
+  <footer>
+    <small id="expiry"></small>
+    <div><button id="deny">拒绝</button><button id="allow" disabled>仅允许本次</button></div>
+  </footer>
+</body>
+</html>

@@ -226,10 +226,12 @@ class Tools:
                 check(current is not None,'not_found')
                 values = dict(done=True) if complete else a['patch']
                 check(complete or (isinstance(values,dict) and values and set(values)<=FIELDS))
-            build_event_candidate(dict(values),current=current,identifier='preview' if new else current.id,
-                                  context=self.r._store)
+            candidate = build_event_candidate(
+                dict(values), current=current, identifier='preview' if new else current.id,
+                context=self.r._store)
             if not new:
                 check(len(self.pending)<8,'busy')
+                review = self._review(current, candidate, method, op)
         # Persist a non-reusable reservation before dispatch. A crash or an evicted
         # memo receipt leaves unknown, never a fresh opportunity to run this ID.
         rec = dict(method=method,hash=digest,key=secrets.token_hex(16))
@@ -250,8 +252,38 @@ class Tools:
         ticket = secrets.token_hex(24)
         self.pending[ticket]=(client,op,time.monotonic()+120,self.revision(),current.id,values)
         self.emit(dict(method='tools.review',params=dict(ticket=ticket,client=client,label=g['label'],
-            kind=g['kind'],target=self.read('events_get',{'id':current.id},client),patch=values)))
+            kind=g['kind'],target=self.read('events_get',{'id':current.id},client),patch=values,
+            summary=review,expiresAt=int((time.time()+120)*1000))))
         return dict(status='pending')
+
+    def _review(self, current, candidate, method, op):
+        # Desktop-only projection. The ticket still owns the original patch and revision.
+        store = self.r._store
+
+        def fields(e):
+            category = store.category_by_id(e.category_id) if e.category_id else None
+            dates = store.event_dates(e)
+            return {
+                '标题': e.title,
+                '类型': {'ddl': 'DDL', 'general': '普通', 'urgent': '紧急'}[e.event_type],
+                '开始日期': str(e.due_date),
+                '首个有效日': str(dates[0]),
+                '结束日期': str(dates[-1]),
+                '时刻': e.due[11:16] if e.has_time else '未设置',
+                '分类': f'{category.name if category else "未知"} ({e.category_id})' if e.category_id else '无分类',
+                '颜色': f'{e.color} · ' + ('跟随分类' if e.color_mode == 'inherit' else '自定义'),
+                '提醒': '无' if e.reminder is None else f'提前 {e.reminder} 分钟',
+                '状态': '已完成' if e.done else '未完成',
+            }
+
+        before, after = fields(current), fields(candidate)
+        # A single-day move should read as one change, not three identical rows.
+        for key in ('首个有效日', '结束日期'):
+            if all(item[key] == item['开始日期'] for item in (before, after)):
+                del before[key], after[key]
+        return dict(scope=SCOPES[method], operation=op, rows=[
+            dict(field=k, before=v, after=after[k]) for k, v in before.items()
+        ])
 
     def status(self,client,op,rec,cancel):
         for ticket,entry in self.pending.items():
@@ -261,6 +293,7 @@ class Tools:
                 del self.pending[ticket]
                 rec['cancelled']=True
                 self.save()
+                self.emit(dict(method='tools.reviewClosed', params=dict(ticket=ticket)))
                 break
         if rec.get('unchanged'):
             return dict(status='unchanged')

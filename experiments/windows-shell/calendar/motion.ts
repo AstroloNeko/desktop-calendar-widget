@@ -1,3 +1,6 @@
+export const softPlus={name:'柔弹+',k:600,z:.55,mass:2,shift:24,scale:95}
+export const relaxed={...softPlus,name:'舒弹',k:440}
+
 // Unit step, zero initial velocity, underdamped or critically damped.
 // Sample only on parameter changes. Chromium interpolates and reverses in-flight transitions.
 export function springCurve(stiffness:number,ratio:number,mass=1){

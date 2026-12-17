@@ -85,6 +85,7 @@ class Bridge extends EventEmitter {
           else if (msg.method === 'calendar.changed' && !('id' in msg)) this.emit('change', msg.params)
           else if (msg.method === 'remote.changed' && !('id' in msg)) this.emit('remote',msg.params)
           else if (msg.method === 'tools.review' && !('id' in msg)) this.emit('tool-review',msg.params)
+          else if (msg.method === 'tools.reviewClosed' && !('id' in msg)) this.emit('tool-review-closed',msg.params)
           else if (msg.method === 'tools.memo' && !('id' in msg)) this.emit('tool-memo')
           else if (msg.method === 'agent.changed' && !('id' in msg)) this.emit('agent')
           else if (msg.method === 'weather.changed' && !('id' in msg)) this.emit('weather')
