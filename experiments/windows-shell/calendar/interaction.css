@@ -51,18 +51,10 @@
   .compact .system-footer, .workspace .statusbar-alert, .workspace .batch-bar, .memo-banner, .agent-feedback {
     animation: ie-rise var(--motion-surface) var(--motion-soft), ie-fade var(--dur-normal) var(--ease-enter);
   }
-  .workspace .cat-sidebar { --side-shift: calc(-1 * var(--motion-lift)) }
-  .workspace .work-layout > .cat-sidebar {
-    animation: ie-side var(--motion-dialog) var(--motion-soft), ie-fade var(--dur-normal) var(--ease-enter);
-  }
   :is(.compact,.workspace) .agenda-empty {
     animation: ie-rise var(--motion-surface) var(--motion-soft), ie-fade var(--dur-normal) var(--ease-enter);
   }
 
-  /* Animate the label and check glyph only. Never animate the month cell list. */
-  .compact .header-left h1, .workspace .month-trigger-btn h1 {
-    animation: ie-rise var(--motion-release) var(--motion-soft);
-  }
   :is(.compact,.workspace) .day[aria-pressed="true"] .day-num,
   :is(.compact,.workspace) .agenda-check[aria-checked="true"] svg {
     animation: ie-pick var(--motion-release) var(--motion-soft);
@@ -75,7 +67,6 @@
   @keyframes ie-fade { from { opacity: 0 } }
   @keyframes ie-pop { from { scale: var(--motion-pop); translate: 0 var(--pop-offset, calc(-1 * var(--motion-shift))) } }
   @keyframes ie-rise { from { translate: 0 var(--motion-shift) } }
-  @keyframes ie-side { from { translate: var(--side-shift) 0 } }
   @keyframes ie-bottom { from { translate: 0 var(--motion-lift) } }
   @keyframes ie-dialog { from { translate: 0 var(--motion-lift); scale: var(--motion-pop) } }
   @keyframes ie-pick { from { scale: .8 } }
@@ -172,14 +163,21 @@
 
 /* Snapshot only the changing region. The segmented control remains live. */
 @media (prefers-reduced-motion: no-preference) {
+  :root { --scene-ease: cubic-bezier(.2,.78,.2,1) }
   :root[data-scene] {
     view-transition-name: none;
-    --scene-ease: cubic-bezier(.2,.78,.2,1);
     --page-offset: 100%;
+    --page-duration: var(--motion-surface);
     --panel-offset: 100% 0;
   }
-  :root:is([data-scene=back],[data-scene=month-prev]) { --page-offset: -100% }
+  :root:is([data-scene=back],[data-scene=to-day],[data-scene=month-prev]) { --page-offset: -100% }
   :root[data-scene]::view-transition { pointer-events: none }
+  /* The slider first reaches its target at ~24% of the spring. Keep the
+     symmetric path for reversals and let only the marker rebound. */
+  :root:is([data-scene=to-chat],[data-scene=to-day],[data-scene=back],[data-scene=forward]) {
+    --page-duration: calc(var(--motion-surface) * .25);
+  }
+  :root:is([data-scene=to-chat],[data-scene=to-day]) .workspace .side-page,
   :root:is([data-scene=back],[data-scene=forward]) .workspace .work-center { view-transition-name: pages }
   /* Keep the controls and weekday headers anchored as the dates travel. */
   :root[data-scene^="month-"] :is(.compact-calendar-card > .grid,.workspace .work-center) {
@@ -187,7 +185,6 @@
   }
   :root[data-scene^="month-"] .workspace .grid > label { view-transition-name: match-element }
   :root[data-scene^="month-"] :is(.compact .header-left,.workspace .month-trigger-btn) h1 {
-    animation: none;
     view-transition-name: month-title;
   }
   :root::view-transition-image-pair(month-title),
@@ -195,13 +192,15 @@
   :root::view-transition-old(month-title), :root::view-transition-new(month-title),
   :root::view-transition-old(pages), :root::view-transition-new(pages) {
     mix-blend-mode: normal;
-    animation: page-enter var(--motion-surface) cubic-bezier(.35,0,.65,1) var(--page-delay,0ms) both;
+    animation: page-enter var(--page-duration) cubic-bezier(.35,0,.65,1) var(--page-delay,0ms) both;
   }
   :root::view-transition-old(month-title), :root::view-transition-old(pages) { animation-name: page-leave }
   @keyframes page-enter { from { translate: var(--page-offset) } to { translate: 0 } }
   @keyframes page-leave { from { translate: 0 } to { translate: calc(-1 * var(--page-offset)) } }
 
-  :root:is([data-scene=open],[data-scene=close]) .workspace .work-main { view-transition-name: canvas }
+  :root[data-scene^="left-"] { --panel-offset: -100% 0 }
+  :root[data-scene^="left-"] .workspace .cat-sidebar { view-transition-name: panel }
+  :root:is([data-scene=open],[data-scene=close],[data-scene^="left-"]) .workspace .work-main { view-transition-name: canvas }
   :root:is([data-scene=open],[data-scene=close]) .workspace .work-side { view-transition-name: panel }
   :root::view-transition-group(canvas), :root::view-transition-group(panel) {
     animation-duration: var(--motion-release);

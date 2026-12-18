@@ -83,6 +83,9 @@ async function one(count){
       for(const method of ['connect','renderMonth','renderEvent','edit','create','delete','undo','resources','compactInfo','workspace','workspaceState','setDisplay','setSidebar','editorRead','previewSchedule','commitSchedule','bulkEvents','saveEvent','redo'])
         bridge[method]=p=>new Promise((resolve,reject)=>{pending.set(++serial,{resolve,reject});rpc(JSON.stringify({id:serial,method,p}))})
     `})
+    if(editor)await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+      window.calendarMemos={memoState:async()=>({session:'lab',epoch:'test',revision:0,items:[]})}
+    `})
     if(settings||compact){
       await send('Page.addScriptToEvaluateOnNewDocument',{source:`
         const appearanceListeners=new Set(),remoteListeners=new Set(),systemColorListeners=new Set()
@@ -126,7 +129,9 @@ async function one(count){
       await send('Emulation.setDeviceMetricsOverride',{width:1100,height:720,deviceScaleFactor:1,mobile:false})
       await send('Page.addScriptToEvaluateOnNewDocument',{source:`
         localStorage.setItem('compact.theme','slate')
-        window.calendarHost={mode:'global',active:async()=>true,onActive(f){window.toggleVisible=f;return ()=>{}}}
+        const visibilityListeners=new Set()
+        window.toggleVisible=value=>visibilityListeners.forEach(f=>f(value))
+        window.calendarHost={mode:'global',active:async()=>true,onActive(f){visibilityListeners.add(f);return ()=>visibilityListeners.delete(f)}}
         window.compactShell={act(){},onLayer(){return ()=>{}}}
         window.listenerCount=()=>subscribers.size`})
     }
@@ -150,6 +155,7 @@ async function one(count){
         })()`)
         assert.deepEqual(sample,[2,2,dir==='next'?'100%':'-100%',42])
         await until('!document.documentElement.dataset.scene',2000)
+        assert.equal(await evaluate("getComputedStyle(document.querySelector('h1')).animationName"),'none')
         assert.equal((await heading())===original,dir==='prev')
       }
       assert.equal(calls.slice(start).filter(x=>x==='renderMonth').length,2)
@@ -180,6 +186,25 @@ async function one(count){
       if(compact)await evaluate("document.querySelector('.agenda-tab').click()")
       await until(`!!document.querySelector('.agenda [data-record="${id}"][data-done=false]')`,4000)
       assert.equal(calls.slice(start).filter(x=>x==='bulkEvents').length,2)
+      assert.equal(calls.slice(start).includes('renderMonth'),false)
+    }
+    // Start another completion during the first flight, then undo from the
+    // shelf while the second flight is still active. Never replay a request.
+    async function checkRapidCompletion(){
+      const ids=await evaluate(`Array.from(document.querySelectorAll('.agenda article[data-entity=event][data-done=false]'),e=>e.dataset.record).slice(0,2)`)
+      assert.equal(ids.length,2)
+      const start=calls.length
+      const row=id=>'.agenda article[data-record="'+id+'"] .agenda-check'
+      const entry=id=>'.done-grid [data-record="'+id+'"] [role=checkbox]'
+      for(const id of ids){
+        await evaluate(`document.querySelector('${row(id)}').click()`)
+        await until(`!!document.querySelector('${entry(id)}') && document.querySelectorAll('.done-flight').length===1`,2000)
+      }
+      for(const id of ids.reverse()){
+        await evaluate(`document.querySelector('${entry(id)}').click()`)
+        await until(`!!document.querySelector('${row(id)}')&&!document.querySelector('.done-flight')`,2000)
+      }
+      assert.equal(calls.slice(start).filter(m=>m==='bulkEvents').length,4)
       assert.equal(calls.slice(start).includes('renderMonth'),false)
     }
     if(globalView){
@@ -238,6 +263,12 @@ async function one(count){
       }
       if(chat){
         await until("agentListenerCount()===1 && !!document.querySelector('.agent-chat textarea:enabled')")
+        for(const [index,scene] of [[0,'to-day'],[1,'to-chat']]){
+          await evaluate(`document.querySelectorAll('.side-tabs button')[${index}].click()`)
+          await until(`document.documentElement.dataset.scene==='${scene}'&&document.getAnimations().some(a=>a.animationName==='page-enter')`)
+          await until(`!document.documentElement.dataset.scene&&agentListenerCount()===${index}`)
+        }
+        await until("!!document.querySelector('.agent-chat textarea:enabled')")
         await evaluate("window.calendarMutations=0;window.observer=new MutationObserver(rs=>calendarMutations+=rs.length);observer.observe(document.querySelector('.work-center'),{subtree:true,childList:true,characterData:true,attributes:true});true")
         const base=calls.length
         const snapshot=await bridge.request('agentState',{sid:'latest',page:'0'})
@@ -307,17 +338,53 @@ async function one(count){
         await until('!document.documentElement.dataset.scene',2000)
         await press('月历')
         await until("document.getAnimations().some(a=>a.animationName==='page-leave')",2000)
-        await pause(120)
+        const timing=await evaluate(`(()=>{
+          const page=document.getAnimations().find(a=>a.animationName==='page-enter')
+          const slider=document.querySelector('.view-switch .selection-slide')?.getAnimations()[0]
+          return [page?.effect.getTiming().duration,slider?.effect.getTiming().duration,
+            Math.abs(page?.currentTime-slider?.currentTime)]
+        })()`)
+        assert.deepEqual(timing.slice(0,2),[165,660])
+        assert.ok(timing[2]<=34,'page and slider clocks diverged: '+timing[2])
         await press('月度排期')
         assert.ok(await evaluate("parseFloat(document.documentElement.style.getPropertyValue('--page-delay'))<0"))
         await until("!!document.querySelector('.flow-block')&&!document.documentElement.dataset.scene",3000)
         await scene(()=>press('月历'),'page-leave')
         await checkMonthSlide()
+        const titleBox=()=>evaluate(`(()=>{
+          const h=document.querySelector('.month-trigger-btn h1'),s=getComputedStyle(h)
+          return [h.offsetWidth,h.offsetHeight,s.fontSize,s.fontWeight,h.scrollWidth<=h.clientWidth]
+        })()`)
+        const title=await titleBox()
+        assert.ok(title.at(-1))
+        for(const month of ['2026-12','2027-01','2026-08']){
+          await scene(()=>evaluate(`(()=>{
+            const input=document.querySelector('.month-picker')
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'${month}')
+            input.dispatchEvent(new Event('input',{bubbles:true}))
+          })()`),'page-enter')
+          assert.equal(await evaluate("document.querySelector('.month-trigger-btn h1').textContent"),month.slice(0,4)+'年 '+Number(month.slice(5))+'月')
+          assert.deepEqual(await titleBox(),title)
+        }
         await scene(()=>press('时间轴'),'page-enter')
         await scene(()=>press('月度排期'),'page-leave')
+        const left=()=>evaluate("document.querySelector('.cat-toggle-btn').click()")
+        await scene(left,'panel-out')
+        await scene(left,'panel-in')
+        for(const expand of [true,false]){
+          await evaluate("document.querySelector('.memo-head-toggle').click()")
+          await until(`document.querySelector('.memo-panel[data-expanded="${expand}"]')?.getAnimations().length>0`)
+          await until("!document.querySelector('.memo-panel').getAnimations().length")
+        }
         await scene(side,'panel-out')
-        await scene(side,'panel-in')
+        await side()
+        await until("document.getAnimations().some(a=>a.animationName==='panel-in')",2000)
+        await evaluate("document.querySelector('.quick-add-global input').focus()")
+        await send('Input.insertText',{text:'初'})
+        await until('!document.documentElement.dataset.scene',2000)
+        assert.equal(await evaluate("document.querySelector('.quick-add-global input').value"),'初')
         await checkCompletion()
+        if(count===300)await checkRapidCompletion()
         await gesture(true,true);await gesture(true);await gesture(false)
         await until("!document.querySelector('.schedule-ghost')")
         await evaluate('toggleVisible(false)');await until("listenerCount()===0 && !document.querySelector('dialog')")
@@ -401,7 +468,14 @@ async function one(count){
       await until("document.querySelector('main').dataset.theme==='modern'")
       assert.equal(await theme(),'#4d5bce')
       await evaluate("document.querySelector('.window-menu summary').click();document.querySelector('.agenda-toggle').click()")
-      await until("!document.querySelector('.agenda')")
+      await until("!!document.querySelector('.compact-agenda-card[data-folding=true]')")
+      await send('Emulation.setDeviceMetricsOverride',{width:460,height:562,deviceScaleFactor:2,mobile:false})
+      const rail=()=>evaluate("document.querySelector('.compact-agenda-card').getBoundingClientRect().height")
+      const penultimate=await rail()
+      assert.ok(await evaluate("!!document.querySelector('.compact-agenda-body')"))
+      await send('Emulation.setDeviceMetricsOverride',{width:460,height:560,deviceScaleFactor:2,mobile:false})
+      await until("!document.querySelector('.compact-agenda-body')")
+      assert.ok(Math.abs(penultimate-await rail())<=3,'agenda must settle before unmount')
       for(const [density,width] of DENSITIES){
         await setDensity(density)
         await checkSize(width,560)

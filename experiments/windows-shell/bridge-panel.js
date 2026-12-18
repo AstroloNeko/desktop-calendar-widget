@@ -427,6 +427,13 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   async function prepareStartup() {
     if (!bridge.online && !firstConnection) firstConnection = await bridge.start()
     preloadedAppearance = await bridge.request('appearanceState')
+    if(product){
+      preloadedAppearance=await shellSettings.applyInteractionDefaults(preloadedAppearance,async patch=>{
+        const {version}=await bridge.request('settingsState')
+        const result=await bridge.request('saveAppearance',{version,payload:JSON.stringify(patch)})
+        return result.appearance
+      })
+    }
     shellSettings?.seedAppearance?.(preloadedAppearance)
     return preloadedAppearance
   }

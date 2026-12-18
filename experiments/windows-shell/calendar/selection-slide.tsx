@@ -33,6 +33,15 @@ export function SelectionSlide({value}:{value:string|boolean}){
     group.dataset.sliding=''
     const frames=slideFrames(from,el.getBoundingClientRect(),group.getBoundingClientRect())
     const flight=el.animate(frames,{duration,easing})
+    // View snapshots can wait for a projection. Start both surfaces together.
+    const scene=document.documentElement.dataset.scene
+    const paired=scene==='forward'||scene==='back'||scene==='to-chat'||scene==='to-day'
+    const transition=(document as Document & {activeViewTransition?:ViewTransition}).activeViewTransition
+    if(paired&&transition){
+      flight.pause()
+      const start=()=>{if(stop.current===finish)flight.play()}
+      void transition.ready.then(start,start)
+    }
     const finish=()=>{
       if(stop.current!==finish)return
       stop.current=null

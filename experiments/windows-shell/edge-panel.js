@@ -28,7 +28,12 @@ function dock(bounds,display,displays,preferred){
 }
 
 // Native positions must never overshoot the monitor edge. Renderer springs are independent.
-const edgeTiming={slide:200,frame:16,hover:150,leave:500,observe:100}
+const edgeTiming={slide:200,snap:140,hover:150,leave:500,observe:100}
+// Both window motions budget native work inside the frame, without a permanent timer.
+function frameBudget(screen,bounds){
+  const hz=screen.getDisplayMatching(bounds).displayFrequency||60
+  return 1000/Math.min(120,Math.max(60,hz))
+}
 function edgePanel({win,screen,place,active,pinned,allowed,report,motion=()=>false}){
   let anchor,watch,hidden=false,raised=false,blocked=false,dragging=false
   let retryAfter=0,timer,sequence=0,checking=false,disposed=false
@@ -49,18 +54,21 @@ function edgePanel({win,screen,place,active,pinned,allowed,report,motion=()=>fal
   }
   // Only travel into unoccupied desktop space. The normal bounds always
   // remain the docked rectangle, including on quit, resize or mode switch.
-  function animate(opening,done){
+  function animate(opening,done,snapFrom){
     const {bounds:b,side}=anchor
-    const dx=side==='top'?0:side==='left'?-b.width:b.width
-    const dy=side==='top'?-b.height:0
+    const dx=snapFrom?snapFrom.x-b.x:side==='top'?0:side==='left'?-b.width:b.width
+    const dy=snapFrom?snapFrom.y-b.y:side==='top'?-b.height:0
     const end={x:b.x+dx,y:b.y+dy}
-    const obstructed=screen.getAllDisplays().some(({bounds:r})=>
+    const obstructed=!snapFrom&&screen.getAllDisplays().some(({bounds:r})=>
       end.x<r.x+r.width&&end.x+b.width>r.x&&end.y<r.y+r.height&&end.y+b.height>r.y)
     if(obstructed||!motion()){
-      if(opening)win.showInactive()
+      if(snapFrom)place(b)
+      else if(opening)win.showInactive()
       done()
       return
     }
+    const interval=frameBudget(screen,b)
+    const duration=snapFrom?edgeTiming.snap:edgeTiming.slide
     const run=slide={bounds:b,opening,start:Date.now()}
     function step(){
       if(run!==slide)return
@@ -69,12 +77,15 @@ function edgePanel({win,screen,place,active,pinned,allowed,report,motion=()=>fal
           settle()
           return
         }
-        const t=Math.min(1,Math.max(0,(Date.now()-run.start)/edgeTiming.slide))
-        const fraction=opening?(1-t)**3:t**3
+        const now=Date.now()
+        const t=Math.min(1,Math.max(0,(now-run.start)/duration))
+        // Ease at both edges so showInactive and hide do not coincide with peak speed.
+        const distance=t*t*(3-2*t)
+        const fraction=snapFrom?(1-t)**3:opening?1-distance:distance
         const pos={...b,x:b.x+Math.round(dx*fraction),y:b.y+Math.round(dy*fraction)}
         win.setResizable(true)
         try{win.setBounds(pos)}finally{win.setResizable(false)}
-        if(opening&&!win.isVisible())win.showInactive()
+        if(opening&&!snapFrom&&!win.isVisible())win.showInactive()
         const actual=win.getBounds()
         if(t===1||Object.keys(pos).some(k=>pos[k]!==actual[k])){
           if(!opening)done()
@@ -82,7 +93,7 @@ function edgePanel({win,screen,place,active,pinned,allowed,report,motion=()=>fal
           if(opening)done()
           return
         }
-        run.frame=setTimeout(step,edgeTiming.frame)
+        run.frame=setTimeout(step,Math.max(1,Math.floor(interval-(Date.now()-now))))
       }catch(error){fault(error)}
     }
     step()
@@ -153,24 +164,27 @@ function edgePanel({win,screen,place,active,pinned,allowed,report,motion=()=>fal
       timer=setTimeout(()=>{timer=null;void conceal(seq)},edgeTiming.leave)
     }
   }
-  function align(keep=false){
+  function align(keep=false,afterDrag=false){
     const prior=keep?anchor?.side:undefined
     reset(true)
     if(!active()||disposed||win.isDestroyed()||!win.isVisible())return
     const bounds=place(win.getBounds())
     anchor=dock(bounds,screen.getDisplayMatching(bounds),screen.getAllDisplays(),prior)
     if(!anchor)return
-    if(bounds.x!==anchor.bounds.x||bounds.y!==anchor.bounds.y)place(anchor.bounds)
+    if(bounds.x!==anchor.bounds.x||bounds.y!==anchor.bounds.y){
+      if(afterDrag&&usable()&&!blocked)return animate(true,leave,bounds)
+      place(anchor.bounds)
+    }
     leave()
   }
   return {
     align,reset,settle,
     startDrag(){dragging=true;cancel();release()},
-    moved(){if(dragging){dragging=false;align()}},
+    moved(){if(dragging){dragging=false;align(false,true)}},
     protect(value){blocked=value;if(blocked)settle();leave()},
     enter(){if(!hidden&&!slide?.opening)cancel()},leave,
     manualHide(){if(!hidden)reset()},
     dispose(){disposed=true;reset()}
   }
 }
-module.exports={dock,edgePanel}
+module.exports={dock,edgePanel,frameBudget}

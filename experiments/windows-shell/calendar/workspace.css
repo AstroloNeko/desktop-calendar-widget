@@ -200,6 +200,8 @@
 }
 
 .workspace .work-header h1 {
+  /* Keep one snapshot width for both single- and double-digit months. */
+  inline-size: calc(6ch + 2.5em);
   margin: 0;
   font-size: 14px;
   font-weight: 600;
@@ -1449,6 +1451,14 @@
   border-color: var(--border-subtle);
   box-shadow: var(--shadow-card);
   font-weight: 500;
+}
+
+.workspace .side-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
 }
 
 .workspace .side-chat {

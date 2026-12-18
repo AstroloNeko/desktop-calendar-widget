@@ -789,6 +789,10 @@
   min-height: 0;
 }
 
+.compact .compact-agenda-card[data-folding="true"] {
+  max-height: calc(var(--fold-rail) + max(0px, 100vh - 561px) * var(--fold-ratio));
+}
+
 .compact .agenda-header {
   flex: 0 0 auto;
   display: flex;
@@ -1905,8 +1909,9 @@
   min-height: 35px;
 }
 
-.compact:has(> footer.system-footer) .compact-agenda-card:not([data-open="true"]) .agenda-header {
-  padding: 5px 10px;
+/* Keep the rail height stable even when the system footer consumes space. */
+.compact:has(> footer.system-footer) .compact-agenda-card .agenda-header {
+  padding-block: 5px;
 }
 
 .compact:has(> footer.system-footer) .compact-dock {

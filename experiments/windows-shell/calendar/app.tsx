@@ -75,15 +75,30 @@ function App(){
   const agendaOpen=!compact||(prefs?.agenda_open??info?.agendaOpen??true)
   // Retain the content while Main shrinks the viewport; the dock follows its
   // bottom edge. Also settle when the platform cannot deliver a final resize.
+  const agendaCard=useRef<HTMLElement>(null)
   const [holdAgenda,setHoldAgenda]=useState(false)
   useLayoutEffect(()=>{
     if(agendaOpen){setHoldAgenda(true);return}
     const finish=()=>setHoldAgenda(false)
     if(innerHeight<=561||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return}
+    // Capture the actual rail once. The viewport drives the remaining clip,
+    // including when the work area limits the expanded height.
+    const card=agendaCard.current
+    const header=card?.querySelector<HTMLElement>('.agenda-header')
+    if(card&&header){
+      const rail=header.offsetHeight+card.offsetHeight-card.clientHeight
+      card.style.setProperty('--fold-rail',rail+'px')
+      card.style.setProperty('--fold-ratio',String(Math.max(0,card.offsetHeight-rail)/(innerHeight-561)))
+    }
     const resized=()=>{if(innerHeight<=561)finish()}
     const timer=setTimeout(finish,420)
     window.addEventListener('resize',resized)
-    return ()=>{clearTimeout(timer);window.removeEventListener('resize',resized)}
+    return ()=>{
+      clearTimeout(timer)
+      window.removeEventListener('resize',resized)
+      card?.style.removeProperty('--fold-rail')
+      card?.style.removeProperty('--fold-ratio')
+    }
   },[agendaOpen])
   const showAgenda=agendaOpen||holdAgenda
 
@@ -324,7 +339,7 @@ function App(){
 
         {management.overlay}
 
-        <section className="compact-agenda-card" data-open={showAgenda?'true':'false'} data-tab={agendaTab} aria-label="日程与截止列表">
+        <section ref={agendaCard} className="compact-agenda-card" data-folding={!agendaOpen&&holdAgenda} data-open={showAgenda?'true':'false'} data-tab={agendaTab} aria-label="日程与截止列表">
           <div className="agenda-header">
             <div className="agenda-header-main">
               <button

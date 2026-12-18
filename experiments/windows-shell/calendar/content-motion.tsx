@@ -67,23 +67,6 @@ export function useCalendarMotion(root:RefObject<HTMLElement|null>,month:string,
   },[root,date])
 }
 
-export function usePanelMotion(layout:RefObject<HTMLElement|null>,left:boolean){
-  const previous=useRef(left)
-  useLayoutEffect(()=>{
-    const before=previous.current
-    previous.current=left
-    const box=layout.current
-    if(!box||!canMove()||before===left||matchMedia('(max-width:980px)').matches)return
-    const motion=motionGroup(box)
-
-    const center=box.querySelector<HTMLElement>('.work-main')
-    // React commits the final grid immediately. Ease the newly exposed area
-    // without interpolating grid tracks or writing the sidebar preference again.
-    if(center)motion.move(center,left?-2:2,0,false)
-    return motion.stop
-  },[layout,left])
-}
-
 type AgendaProps={date:string;page:number;rows:Row[];children:ReactNode}
 type Snapshot=Map<HTMLElement,number>
 // Capture the old positions before React moves keyed rows. The DOM contains
@@ -142,7 +125,7 @@ export function useSurfaceTransition(mode:Mode,ready:boolean,month:string){
     document.addEventListener('visibilitychange',stop)
     return ()=>{document.removeEventListener('visibilitychange',stop);stop()}
   },[])
-  return (next:Mode|'open'|'close'|{month:string},update:()=>void)=>{
+  return (next:Mode|'open'|'close'|'left-open'|'left-close'|'to-chat'|'to-day'|{month:string},update:()=>void)=>{
     const paging=typeof next==='object'
     if(paging&&(!ready||next.month===month)){update();return}
     // A reversal swaps the two snapshots. Mirror the elapsed time on the
@@ -158,13 +141,14 @@ export function useSurfaceTransition(mode:Mode,ready:boolean,month:string){
     current.current?.skipTransition()
     if(!canMove()||!document.startViewTransition){update();return}
     const root=document.documentElement
-    const panel=next==='open'||next==='close'
-    from.current=panel?null:paging?month:mode
+    const panel=next==='open'||next==='close'||next==='left-open'||next==='left-close'
+    const tab=next==='to-chat'||next==='to-day'
+    from.current=tab?(next==='to-chat'?'to-day':'to-chat'):panel?null:paging?month:mode
     root.style.setProperty('--page-delay',delay+'ms')
-    root.dataset.scene=panel?next:paging?(next.month>month?'month-next':'month-prev')
+    root.dataset.scene=panel||tab?next:paging?(next.month>month?'month-next':'month-prev')
       :order[next]>order[mode]?'forward':'back'
     const transition=document.startViewTransition(()=>{
-      if(panel||current.current!==transition){flushSync(update);return}
+      if(panel||tab||current.current!==transition){flushSync(update);return}
       return new Promise<void>(resolve=>{
         const finish=()=>{clearTimeout(timer);resume.current=null;resolve()}
         const timer=window.setTimeout(finish,200)

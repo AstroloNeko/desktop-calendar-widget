@@ -1,4 +1,5 @@
-import {useEffect, useSyncExternalStore, useState} from 'react'
+import {motionMs} from './motion'
+import {Component, createRef, type ReactNode, useEffect, useSyncExternalStore, useState} from 'react'
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
@@ -62,6 +63,45 @@ export function getMemoStatusLabel(snap: MemoSnapshot): string {
       return '保存异常'
     default:
       return ''
+  }
+}
+
+// Capture geometry only when the controller actually commits the fold (after
+// a possible draft flush). No second copy of the editor or its subscriptions.
+class MemoSurface extends Component<{
+  expanded:boolean; variant:'sidebar'|'popover'; status:string; children:ReactNode
+}> {
+  private host=createRef<HTMLElement>()
+  private flight?:Animation
+  private stop=()=>{
+    this.flight?.cancel()
+    this.flight=undefined
+    document.removeEventListener('visibilitychange',this.stop)
+  }
+  getSnapshotBeforeUpdate(prev:Readonly<typeof this.props>){
+    if(prev.expanded===this.props.expanded||this.props.variant!=='sidebar')return null
+    return this.host.current?.getBoundingClientRect().height??null
+  }
+  componentDidUpdate(_prev:Readonly<typeof this.props>,_state:unknown,from:number|null){
+    if(from===null)return
+    this.stop()
+    const panel=this.host.current
+    if(!from||!panel?.animate||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+    const to=panel.getBoundingClientRect().height
+    const duration=motionMs(getComputedStyle(panel).getPropertyValue('--motion-release'))
+    if(!duration||!to||Math.abs(to-from)<1)return
+    const size=(h:number)=>({minHeight:h+'px',maxHeight:h+'px',overflow:'clip'})
+    this.flight=panel.animate([size(from),size(to)],{duration,easing:getComputedStyle(panel).getPropertyValue('--scene-ease').trim()||'ease-out'})
+    document.addEventListener('visibilitychange',this.stop)
+    this.flight.onfinish=this.stop
+  }
+  componentWillUnmount(){this.stop()}
+  render(){
+    const {variant,expanded,status,children}=this.props
+    return <section ref={this.host} className="memo-panel" data-variant={variant}
+      data-expanded={String(expanded)} data-status={status} aria-label="快捷备忘录">
+      {children}
+    </section>
   }
 }
 
@@ -139,13 +179,7 @@ export function QuickMemoPanel({
   }
 
   return (
-    <section
-      className="memo-panel"
-      data-variant={variant}
-      data-expanded={expanded ? 'true' : 'false'}
-      data-status={snap.saveStatus}
-      aria-label="快捷备忘录"
-    >
+    <MemoSurface variant={variant} expanded={expanded} status={snap.saveStatus}>
       <div className="memo-head">
         {variant === 'sidebar' ? (
           <button
@@ -426,6 +460,6 @@ export function QuickMemoPanel({
           )}
         </div>
       )}
-    </section>
+    </MemoSurface>
   )
 }

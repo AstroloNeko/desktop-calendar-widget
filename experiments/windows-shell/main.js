@@ -157,6 +157,9 @@ let agendaMotion
 function animateAgenda(win,from,to){
   const prefs=require('electron').systemPreferences?.getAnimationSettings?.()
   if(!prefs?.shouldRenderRichAnimation||prefs.prefersReducedMotion||!win.isVisible()||win.isMinimized())return false
+  // Waiting a full 16 ms *after* setBounds cost ~31 ms per step on
+  // Windows. Budget the work inside each tick, never replay missed frames.
+  const interval=require('./edge-panel').frameBudget(screen,from)
   const start=Date.now(),duration=320
   let timer
   const state={
@@ -170,7 +173,8 @@ function animateAgenda(win,from,to){
   }
   const tick=()=>{
     if(win.isDestroyed()){state.cancel();return}
-    const t=Math.max(0,(Date.now()-start)/duration)
+    const now=Date.now()
+    const t=Math.max(0,(now-start)/duration)
     if(t>=1||closing||!win.isVisible()){state.finish();return}
     // Always interpolate from the same DIP endpoints, never a rounded frame.
     const ease=1-(1-t)**3
@@ -179,10 +183,10 @@ function animateAgenda(win,from,to){
     const y=lerp(from.y,to.y)
     if(height===to.height&&y===to.y){state.finish();return}
     setCompactBounds(win,{...to,height,y})
-    timer=setTimeout(tick,16)
+    timer=setTimeout(tick,Math.max(1,Math.floor(interval-(Date.now()-now))))
   }
   agendaMotion=state
-  timer=setTimeout(tick,16)
+  timer=setTimeout(tick,Math.floor(interval))
   return true
 }
 function resizeCompact(win, expanded, position, densityOverride, animate=false) {
@@ -252,6 +256,7 @@ const trayBadge = require('./tray-badge').createTrayBadgeController({
   fallbackImage: () => nativeImage.createFromPath(process.execPath),
 })
 const shellSettings={
+  applyInteractionDefaults,
   windowControls,
   startUpdate,
   installUpdate,
@@ -316,16 +321,42 @@ const shellSettings={
   }
 }
 const compactSettings = path.join(root,'compact-window.json')
-let geometry = {}
+let geometry = {}, readableGeometry=true
 if (compactClient) {
   try {
     const saved = JSON.parse(fs.readFileSync(compactSettings,'utf8'))
-    if (saved && typeof saved==='object') geometry=saved
-  } catch { /* First launch or unreadable window preferences. */ }
+    if (saved && typeof saved==='object'&&!Array.isArray(saved)) geometry=saved
+    else readableGeometry=false
+  } catch (error) { readableGeometry=error.code==='ENOENT' }
   if (geometry.pinned === true) pinned.add('compact')
   if (geometry.global?.pinned===true) pinned.add('global')
   edgeMode=geometry.edgeMode===true
   autoLower=!edgeMode&&geometry.autoLower !== false
+}
+// One device-local rollout, never repeated by a reconnect, restore or patch.
+async function applyInteractionDefaults(prefs,save){
+  if(!product||entrySmoke||geometry.interaction017===true)return prefs
+  if(!readableGeometry){
+    log('interaction-defaults-skipped',{reason:'unreadable-window-preferences'})
+    return prefs
+  }
+  const defaults={theme:'slate',compact_density:'compact',appearance_mode:'light',material:'frosted'}
+  const matches=p=>Object.entries(defaults).every(([key,value])=>p[key]===value)
+  const next={...geometry,edgeMode:true,autoLower:false,interaction017:true}
+  // Stage first. Publish the marker only after the normal settings transaction.
+  const staged=compactSettings+'.tmp'
+  try{
+    fs.writeFileSync(staged,JSON.stringify(next))
+    if(!matches(prefs))prefs=await save(defaults)
+    if(!matches(prefs))throw Error('appearance_mismatch')
+    fs.renameSync(staged,compactSettings)
+  }catch{
+    throw Error('interaction_defaults_failed')
+  }
+  geometry=next
+  edgeMode=true
+  autoLower=false
+  return prefs
 }
 function storedSize(value, fallback, min, max) {
   return Number.isInteger(value) && value>=min && value<=max ? value : fallback
@@ -565,6 +596,7 @@ async function start() {
       catch(error) {
         if(error.message==='migration_cancelled'){app.quit();return}
         const reason={
+          interaction_defaults_failed:'未能保存新版窗口偏好，请检查应用配置目录的写入权限和磁盘空间后重试。',
           directory_busy:'档案正在使用，请先退出其他实例。',
           source_changed:'原 JSON 在确认后发生变化，请重新核对。',
           invalid_source:'旧 JSON 未通过校验，请保留原件并核对数据。'

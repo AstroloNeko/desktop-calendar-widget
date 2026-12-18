@@ -112,3 +112,22 @@ test('interrupt slide and dispose during reveal always restore on-screen locked 
   assert.equal(f.resizable,false)
   assert.equal(f.top,false)
 })
+
+test('drag snap approaches the edge without overshooting and cancels on a new drag',async t=>{
+  const f=fixture(t)
+  f.animate=true
+  f.point={x:-800,y:35}
+  f.edge.startDrag();f.edge.moved()
+  await f.tick(48)
+  assert.ok(f.bounds.y>0&&f.bounds.y<normal.y)
+  f.edge.startDrag()
+  f.bounds={...normal,y:100}
+  f.edge.moved()
+  await f.tick(600)
+  assert.equal(f.bounds.y,100)
+  assert.equal(f.resizable,false)
+  assert.ok(f.visible)
+  f.animate=false
+  f.edge.startDrag();f.bounds=normal;f.edge.moved()
+  assert.equal(f.bounds.y,0)
+})

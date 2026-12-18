@@ -1,6 +1,6 @@
 import {CompletedShelf,useCompleted} from './completed'
 import {SelectionSlide} from './selection-slide'
-import {useCalendarMotion,usePanelMotion,useSurfaceTransition} from './content-motion'
+import {useCalendarMotion,useSurfaceTransition} from './content-motion'
 import {lazy,Suspense,useCallback,useEffect,useMemo,useReducer,useRef,useState,type CSSProperties,type PointerEvent as ReactPointerEvent} from 'react'
 import {useManagement} from './management'
 import {Day,Agenda} from './calendar-components'
@@ -152,7 +152,6 @@ export default function Workspace(){
   const displayed=m&&view.date.slice(0,7)===month&&(mode==='calendar'||schedule)
   useCalendarMotion(management.root,displayed?month:'',date,mode,page)
   const transition=useSurfaceTransition(mode,!!displayed,month)
-  usePanelMotion(layout,catOpen)
   useEffect(()=>{
     let active=true
     if(!connected||!settings||mode==='calendar')return
@@ -176,6 +175,9 @@ export default function Workspace(){
   },[])
   const pick=useCallback((item:Item,day:string)=>{choose(day);select(item.id);open(true)},[choose])
   const inspectRow=useCallback((r:Row)=>select(r.id),[])
+  const switchSide=(value:boolean)=>{
+    if(value!==chat)transition(value?'to-chat':'to-day',()=>showChat(value))
+  }
   const navigate=(day:string)=>transition({month:day.slice(0,7)},()=>{
     choose(day);locate('');setMonth(day.slice(0,7));sessionStorage.setItem('global.month',day.slice(0,7));setPage(0)
   })
@@ -343,7 +345,7 @@ export default function Workspace(){
           title={catOpen?'收起分类栏':'展开分类栏'}
           onClick={()=>{
             if(catOpen)void memoController?.flushNow()
-            setCatOpen(v=>!v)
+            transition(catOpen?'left-close':'left-open',()=>setCatOpen(v=>!v))
           }}
         ><SidebarLeftIcon size={15}/></button>
         <details ref={catDropRef} className="cat-dropdown">
@@ -593,10 +595,11 @@ export default function Workspace(){
           onKeyDown={e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();finishWidth(width+(e.key==='ArrowLeft'?10:-10))}}}
         />
         <nav className="side-tabs" aria-label="侧栏视图">
-          <button type="button" aria-pressed={!chat} onClick={()=>showChat(false)}>日程详情</button>
-          <button type="button" aria-pressed={chat} onClick={()=>showChat(true)}>AI 助理</button>
+          <button type="button" aria-pressed={!chat} onClick={()=>switchSide(false)}>日程详情</button>
+          <button type="button" aria-pressed={chat} onClick={()=>switchSide(true)}>AI 助理</button>
           <SelectionSlide value={chat}/>
         </nav>
+        <div className="side-page">
         {chat
           ? <div className="side-chat"><Suspense fallback={<p className="side-loading">正在打开助理…</p>}><Chat/></Suspense></div>
           : <>
@@ -654,6 +657,7 @@ export default function Workspace(){
                 onManageCategories={()=>management.open('categories')}
               />
             </>}
+        </div>
       </aside>}
     </div>
   </main>

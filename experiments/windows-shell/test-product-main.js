@@ -6,7 +6,7 @@ const path = require('node:path')
 const vm = require('node:vm')
 
 // Run the actual Main script without Electron, native handles, file writes or child processes.
-function shell() {
+function shell(savedGeometry='{}') {
   const calls = []
   const app = Object.assign(new EventEmitter(), {
     isPackaged:true, setName(){}, setPath(){}, requestSingleInstanceLock:()=>true,
@@ -22,12 +22,13 @@ function shell() {
   let child
   const modules = {
     electron, './package.json':{main:'product-main.js'},
-    'node:path':path,'node:fs':{mkdirSync(){},readFileSync:()=>'{}',appendFileSync(){}},
+    'node:path':path,'node:fs':{mkdirSync(){},readFileSync:()=>savedGeometry,appendFileSync(){}},
     'node:child_process':{spawn:(file,args)=>{
       calls.push({file,args})
       child=Object.assign(new EventEmitter(),{unref(){}})
       return child
     }},
+    './edge-panel':require('./edge-panel'),
     './shortcut-bindings':require('./shortcut-bindings'),
     './tray-badge':{createTrayBadgeController:()=>({initialIcon(){},attachTray(){}})},
     './instance-guard':{reserveApplication:async()=>{throw Error('installer active')}}
@@ -532,15 +533,20 @@ test('edge dock and settle use agenda preference, never rounded height as open f
 
 test('agenda motion interpolates canonical DIP bounds and reverses with the window locked',()=>{
   const {ctx,run,modules}=shell()
-  let time=0,frame,locked=true,reduce=false
+  let time=0,frame,delay,locked=true,reduce=false
+  const display=modules.electron.screen.getDisplayMatching()
+  modules.electron.screen.getDisplayMatching=()=>({...display,displayFrequency:120})
   let bounds={x:-500,y:60,width:372,height:560}
   modules.electron.systemPreferences={getAnimationSettings:()=>({shouldRenderRichAnimation:true,prefersReducedMotion:reduce})}
-  Object.assign(ctx,{Date:{now:()=>time},setTimeout:fn=>{frame=fn;return 1},clearTimeout:()=>{frame=null},
+  Object.assign(ctx,{Date:{now:()=>time},setTimeout:(fn,ms)=>{frame=fn;delay=ms;return 1},clearTimeout:()=>{frame=null},
     win:{isVisible:()=>true,isMinimized:()=>false,isDestroyed:()=>false,getBounds:()=>({...bounds}),
-      setResizable:b=>{locked=!b},setBounds:b=>{assert.ok(!locked);bounds={...b}}}})
+      setResizable:b=>{locked=!b},setBounds:b=>{assert.ok(!locked);bounds={...b};time+=3}}})
   const fold=expanded=>run('resizeCompact(win,'+expanded+',undefined,undefined,true)')
   const step=ms=>{time+=ms;frame();assert.ok(locked);assert.ok(bounds.y+bounds.height<=620)}
-  fold(true);step(80)
+  fold(true)
+  assert.equal(delay,8)
+  step(80)
+  assert.equal(delay,5)
   assert.ok(bounds.height>560&&bounds.height<620)
   fold(false);step(330)
   assert.equal(bounds.height,560)
@@ -551,4 +557,89 @@ test('agenda motion interpolates canonical DIP bounds and reverses with the wind
   assert.equal(frame,null)
   assert.equal(bounds.height,560)
   assert.ok(locked)
+})
+
+test('0.17 rollout is once per product profile, independent of subsequent preferences',async()=>{
+  const old={theme:'modern',appearance_mode:'dark',compact_density:'spacious',material:'solid',
+    opacity:.75,agenda_open:false,window_mode:'pinned'}
+  const initial={theme:'slate',appearance_mode:'light',compact_density:'compact',material:'frosted'}
+  for(const fresh of [true,false]){
+    let disk=fresh?null:{autoLower:true,positionLocked:true,x:35,global:{x:83},pinned:true}
+    let staged,writes=0
+    function launch(){
+      const env=shell(JSON.stringify(disk||{}))
+      Object.assign(env.modules['node:fs'],{writeFileSync:(_,s)=>{staged=JSON.parse(s)},renameSync:()=>{disk=staged}})
+      return env
+    }
+    const first=launch()
+    const before=disk
+    const seed=first.run('shellSettings.applyInteractionDefaults')
+    const result=await seed(fresh?initial:old,async patch=>{
+      assert.deepEqual({...patch},initial)
+      assert.equal(disk,before)
+      writes++
+      return {...old,...patch}
+    })
+    assert.equal(writes,fresh?0:1)
+    assert.deepEqual(result,fresh?initial:{...old,...initial})
+    assert.equal(first.run('controlsState().behavior'),'edge')
+    if(!fresh){
+      assert.equal(first.run('controlsState().locked'),true)
+      assert.equal(first.run("pinned.has('compact')"),true)
+      assert.equal(disk.x,35)
+      assert.deepEqual(disk.global,{x:83})
+    }
+    first.ctx.win={isDestroyed:()=>false,isVisible:()=>false,webContents:{send(){}}}
+    first.run("wins.set('compact',win);setBehavior('normal',false)")
+    const again=launch()
+    assert.equal(await again.run('shellSettings.applyInteractionDefaults')(old,assert.fail),old)
+    assert.equal(again.run('controlsState().behavior'),'normal')
+  }
+})
+
+test('unreadable window file and failed settings transaction never publish rollout marker',async()=>{
+  const bad=shell('{')
+  const prefs={theme:'modern'}
+  assert.equal(await bad.run('applyInteractionDefaults')(prefs,assert.fail),prefs)
+  const {modules,run}=shell()
+  let published=false
+  Object.assign(modules['node:fs'],{writeFileSync(){},renameSync(){published=true}})
+  await assert.rejects(run('applyInteractionDefaults')(prefs,async()=>{throw Error('stale')}),/interaction_defaults_failed/)
+  assert.equal(published,false)
+  assert.equal(run('edgeMode'),false)
+})
+
+test('pointer exit during a docked fold hides only after the rail has settled',t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout']})
+  const {ctx,modules,run}=shell()
+  const area={x:0,y:0,width:1440,height:810}
+  const display={bounds:area,workArea:area,id:1,displayFrequency:120}
+  let point={x:1200,y:720},bounds={x:1068,y:0,width:372,height:756}
+  let visible=true,locked=true
+  modules.electron.systemPreferences={getAnimationSettings:()=>({shouldRenderRichAnimation:true})}
+  Object.assign(modules.electron.screen,{getDisplayMatching:()=>display,getDisplayNearestPoint:()=>display,
+    getAllDisplays:()=>[display],getCursorScreenPoint:()=>point})
+  Object.assign(ctx,{Date,setTimeout,clearTimeout,win:{
+    isVisible:()=>visible,isMinimized:()=>false,isDestroyed:()=>false,getBounds:()=>({...bounds}),
+    setResizable:b=>{locked=!b},setBounds:b=>{assert.ok(!locked);bounds={...b}},
+    hide:()=>{visible=false},showInactive:()=>{visible=true}
+  }})
+  run("tray={};ready=true;edgeMode=true;appearance={agenda_open:true};initEdge(win)")
+  t.after(()=>run('edge.dispose()'))
+  run("appearance.agenda_open=false;resizeCompact(win,false,undefined,undefined,true)")
+  t.mock.timers.tick(90)
+  assert.ok(bounds.height<756&&bounds.height>560)
+  point={x:100,y:600}
+  run('edge.leave()')
+  t.mock.timers.tick(260)
+  assert.equal(bounds.height,560)
+  assert.ok(locked&&visible)
+  t.mock.timers.tick(499)
+  assert.ok(visible)
+  t.mock.timers.tick(1)
+  t.mock.timers.tick(220)
+  assert.ok(!visible&&locked)
+  run('edge.reset(true)')
+  assert.ok(visible)
+  assert.deepEqual(bounds,{x:1068,y:0,width:372,height:560})
 })
