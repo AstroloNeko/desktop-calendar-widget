@@ -12,7 +12,7 @@
 | v0.16.0 · Experience Revolution | 基础架构收敛、视觉系统、快录、备忘录、天气与 Frosted | [已发布](docs/releases/v0.16.0.md) |
 | v0.16.1 · Open Integration | 统一结构化业务接口、官方 MCP Server、CLI 与 Agent 解耦 | [已发布](docs/releases/v0.16.1.md) |
 | 其他 v0.16.x · Stabilization | 真实反馈、稳定性与安全修复 | 按需维护 |
-| v0.17.0 · Interaction Evolution | 窗口行为、边缘面板、弹性动效、Agent 操作审批与日常体验优化 | [IE-8 RC 待最终人工验收](docs/development/ie8-acceptance.md) |
+| v0.17.0 · Interaction Evolution | 窗口行为、边缘面板、弹性动效、Agent 操作审批与日常体验优化 | [IE-8 GO · 已发布](docs/development/ie8-acceptance.md) |
 | v0.18.0 · Time Evolution | 精确时段管理 | 独立发布规划 |
 | v0.19.0 · Connectivity | 第三方日历双向同步 | 独立发布规划 |
 | v1.0.0 · Intelligence | 智能排期与产品成熟化 | 独立发布规划 |
@@ -130,7 +130,7 @@ v0.16.0 的[视觉精修、M3.5](docs/development/v0.16.0-plan.md)、L3、打包
 
 IE-7D 产品负责人验收通过。Slate Frosted 浅深色参数已分别固化，材质实验台已移除。后续按反馈恢复 Compact 固定六周，非本月日期沿用原有淡色文字，不单独铺底。切月、快速反向和隐藏驻留的[实测记录与限制](PROJECT_STATE.md#ie-7d)留作 IE-8 联合验收参考。
 
-IE-7C 已对齐 Global 两组页面切换与滑块首次到位时机，保留原弹簧。已补测连续勾选、收纳中恢复、侧栏切换首字、折叠与贴边联动。调速体验已获认可，发行包验收留在 IE-8。
+IE-7C 已对齐 Global 两组页面切换与滑块首次到位时机，保留原弹簧。已补测连续勾选、收纳中恢复、侧栏切换首字、折叠与贴边联动。调速体验已获认可，发行包已通过 IE-8 验收。
 
 IE-7A 已对照 Solid / Frosted 的页面回调、原生尺寸事件及 GPU 粗采。IE-7B 已调整 Compact 折叠调度、Global 左栏和月份标题，保留已选弹簧参数。切月首帧等待及偶发长停顿仍需区分，证据与限制见 [项目状态](PROJECT_STATE.md)。
 

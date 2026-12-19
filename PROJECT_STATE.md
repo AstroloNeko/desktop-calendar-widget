@@ -1,10 +1,10 @@
 # Desktop Calendar 项目状态
 
-当前正式版为 [v0.16.1](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.16.1)，上一正式版为 v0.16.0。
+当前正式版为 [v0.17.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.17.0)，上一正式版为 v0.16.1。
 
-## IE-8 · 2026-12-19 · v0.17.0 RC 待最终人工验收
+## IE-8 · 2026-12-19 · v0.17.0 Interaction Evolution · GO
 
-本地冻结 71d6ab5，替代 0bd1025。用户反馈的上沿白屏及桌面拒绝唤回已复现，修复副本实测通过。新包 L3 1304 项、Shell 56 项、Helper 10 项和 v0.16.1 隔离升级通过。最终 RC 真实鼠标复验通过。上沿展开态自然失焦后普通窗 2 次、最大化 1 次、桌面 3 次均无须点击即可显示，测试全屏窗前台时未唤出。详见[候选包、证据与人工清单](docs/development/ie8-acceptance.md)。未推送或发布。下列状态为历史记录。
+本地冻结 71d6ab5，替代 0bd1025。用户反馈的上沿白屏及桌面拒绝唤回已复现，修复副本实测通过。新包 L3 1304 项、Shell 56 项、Helper 10 项和 v0.16.1 隔离升级通过。最终 RC 真实鼠标复验通过。上沿展开态自然失焦后普通窗 2 次、最大化 1 次、桌面 3 次均无须点击即可显示，测试全屏窗前台时未唤出。详见[候选包、证据与人工清单](docs/development/ie8-acceptance.md)。产品负责人最终实测通过，授权原包发布。下列状态为历史记录。
 
 ## OI-6 · 2026-12-16 · GO
 

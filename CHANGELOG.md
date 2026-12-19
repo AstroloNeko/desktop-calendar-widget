@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.17.0 — Interaction Evolution — RC
+## v0.17.0 — Interaction Evolution — 2026-12-19
 
 - Compact 可选边缘吸附、普通窗口和桌面挂件，设置中心与托盘共享自启控制。
 - 月历、排期、侧栏和事项完成增加连贯的动效，支持减少动态效果。Compact 固定六周，弱化跨月日期。
