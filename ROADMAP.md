@@ -126,7 +126,9 @@ v0.16.0 的[视觉精修、M3.5](docs/development/v0.16.0-plan.md)、L3、打包
 
 **实施进度**。IE-0 确认原生框只能平铺目标和补丁 JSON。IE-6 已完成 Python 候选差异投影与专用审批窗口的离线验证，见 [项目状态](PROJECT_STATE.md)。可信边界限于 Main 管理的单次窗口及私有通道。旧后端保留原生框。实际 Electron 权限、交互与高 DPI 体验待验收。
 
-### IE-7 · Experience Refinement · 体验优化（C 定向验证通过）
+### IE-7 · Experience Refinement · 体验优化（IE-7D GO）
+
+IE-7D 产品负责人验收通过。Slate Frosted 浅深色参数已分别固化，材质实验台已移除。Compact 仅展示覆盖当月的 4–6 周，保留固定月历高度。切月、快速反向和隐藏驻留的[实测记录与限制](PROJECT_STATE.md#ie-7d)留作 IE-8 联合验收参考。
 
 IE-7C 已对齐 Global 两组页面切换与滑块首次到位时机，保留原弹簧。已补测连续勾选、收纳中恢复、侧栏切换首字、折叠与贴边联动。调速体验已获认可，发行包验收留在 IE-8。
 

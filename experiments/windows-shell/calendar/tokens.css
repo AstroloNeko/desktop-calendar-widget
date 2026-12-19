@@ -577,23 +577,23 @@
 }
 
 [data-theme="slate"][data-color-mode="light"][data-material="frosted"] {
-  --material-shell-alpha: 76%;
-  --material-surface-alpha: 72%;
+  --material-shell-alpha: 34.2%;
+  --material-surface-alpha: 57.6%;
   --material-specular-border: rgba(255, 255, 255, 0.84);
   --material-inner-highlight: inset 0 1px 0 0 rgba(255, 255, 255, 0.92), inset 1px 0 0 0 rgba(255, 255, 255, 0.65);
-  --frosted-window-border: rgba(255, 255, 255, 0.84);
-  --frosted-chrome: color-mix(in srgb, var(--surface-header) 34%, transparent);
-  --frosted-sidebar: color-mix(in srgb, var(--surface-sidebar) 26%, transparent);
-  --frosted-canvas: color-mix(in srgb, var(--surface-canvas) 62%, transparent);
-  --frosted-canvas-dim: color-mix(in srgb, var(--surface-canvas-dim) 46%, transparent);
+  --frosted-window-border: rgba(255, 255, 255, 0.966);
+  --frosted-chrome: rgba(244, 247, 250, 0.255);
+  --frosted-sidebar: rgba(241, 245, 249, 0.247);
+  --frosted-canvas: rgba(255, 255, 255, 0.558);
+  --frosted-canvas-dim: rgba(244, 247, 250, 0.414);
   --frosted-sticky: var(--surface-canvas-dim);
   --frosted-sticky-panel: var(--surface-panel);
-  --frosted-card: color-mix(in srgb, var(--surface-card) 72%, transparent);
+  --frosted-card: rgba(255, 255, 255, 0.576);
   --frosted-card-hover: color-mix(in srgb, var(--surface-card) 88%, transparent);
-  --frosted-card-border: color-mix(in srgb, rgba(255, 255, 255, 0.86) 68%, rgba(15, 23, 42, 0.14));
-  --frosted-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 4px rgba(15, 23, 42, 0.06);
-  --frosted-chrome-border: rgba(15, 23, 42, 0.09);
-  --frosted-grid-border: rgba(15, 23, 42, 0.08);
+  --frosted-card-border: rgba(237.92249, 238.49174, 239.84371, 0.72404);
+  --frosted-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.966), 0 1px 4px rgba(15, 23, 42, 0.063);
+  --frosted-chrome-border: rgba(15, 23, 42, 0.1035);
+  --frosted-grid-border: rgba(15, 23, 42, 0.092);
   --frosted-control: color-mix(in srgb, var(--surface-card) 74%, transparent);
   --frosted-control-subtle: rgba(255, 255, 255, 0.42);
   --frosted-input: color-mix(in srgb, var(--surface-input) 80%, transparent);
@@ -601,8 +601,16 @@
   --frosted-pressed: color-mix(in srgb, var(--state-pressed) 82%, transparent);
   --frosted-selected: color-mix(in srgb, var(--state-selected) 88%, transparent);
   --frosted-weekend: rgba(15, 23, 42, 0.035);
-  --frosted-outside: rgba(15, 23, 42, 0.045);
+  --frosted-outside: rgba(100, 116, 139, 0.16);
   --frosted-today: color-mix(in srgb, var(--bg-today-col) 72%, transparent);
+  --surface-shell-effective: rgb(241 245 249 / var(--material-shell-alpha));
+  --surface-panel-effective: rgb(248 250 252 / var(--material-surface-alpha));
+  --surface-card-effective: rgb(255 255 255 / var(--material-surface-alpha));
+  --text-muted: #485970;
+  --text-done: #586a80;
+  --ddl-overdue-fg: #a31121;
+  --frosted-hint: #36465c;
+  --frosted-filter-active: rgba(218, 226, 255, 0.68);
 }
 
 [data-theme="modern"][data-color-mode="dark"][data-material="frosted"] {
@@ -635,23 +643,23 @@
 }
 
 [data-theme="slate"][data-color-mode="dark"][data-material="frosted"] {
-  --material-shell-alpha: 80%;
-  --material-surface-alpha: 64%;
+  --material-shell-alpha: 36%;
+  --material-surface-alpha: 51.2%;
   --material-specular-border: rgba(203, 213, 225, 0.22);
   --material-inner-highlight: inset 0 1px 0 0 rgba(226, 232, 240, 0.16), inset 1px 0 0 0 rgba(226, 232, 240, 0.09);
-  --frosted-window-border: rgba(203, 213, 225, 0.22);
-  --frosted-chrome: color-mix(in srgb, var(--surface-header) 38%, transparent);
-  --frosted-sidebar: color-mix(in srgb, var(--surface-sidebar) 34%, transparent);
-  --frosted-canvas: color-mix(in srgb, var(--surface-canvas) 60%, transparent);
-  --frosted-canvas-dim: color-mix(in srgb, var(--surface-canvas-dim) 48%, transparent);
+  --frosted-window-border: rgba(203, 213, 225, 0.253);
+  --frosted-chrome: rgba(20, 28, 43, 0.285);
+  --frosted-sidebar: rgba(20, 28, 43, 0.323);
+  --frosted-canvas: rgba(25, 34, 51, 0.54);
+  --frosted-canvas-dim: rgba(22, 30, 46, 0.432);
   --frosted-sticky: var(--surface-canvas-dim);
   --frosted-sticky-panel: var(--surface-panel);
-  --frosted-card: color-mix(in srgb, var(--surface-card) 64%, transparent);
+  --frosted-card: rgba(25, 34, 51, 0.512);
   --frosted-card-hover: color-mix(in srgb, var(--surface-card-hover) 78%, transparent);
-  --frosted-card-border: rgba(203, 213, 225, 0.16);
-  --frosted-card-shadow: inset 0 1px 0 rgba(226, 232, 240, 0.10), 0 2px 10px rgba(2, 6, 23, 0.38);
-  --frosted-chrome-border: rgba(203, 213, 225, 0.14);
-  --frosted-grid-border: rgba(203, 213, 225, 0.11);
+  --frosted-card-border: rgba(203, 213, 225, 0.184);
+  --frosted-card-shadow: inset 0 1px 0 rgba(226, 232, 240, 0.105), 0 2px 10px rgba(2, 6, 23, 0.399);
+  --frosted-chrome-border: rgba(203, 213, 225, 0.161);
+  --frosted-grid-border: rgba(203, 213, 225, 0.1265);
   --frosted-control: color-mix(in srgb, var(--surface-secondary) 68%, transparent);
   --frosted-control-subtle: rgba(15, 23, 42, 0.36);
   --frosted-input: color-mix(in srgb, var(--surface-input) 74%, transparent);
@@ -659,8 +667,20 @@
   --frosted-pressed: color-mix(in srgb, var(--state-pressed) 84%, transparent);
   --frosted-selected: color-mix(in srgb, var(--state-selected) 86%, transparent);
   --frosted-weekend: rgba(203, 213, 225, 0.045);
-  --frosted-outside: rgba(2, 6, 23, 0.18);
+  --frosted-outside: rgba(148, 163, 184, 0.125);
   --frosted-today: color-mix(in srgb, var(--bg-today-col) 74%, transparent);
+  --surface-shell-effective: rgb(20 28 43 / var(--material-shell-alpha));
+  --surface-panel-effective: rgb(22 30 46 / var(--material-surface-alpha));
+  --surface-card-effective: rgb(25 34 51 / var(--material-surface-alpha));
+  --text-muted: #afbdd1;
+  --text-done: #a2b2c8;
+  --ddl-overdue-fg: #ffb5be;
+  --frosted-hint: #dce5f1;
+  --frosted-filter-active: rgba(42, 60, 103, 0.68);
+}
+
+[data-theme="slate"][data-material="frosted"].compact .deadline-row[data-tier="overdue"] {
+  --ddl-fg: var(--ddl-overdue-fg);
 }
 
 @media (prefers-reduced-motion: reduce) {

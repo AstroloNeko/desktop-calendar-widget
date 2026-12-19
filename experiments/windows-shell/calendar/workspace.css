@@ -990,6 +990,10 @@
   --frosted-outside: color-mix(in srgb, var(--bg-outside-col) 90%, transparent);
 }
 
+.workspace[data-theme="slate"][data-material="frosted"] :is(.grid, section.flow) {
+  --frosted-outside: inherit;
+}
+
 .workspace .grid > label[data-weekend="true"] {
   background: var(--bg-weekend-col);
   color: var(--weekend-fg);
@@ -1801,6 +1805,20 @@
   border-color: var(--habit-border);
 }
 
+.workspace[data-theme="slate"][data-material="frosted"] .agenda .kind-habit {
+  flex: none;
+  min-width: max-content;
+}
+
+.workspace[data-theme="slate"][data-material="frosted"] .agenda article[data-kind="habit"] .agenda-main {
+  flex-basis: 0;
+}
+
+.workspace[data-theme="slate"][data-material="frosted"] .agenda article[data-kind="habit"] .agenda-title-btn {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
 .workspace .kind-todo {
   background: var(--todo-bg);
   color: var(--todo-fg);
@@ -2286,10 +2304,28 @@
 }
 
 [data-theme="slate"][data-color-mode][data-material="frosted"].workspace .day .summary {
-  background: color-mix(in srgb, var(--item-color, var(--accent)) var(--block-tint-mix, 12%), var(--frosted-card-hover));
+  background: color-mix(in srgb, color-mix(in srgb, var(--item-color, var(--accent)) var(--block-tint-mix), var(--surface-card)) 80%, transparent);
   border-top-color: transparent;
   border-right-color: transparent;
   border-bottom-color: transparent;
+}
+
+/* Tint only the fill. Keep the text, category stripe and interaction states intact. */
+[data-theme="slate"][data-material="frosted"].workspace .work-center section.flow .flow-block:where(:not(:hover, [aria-pressed="true"], [data-done="true"])) {
+  background-color: color-mix(in srgb, color-mix(in srgb, var(--item-color, var(--accent)) var(--block-tint-mix), var(--surface-canvas)) 80%, transparent);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .cat-quick-btn:not(:hover) {
+  background: var(--frosted-card);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .cat-quick-btn[aria-pressed="true"] {
+  background: var(--frosted-filter-active);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .cat-manage-btn:not(:hover),
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .work-statusbar:not(.has-alert) :is(.status-tip, .status-msg) {
+  color: var(--frosted-hint);
 }
 
 [data-theme][data-color-mode][data-material="frosted"].workspace .day .summary[data-done="true"] {

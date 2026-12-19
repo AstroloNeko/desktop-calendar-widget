@@ -153,7 +153,8 @@ async function one(count){
           return [names.filter(n=>n==='page-enter').length,names.filter(n=>n==='page-leave').length,
             getComputedStyle(document.documentElement).getPropertyValue('--page-offset').trim(),document.querySelectorAll('.day').length]
         })()`)
-        assert.deepEqual(sample,[2,2,dir==='next'?'100%':'-100%',42])
+        // Compact trims the last week in September 2026. Global keeps its full projection.
+        assert.deepEqual(sample,[2,2,dir==='next'?'100%':'-100%',compact&&dir==='next'?35:42])
         await until('!document.documentElement.dataset.scene',2000)
         assert.equal(await evaluate("getComputedStyle(document.querySelector('h1')).animationName"),'none')
         assert.equal((await heading())===original,dir==='prev')
@@ -497,6 +498,28 @@ async function one(count){
       }
       await checkCompletion()
       await checkMonthSlide()
+      const gridBox=()=>evaluate(`(()=>{
+        const grid=document.querySelector('.compact-calendar-card .grid')
+        const cells=[...grid.children]
+        const box=grid.getBoundingClientRect()
+        return [box.height,document.querySelector('.agenda-toggle').getBoundingClientRect().top,
+          cells.length,cells.at(-1).ariaLabel.slice(0,10),
+          Math.abs(cells.at(-1).getBoundingClientRect().bottom-box.bottom)<1]
+      })()`)
+      const [height,top]=await gridBox()
+      await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
+      for(const direction of [1,-1]){
+        for(let i=0;i<6;i++){
+          const month=direction===1?9+i:13-i
+          const iso=month>12?'2027-0'+(month-12):'2026-'+String(month).padStart(2,'0')
+          await evaluate(`document.querySelector('button[aria-label="${direction===1?'下个月':'上个月'}"]').click()`)
+          await until(`!!document.querySelector('.grid .day[aria-label^="${iso}-01"]')&&!document.documentElement.dataset.scene`)
+          if(month===12)assert.deepEqual(await gridBox(),[height,top,35,'2027-01-03',true])
+          if(month===14)assert.deepEqual(await gridBox(),[height,top,28,'2027-02-28',true])
+          if(month===8)assert.deepEqual(await gridBox(),[height,top,42,'2026-09-06',true])
+        }
+      }
+      await send('Emulation.setEmulatedMedia',{features:[]})
       assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"))
     }else await evaluate(`(()=>{const el=document.querySelector('input[type=month]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'2026-08');el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))})()`)
     await until("document.querySelector('h1').textContent.includes('08') && document.querySelectorAll('.day').length===42")

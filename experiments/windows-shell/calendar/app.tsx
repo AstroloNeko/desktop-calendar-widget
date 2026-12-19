@@ -67,6 +67,14 @@ function App(){
   const management=useManagement(view.pending?undefined:m?.cursor,selected,msg)
   useCalendarMotion(management.root,m?view.date.slice(0,7):'',selected)
   const compact=Boolean(window.compactShell)
+  const visibleMonth=view.date.slice(0,7)
+  const compactDates=useMemo(()=>{
+    if(!compact||!m)return []
+    // Trim trailing whole weeks only. Day indexes still address the full projection.
+    let end=m.dates.length
+    while(end>7&&!m.dates[end-7].startsWith(visibleMonth))end-=7
+    return m.dates.slice(0,end)
+  },[compact,m,visibleMonth])
   const transition=useSurfaceTransition('calendar',compact&&!!m,view.date.slice(0,7))
   const layer=useWindowLayer()
   const {info,error:infoError}=useCompactInfo(view.ddlVersion,Boolean(m))
@@ -307,7 +315,7 @@ function App(){
             ))}
           </div>
           <div className="grid">
-            {m?.dates.map((d,idx)=><Day
+            {m&&compactDates.map((d,idx)=><Day
               key={d}
               date={d}
               state={m.dayStates[idx]}
