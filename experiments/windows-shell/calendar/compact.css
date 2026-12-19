@@ -505,14 +505,9 @@
 }
 
 .compact .grid {
-  /* Keep the six-week footprint so changing months never moves the agenda. */
-  --week-height: 37px;
-  --week-gap: 4px;
-  height: calc(6 * var(--week-height) + 5 * var(--week-gap));
-  grid-auto-rows: minmax(0, 1fr);
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: var(--week-gap) 4px;
+  gap: 4px;
   padding: 0;
   margin: 0;
   background: transparent;
@@ -523,8 +518,8 @@
 .compact .day {
   position: relative;
   min-width: 0;
-  height: 100%;
-  min-height: 0;
+  height: 37px;
+  min-height: 37px;
   padding: 3px 2px 2px;
   margin: 0;
   display: flex;
@@ -1906,8 +1901,12 @@
 }
 
 .compact:has(> footer.system-footer) .grid {
-  --week-gap: 3px;
-  --week-height: 35px;
+  gap: 3px 4px;
+}
+
+.compact:has(> footer.system-footer) .day {
+  height: 35px;
+  min-height: 35px;
 }
 
 /* Keep the rail height stable even when the system footer consumes space. */
@@ -2102,7 +2101,7 @@
 }
 
 .compact[data-density="standard"] .grid {
-  --week-gap: 3px;
+  gap: 3px 4px;
 }
 
 .compact[data-density="standard"] .deadlines-pinned {
@@ -2220,12 +2219,12 @@
 }
 
 .compact[data-density="compact"] .grid {
-  --week-gap: 2px;
-  --week-height: 36px;
-  column-gap: 3px;
+  gap: 2px 3px;
 }
 
 .compact[data-density="compact"] .day {
+  height: 36px;
+  min-height: 36px;
   padding: 3px 1px 2px;
   gap: 1.5px;
 }
@@ -2350,8 +2349,9 @@
   display: none;
 }
 
-.compact[data-density="compact"]:has(> footer.system-footer) .grid {
-  --week-height: 34px;
+.compact[data-density="compact"]:has(> footer.system-footer) .day {
+  height: 34px;
+  min-height: 34px;
 }
 
 /* ==========================================================================
@@ -2517,19 +2517,6 @@
 [data-theme][data-color-mode][data-material="frosted"].compact .system-footer {
   background: var(--frosted-chrome);
   border-top-color: var(--frosted-chrome-border);
-}
-
-/* Slate: keep a single card surface behind the agenda and calendar. */
-.compact[data-theme="slate"][data-material="frosted"] .day.outside:where(:not(
-  :hover, :active, [aria-pressed="true"], [aria-current="date"],
-  [data-date-status="leave"], [data-date-status="holiday"]
-)) {
-  background: var(--frosted-outside);
-  --text-outside: var(--text-muted);
-}
-
-.compact[data-theme="slate"][data-material="frosted"] .day.outside .day-label {
-  opacity: 0.9;
 }
 
 .compact[data-theme="slate"][data-material="frosted"] :is(.agenda-empty, .agenda-pager, .deadlines-regular:not(.deadlines-expanded)) {

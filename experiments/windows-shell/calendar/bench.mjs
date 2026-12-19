@@ -153,8 +153,7 @@ async function one(count){
           return [names.filter(n=>n==='page-enter').length,names.filter(n=>n==='page-leave').length,
             getComputedStyle(document.documentElement).getPropertyValue('--page-offset').trim(),document.querySelectorAll('.day').length]
         })()`)
-        // Compact trims the last week in September 2026. Global keeps its full projection.
-        assert.deepEqual(sample,[2,2,dir==='next'?'100%':'-100%',compact&&dir==='next'?35:42])
+        assert.deepEqual(sample,[2,2,dir==='next'?'100%':'-100%',42])
         await until('!document.documentElement.dataset.scene',2000)
         assert.equal(await evaluate("getComputedStyle(document.querySelector('h1')).animationName"),'none')
         assert.equal((await heading())===original,dir==='prev')
@@ -514,8 +513,8 @@ async function one(count){
           const iso=month>12?'2027-0'+(month-12):'2026-'+String(month).padStart(2,'0')
           await evaluate(`document.querySelector('button[aria-label="${direction===1?'下个月':'上个月'}"]').click()`)
           await until(`!!document.querySelector('.grid .day[aria-label^="${iso}-01"]')&&!document.documentElement.dataset.scene`)
-          if(month===12)assert.deepEqual(await gridBox(),[height,top,35,'2027-01-03',true])
-          if(month===14)assert.deepEqual(await gridBox(),[height,top,28,'2027-02-28',true])
+          if(month===12)assert.deepEqual(await gridBox(),[height,top,42,'2027-01-10',true])
+          if(month===14)assert.deepEqual(await gridBox(),[height,top,42,'2027-03-14',true])
           if(month===8)assert.deepEqual(await gridBox(),[height,top,42,'2026-09-06',true])
         }
       }
