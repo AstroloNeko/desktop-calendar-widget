@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.17.0 — Interaction Evolution — RC
+
+- Compact 可选边缘吸附、普通窗口和桌面挂件，设置中心与托盘共享自启控制。
+- 月历、排期、侧栏和事项完成增加连贯的动效，支持减少动态效果。Compact 固定六周，弱化跨月日期。
+- 优化 Slate 磨砂表面与外部操作审批的变更对照，保留独立人工确认。
+- [首次启动偏好调整、边缘唤出限制和升级说明](docs/releases/v0.17.0.md)
+
 ## v0.16.1 — Open Integration — 2026-12-16
 
 - [可选 DeepSeek Harness 插件及接入指南](docs/releases/v0.16.1.md)

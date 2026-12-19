@@ -4,7 +4,9 @@
 
 [下载 v0.16.1 Windows x64](https://github.com/AstroloNeko/desktop-calendar-widget/releases/download/v0.16.1/DesktopCalendar-win64.zip) · [Open Integration 升级说明](docs/releases/v0.16.1.md) · [可选 DeepSeek Harness 插件](integrations/deepseek-harness/README.md)
 
-一个轻量的 Windows 桌面月历挂件。平时像经典 Win7 Gadget 一样贴在桌面底层，不挡正常干活的窗口；需要集中整理排期时，可以一键展开成无边框全局视图，管日程、盯 DDL、打习惯卡、收桌面提醒。
+一个轻量的 Windows 桌面月历。平时用小窗查看日程，需要集中整理排期时，可以一键展开成无边框全局视图，管日程、盯 DDL、打习惯卡、收桌面提醒。
+
+**候选版 [v0.17.0 Interaction Evolution](docs/releases/v0.17.0.md)** 增加边缘吸附、普通窗口与桌面挂件模式切换。新装和升级首次启动会统一应用边缘吸附、Slate、紧凑、浅色和 Frosted，之后保留你的调整。上方下载链接仍指向已发布的稳定版。
 
 纯本地即可直接使用，AI 助理和远程服务默认都是关闭的，不需要折腾服务器或账号。v0.15.0 起桌面客户端升级为 Electron + 本地独立 `CalendarRuntime` 架构，延续四选项卡提醒中心、晨晚简报、AI 助理与可选 QQ 主动推送，详见随附 `CHANGELOG.md` 或 [GitHub Releases](https://github.com/AstroloNeko/desktop-calendar-widget/releases/latest)。
 
