@@ -2,6 +2,10 @@
 
 当前正式版为 [v0.16.1](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.16.1)，上一正式版为 v0.16.0。
 
+## IE-8 · 2026-12-19 · v0.17.0 RC 待最终人工验收
+
+本地冻结 0bd1025。已核验 v0.16.1 旧资源，补齐升级清单，完整 L3 1304 项通过。新装、升级、同版损坏修复及偏好重启实测通过。贴边失焦唤回未再次观察到持续白屏，保留低频问题复核。详见[候选包、证据与人工清单](docs/development/ie8-acceptance.md)。未推送或发布。下列状态为历史记录。
+
 ## OI-6 · 2026-12-16 · GO
 
 产品负责人确认 DeepSeek Harness 实机接入、日程新增、修改、本人审批和回读通过。沿用冻结主包与 Repair，独立交付[可选插件](integrations/deepseek-harness/README.md)。见 [发布记录](docs/releases/v0.16.1.md)和[验收记录](docs/development/oi5-acceptance.md)。以下为历次检查点状态。

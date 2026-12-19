@@ -12,7 +12,7 @@
 | v0.16.0 · Experience Revolution | 基础架构收敛、视觉系统、快录、备忘录、天气与 Frosted | [已发布](docs/releases/v0.16.0.md) |
 | v0.16.1 · Open Integration | 统一结构化业务接口、官方 MCP Server、CLI 与 Agent 解耦 | [已发布](docs/releases/v0.16.1.md) |
 | 其他 v0.16.x · Stabilization | 真实反馈、稳定性与安全修复 | 按需维护 |
-| v0.17.0 · Interaction Evolution | 窗口行为、边缘面板、弹性动效、Agent 操作审批与日常体验优化 | 已纳入审批体验优化 |
+| v0.17.0 · Interaction Evolution | 窗口行为、边缘面板、弹性动效、Agent 操作审批与日常体验优化 | [IE-8 RC 待最终人工验收](docs/development/ie8-acceptance.md) |
 | v0.18.0 · Time Evolution | 精确时段管理 | 独立发布规划 |
 | v0.19.0 · Connectivity | 第三方日历双向同步 | 独立发布规划 |
 | v1.0.0 · Intelligence | 智能排期与产品成熟化 | 独立发布规划 |
