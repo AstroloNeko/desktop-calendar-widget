@@ -8,6 +8,17 @@ import updater
 
 
 class ReleaseAssetsTests(unittest.TestCase):
+    def test_v0161_production_asset_manifest(self):
+        # SHA-256 of sorted "filename digest\n" rows from the published ZIP.
+        names = (
+            'chat-Bu7_ag3b.js', 'chat-CF4p_qd9.css', 'editor-BGspT0WL.js',
+            'index-BM9vQV1J.css', 'index-Cf5VpXzJ.js', 'settings-Er3F5XIs.css',
+            'settings-dPFbXAfU.js', 'workspace-BFrk84GU.css', 'workspace-BPGi5zh4.js',
+        )
+        rows = ''.join(f'{name} {updater._RELEASED_ASSETS[name]}\n' for name in sorted(names))
+        self.assertEqual(hashlib.sha256(rows.encode()).hexdigest(),
+                         '9c8b7210cce68b01f9443d4c8cd5b43c69f68d385aea3f42d453a2baba1e9891')
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

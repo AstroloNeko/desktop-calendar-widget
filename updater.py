@@ -119,6 +119,13 @@ _RELEASED_ASSETS = {
     "settings-BsZDAY7r.js": "9a9b950dd7be74b13b3261598558c91a779ac099639f8e682ed2dbe98d3aa5ec",
     "workspace-BFrk84GU.css": "af3ee9124f06a406250f268db934422ec5f6a20f02ef15bb55c2f4ac088b333e",
     "workspace-WgMqFN3T.js": "9b5be50f7999c31799c46a93b9024f1db15624239413532a07103c85215b4509",
+    # v0.16.1 ZIP 25089ec9319cd76826f94ac5270937459c0f56ded870580f784652a87a65a0fd
+    "chat-Bu7_ag3b.js": "18fd4d482390f5e1054ff637b09273a1200b25a6e4e268c68f7e4ae2c6d227fc",
+    "editor-BGspT0WL.js": "c4babd0672cc11ec61a2b415b9b86cb897f46bdfda6cb57e5ed1bc75c5304268",
+    "index-Cf5VpXzJ.js": "2f6b9296ca3a034dab4f342caaf786f917b8e96a651e5b8c6992a14c62a83637",
+    "settings-Er3F5XIs.css": "9e32d995abd59b47420a175b991cc75cfa32b5ab41333e3fae2fabf79097383e",
+    "settings-dPFbXAfU.js": "27b0733fa47cf94bf2a7b750084d5f7bf70cdeac752f0bb85733dd844270f2e4",
+    "workspace-BPGi5zh4.js": "fbb2d14069ef5938049f73566a3b35dc8bcb1f6881ba6462ca14a098c985b4e8",
 }
 
 
