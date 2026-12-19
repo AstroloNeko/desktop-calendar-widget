@@ -2,6 +2,8 @@
 
 在仓库根目录执行以下命令。日常默认 L1，依据改动的行为、接口和直接依赖选择测试。
 
+TE-1 起，时间契约和包含它的完整回归需在所用 Python 环境中执行 `python -m pip install --only-binary=:all: --require-hashes -r requirements-time.txt`。下文 `py -3` 可替换成已准备好的项目构建解释器。不要用宿主机时区规则替代固定数据。参见 [TE-1 验证及复现](architecture/te1-time-contract.md)。
+
 | 级别 | 命令 | 范围 | 桌面影响 |
 | --- | --- | --- | --- |
 | L1 定向测试 | `py -3 tools/run_tests.py -p test_ui_theme.py -k legacy_theme` | 历史主题兼容用例。省略 `-k` 可运行整个文件 | 无 |

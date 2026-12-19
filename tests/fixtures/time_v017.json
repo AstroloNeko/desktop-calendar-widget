@@ -1,0 +1,226 @@
+{
+  "date": {
+    "source": {
+      "has_time": false,
+      "due": "2026-12-18T23:59"
+    },
+    "dates": [
+      "2026-12-18"
+    ],
+    "deadline": false,
+    "overdue": true,
+    "timeLabel": null,
+    "progress": {},
+    "done": [],
+    "deadlineOffset": -1,
+    "reminder": [
+      "2026-12-18",
+      "2026-12-17T09:00:00",
+      "cf8f669f8587bb8a59ddd45c6e740bc6078843ad1ec2defef95bafec80dcded6"
+    ]
+  },
+  "minute": {
+    "source": {
+      "due": "2026-12-18T23:59"
+    },
+    "dates": [
+      "2026-12-18"
+    ],
+    "deadline": false,
+    "overdue": true,
+    "timeLabel": "23:59",
+    "progress": {},
+    "done": [],
+    "deadlineOffset": -1,
+    "reminder": [
+      "2026-12-18",
+      "2026-12-18T22:59:00",
+      "2aee4150f2ad124a4134c047684d2387cde58361defb04c84b9968e63e41b63f"
+    ]
+  },
+  "midnight": {
+    "source": {
+      "due": "2026-12-19T00:00"
+    },
+    "dates": [
+      "2026-12-19"
+    ],
+    "deadline": false,
+    "overdue": false,
+    "timeLabel": "00:00",
+    "progress": {},
+    "done": [],
+    "deadlineOffset": -1,
+    "reminder": [
+      "2026-12-19",
+      "2026-12-18T23:00:00",
+      "e7222e92ca250d98ef3f9d7749ac2cf3e36dbf41bfafc507aefed99a6e12b2ed"
+    ]
+  },
+  "deadline": {
+    "source": {
+      "event_type": "ddl",
+      "due": "2026-12-18T14:00"
+    },
+    "dates": [
+      "2026-12-18"
+    ],
+    "deadline": true,
+    "overdue": true,
+    "timeLabel": "14:00",
+    "progress": {},
+    "done": [],
+    "deadlineOffset": 18,
+    "reminder": [
+      "2026-12-18",
+      "2026-12-18T13:00:00",
+      "70334cb44c2a809f626ca561f99d32d6458bdb2307286382ef89b60411bd45f2"
+    ]
+  },
+  "undated_clock_ddl": {
+    "source": {
+      "event_type": "ddl",
+      "has_time": false,
+      "due": "2026-12-18T23:59"
+    },
+    "dates": [
+      "2026-12-18"
+    ],
+    "deadline": true,
+    "overdue": true,
+    "timeLabel": null,
+    "progress": {},
+    "done": [],
+    "deadlineOffset": 18,
+    "reminder": [
+      "2026-12-18",
+      "2026-12-17T09:00:00",
+      "ca1c75dfd87a00131910005529af14be6a149dece40d6016afb33ddf67237ab6"
+    ]
+  },
+  "span": {
+    "source": {
+      "duration_days": 3,
+      "due": "2026-12-31T11:00"
+    },
+    "dates": [
+      "2026-12-31",
+      "2027-01-01",
+      "2027-01-02"
+    ],
+    "deadline": false,
+    "overdue": false,
+    "timeLabel": "11:00",
+    "progress": {
+      "31": "第1/3天",
+      "32": "第2/3天",
+      "33": "第3/3天"
+    },
+    "done": [],
+    "deadlineOffset": -1,
+    "reminder": [
+      "2026-12-31",
+      "2026-12-31T10:00:00",
+      "4d25ff683abb837c29332306ce1f0b529e521ffc3b2d72993bc163ca26528fd5"
+    ]
+  },
+  "work": {
+    "source": {
+      "duration_days": 3,
+      "skip_non_working_days": true,
+      "due": "2026-12-18T14:00"
+    },
+    "dates": [
+      "2026-12-18",
+      "2026-12-23",
+      "2026-12-24"
+    ],
+    "deadline": false,
+    "overdue": false,
+    "timeLabel": "14:00",
+    "progress": {
+      "18": "第1/3天",
+      "23": "第2/3天",
+      "24": "第3/3天"
+    },
+    "done": [],
+    "deadlineOffset": -1,
+    "reminder": [
+      "2026-12-18",
+      "2026-12-18T13:00:00",
+      "3653bef1ec49abe263bad457162257827351999d14dcb8dcbd305f1b3355c24f"
+    ]
+  },
+  "last": {
+    "source": {
+      "duration_days": 3,
+      "skip_non_working_days": true,
+      "end_as_ddl": true,
+      "due": "2026-12-18T14:00"
+    },
+    "dates": [
+      "2026-12-18",
+      "2026-12-23",
+      "2026-12-24"
+    ],
+    "deadline": true,
+    "overdue": false,
+    "timeLabel": "14:00",
+    "progress": {
+      "18": "第1/3天",
+      "23": "第2/3天",
+      "24": "第3/3天"
+    },
+    "done": [],
+    "deadlineOffset": 24,
+    "reminder": [
+      "2026-12-24",
+      "2026-12-24T13:00:00",
+      "fbdcd67011349d5148c114a22a636f17df55fc08cf9cd59a8715d7de8f21f8fd"
+    ]
+  },
+  "adjusted": {
+    "source": {
+      "duration_days": 2,
+      "skip_non_working_days": true,
+      "due": "2026-12-19T14:00"
+    },
+    "dates": [
+      "2026-12-23",
+      "2026-12-24"
+    ],
+    "deadline": false,
+    "overdue": false,
+    "timeLabel": "14:00",
+    "progress": {
+      "23": "第1/2天",
+      "24": "第2/2天"
+    },
+    "done": [],
+    "deadlineOffset": -1,
+    "reminder": [
+      "2026-12-23",
+      "2026-12-23T13:00:00",
+      "46e43d07ed3a2837c31d5e4a26f9468fb66032a13339e5f4a5f00280f2e1a6d0"
+    ]
+  },
+  "done": {
+    "source": {
+      "done": true,
+      "event_type": "ddl",
+      "due": "2026-12-16T14:00"
+    },
+    "dates": [
+      "2026-12-16"
+    ],
+    "deadline": true,
+    "overdue": false,
+    "timeLabel": "14:00",
+    "progress": {},
+    "done": [
+      16
+    ],
+    "deadlineOffset": -1,
+    "reminder": null
+  }
+}
