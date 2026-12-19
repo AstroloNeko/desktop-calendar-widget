@@ -28,7 +28,8 @@ function dock(bounds,display,displays,preferred){
 }
 
 // Native positions must never overshoot the monitor edge. Renderer springs are independent.
-const edgeTiming={slide:200,snap:140,hover:150,leave:500,observe:100}
+// Dwell precedes a fresh native foreground check, which also costs a process launch.
+const edgeTiming={slide:200,snap:140,hover:75,leave:500,observe:100}
 // Both window motions budget native work inside the frame, without a permanent timer.
 function frameBudget(screen,bounds){
   const hz=screen.getDisplayMatching(bounds).displayFrequency||60

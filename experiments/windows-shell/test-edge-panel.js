@@ -58,7 +58,7 @@ test('hold while editing, hide, reject fullscreen, hover without focus, release 
   f.point={x:-80,y:500}
   await f.tick(1500)
   f.hover()
-  await f.tick(149)
+  await f.tick(74)
   assert.ok(!f.visible)
   await f.tick(1)
   assert.ok(f.visible&&f.top)
@@ -67,6 +67,21 @@ test('hold while editing, hide, reject fullscreen, hover without focus, release 
   f.edge.moved()
   await f.tick(600)
   assert.ok(f.visible&&!f.top)
+})
+test('brief edge contact and leaving during the native check cannot raise Compact',async t=>{
+  const f=fixture(t)
+  f.edge.align()
+  await f.tick(500)
+  f.hover()
+  await f.tick(74)
+  f.point={x:-80,y:500}
+  await f.tick(1)
+  assert.ok(!f.visible&&!f.top)
+  f.hover()
+  t.mock.timers.tick(75)
+  f.point={x:-80,y:500}
+  await Promise.resolve()
+  assert.ok(!f.visible&&!f.top)
 })
 test('pin, tray recovery and delayed wake after switching to Global',async t=>{
   const f=fixture(t)

@@ -689,6 +689,9 @@ async function start() {
           return
         }
         log('window-event', { eventName: event, window: target, focused: win.isFocused() })
+        // Hidden edge windows need no Z-order snapshot. Keep the native queue
+        // free for the next foreground check, including repeated blur events.
+        if (compact && edgeMode && (event === 'hide' || (event === 'blur' && !win.isVisible()))) return
         sample(win, event === 'focus' && compact ? 'raise' : 'snapshot', event)
         if (event === 'focus' && compact) clearTimeout(lowerTimer)
         if (event === 'blur' && compact && autoLower && !pinned.has(target)) {
