@@ -42,16 +42,44 @@ def inspect_window(command, hwnd):
         query = bind(c.WinDLL("shell32"), "SHQueryUserNotificationState",
                      c.c_long, c.POINTER(c.c_int))
         fg = foreground()
-        if not fg or query(c.byref(state)) != 0 or state.value != 5:
-            return dict(allowed=False)
+        if not fg or query(c.byref(state)) != 0:
+            return dict(allowed=False, reason='unavailable')
+
+        def decision(ok, reason):
+            if foreground() != fg:
+                return dict(allowed=False, reason='foreground_changed', state=state.value)
+            return dict(allowed=ok, reason=reason, state=state.value)
+
+        if state.value not in (2, 5):
+            return decision(False, 'system_protected')
         cls = c.create_unicode_buffer(128)
         if not bind(user, "GetClassNameW", c.c_int, handle, w.LPWSTR, c.c_int)(fg, cls, len(cls)):
-            return dict(allowed=False)
+            return decision(False, 'class_unavailable')
         if cls.value in ("Progman", "WorkerW"):
-            return dict(allowed=True)
+            # Explorer itself can trigger QUNS_BUSY. Never trust class names
+            # alone or extend the exception to another app under the pointer.
+            desktop = shell()
+            if not desktop:
+                return decision(False, 'no_shell')
+            if fg != desktop:
+                shell_pid, fg_pid = w.DWORD(), w.DWORD()
+                if not (owner(desktop, c.byref(shell_pid)) and owner(fg, c.byref(fg_pid))
+                        and shell_pid.value and shell_pid.value == fg_pid.value
+                        and find(fg, None, "SHELLDLL_DefView", None)):
+                    return decision(False, 'unverified_shell')
+            if state.value == 2:
+                point = w.POINT()
+                if not bind(user, "GetCursorPos", w.BOOL, c.POINTER(w.POINT))(c.byref(point)):
+                    return decision(False, 'cursor_unavailable')
+                hit = bind(user, "WindowFromPoint", handle, w.POINT)(point)
+                if not hit or bind(user, "GetAncestor", handle, handle, w.UINT)(hit, 2) != fg:
+                    return decision(False, 'busy_not_desktop')
+            return decision(True, 'desktop')
+        if state.value != 5:
+            return decision(False, 'busy')
         rect = w.RECT()
         if not bind(user, "GetWindowRect", w.BOOL, handle, c.POINTER(w.RECT))(fg, c.byref(rect)):
-            return dict(allowed=False)
+            return decision(False, 'rect_unavailable')
 
         class Info(c.Structure):
             _fields_ = [("size", w.DWORD), ("monitor", w.RECT),
@@ -61,11 +89,11 @@ def inspect_window(command, hwnd):
         info = Info()
         info.size = c.sizeof(info)
         if not bind(user, "GetMonitorInfoW", w.BOOL, handle, c.POINTER(Info))(monitor, c.byref(info)):
-            return dict(allowed=False)
+            return decision(False, 'monitor_unavailable')
         m = info.monitor
         covers = (rect.left <= m.left and rect.top <= m.top and
                   rect.right >= m.right and rect.bottom >= m.bottom)
-        return dict(allowed=not covers and foreground() == fg)
+        return decision(not covers, 'fullscreen' if covers else 'window')
     if command == "material":
         # DWMWA_SYSTEMBACKDROP_TYPE confirms configuration, not visible blur.
         read = bind(c.WinDLL("dwmapi"), "DwmGetWindowAttribute", w.LONG,

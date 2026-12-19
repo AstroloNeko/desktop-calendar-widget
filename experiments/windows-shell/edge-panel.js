@@ -38,7 +38,24 @@ function frameBudget(screen,bounds){
 function edgePanel({win,screen,place,active,pinned,allowed,report,motion=()=>false}){
   let anchor,watch,hidden=false,raised=false,blocked=false,dragging=false
   let retryAfter=0,timer,sequence=0,checking=false,disposed=false
-  let slide
+  let slide,paintTimer
+  function endPaint(){
+    if(!paintTimer)return
+    clearTimeout(paintTimer)
+    paintTimer=null
+    if(!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.setBackgroundThrottling(true)
+  }
+  function reveal(){
+    // A non-activating show can leave Chromium occluded while the calendar
+    // remounts. Allow a short paint window, never a permanent background loop.
+    const contents=win.webContents
+    if(contents?.getBackgroundThrottling()){
+      contents.setBackgroundThrottling(false)
+      paintTimer=setTimeout(endPaint,edgeTiming.slide+350)
+    }
+    win.showInactive()
+    contents?.invalidate()
+  }
   function settle(){
     if(!slide)return
     clearTimeout(slide.frame)
@@ -64,7 +81,7 @@ function edgePanel({win,screen,place,active,pinned,allowed,report,motion=()=>fal
       end.x<r.x+r.width&&end.x+b.width>r.x&&end.y<r.y+r.height&&end.y+b.height>r.y)
     if(obstructed||!motion()){
       if(snapFrom)place(b)
-      else if(opening)win.showInactive()
+      else if(opening)reveal()
       done()
       return
     }
@@ -86,7 +103,7 @@ function edgePanel({win,screen,place,active,pinned,allowed,report,motion=()=>fal
         const pos={...b,x:b.x+Math.round(dx*fraction),y:b.y+Math.round(dy*fraction)}
         win.setResizable(true)
         try{win.setBounds(pos)}finally{win.setResizable(false)}
-        if(opening&&!snapFrom&&!win.isVisible())win.showInactive()
+        if(opening&&!snapFrom&&!win.isVisible())reveal()
         const actual=win.getBounds()
         if(t===1||Object.keys(pos).some(k=>pos[k]!==actual[k])){
           if(!opening)done()
@@ -106,6 +123,7 @@ function edgePanel({win,screen,place,active,pinned,allowed,report,motion=()=>fal
     raised=false
   }
   function reset(reopen=false){
+    endPaint()
     dragging=false
     cancel()
     anchor=null
@@ -150,6 +168,7 @@ function edgePanel({win,screen,place,active,pinned,allowed,report,motion=()=>fal
     if(seq!==sequence||!anchor||!usable()||blocked||dragging||contains()||!win.isVisible())return
     try{
       animate(false,()=>{
+        endPaint()
         hidden=true
         win.hide()
         release()

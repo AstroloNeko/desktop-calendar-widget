@@ -27,8 +27,10 @@ test('three outer edges, top corner tie, seams, taskbar and detached bounds',()=
 
 function fixture(t){
   t.mock.timers.enable({apis:['setTimeout','Date']})
-  const ctx={bounds:normal,visible:true,pinned:false,point:{x:-80,y:500},allow:true}
+  const ctx={bounds:normal,visible:true,pinned:false,point:{x:-80,y:500},allow:true,throttle:true,repaints:0}
   const win={isDestroyed:()=>false,isMinimized:()=>false,isVisible:()=>ctx.visible,
+    webContents:{isDestroyed:()=>false,getBackgroundThrottling:()=>ctx.throttle,
+      setBackgroundThrottling:value=>ctx.throttle=value,invalidate:()=>ctx.repaints++},
     getBounds:()=>ctx.bounds,setResizable(value){ctx.resizable=value},setBounds(b){ctx.bounds=b},
     showInactive(){ctx.visible=true},
     hide(){ctx.visible=false;ctx.edge.manualHide()},setAlwaysOnTop(p){ctx.top=p}}
@@ -68,6 +70,25 @@ test('hold while editing, hide, reject fullscreen, hover without focus, release 
   await f.tick(600)
   assert.ok(f.visible&&!f.top)
 })
+test('only a permitted wake gets a bounded paint interval, even without animation',async t=>{
+  const f=fixture(t)
+  f.edge.align()
+  await f.tick(500)
+  f.hover()
+  await f.tick(75)
+  assert.equal(f.repaints,1)
+  assert.equal(f.throttle,false)
+  await f.tick(550)
+  assert.equal(f.throttle,true)
+  f.point={x:-80,y:500}
+  f.edge.leave()
+  await f.tick(500)
+  f.hover()
+  await f.tick(75)
+  assert.equal(f.repaints,2)
+  f.edge.dispose()
+  assert.equal(f.throttle,true)
+})
 test('brief edge contact and leaving during the native check cannot raise Compact',async t=>{
   const f=fixture(t)
   f.edge.align()
@@ -82,6 +103,7 @@ test('brief edge contact and leaving during the native check cannot raise Compac
   f.point={x:-80,y:500}
   await Promise.resolve()
   assert.ok(!f.visible&&!f.top)
+  assert.equal(f.repaints,0)
 })
 test('pin, tray recovery and delayed wake after switching to Global',async t=>{
   const f=fixture(t)
