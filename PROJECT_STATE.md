@@ -1,5 +1,9 @@
 # Desktop Calendar 项目状态
 
+## v0.18 · TE-2B · 独立转换器
+
+TE-2A 已验收，检查点 `5620d8b`。[Schema 2 与独立转换器](docs/architecture/te2b-converter.md)已完成隔离验证，101 项定向测试通过。只从完整保护快照生成非活动候选，原版本及活动 Schema 1 不变。尚未启用 v2 Repository、迁移入口或权威切换。
+
 ## v0.18 · TE-2A · 历史转换验证
 
 TE-1B 已验收，检查点 `aaaf7f5`。[Schema 2 候选及安全迁移方案](docs/architecture/te2a-schema.md)已在隔离合成副本上验证旧时间语义、关联表、约束与事务回滚。建议存量事项保留原始墙钟和规则，精确时间另用互斥表示。正式数据库仍为 Schema 1，生产转换器与权威切换未实施。
