@@ -15,7 +15,7 @@ from desktop_calendar.storage.calendar_storage_lifecycle import StorageLifecycle
 from desktop_calendar.storage.downgrade_safety import check_auxiliary, prepare_database
 from desktop_calendar.storage.release_evidence import authenticate, require, verify_package
 from desktop_calendar.storage.upgrade_snapshot import (
-    FOLDER, _exists, _profile_id, create_snapshot, verify_snapshot,
+    FOLDER, _exists, _profile_id, create_snapshot, verify_snapshot, external_history_clear,
 )
 from desktop_calendar.updates.update_state import reserve_installation
 from desktop_calendar.updates.update_storage_guard import profile_root
@@ -103,6 +103,16 @@ def _prepare(stage, historic, current, plan, protector):
                 restored_from=historic.name)
 
 
+def _external_guard(root, historic, *protections):
+    # 0.17 can accept the same external ID under a newly paired grant.
+    # Missing historical observations cannot be inferred from today's folder.
+    if historic['source'].get('version') != '0.17.0':
+        return
+    require(external_history_clear(root) and all(
+        doc.get('external_history_clear') is True for doc in (historic, *protections)),
+        'external_history_rescue_only')
+
+
 def restore(manager, snapshot, archive, installation, *, confirmed=False, resume=False):
     """No program copying or launch. Resume re-derives all output from sealed inputs."""
     require(confirmed, 'explicit_confirmation_required')
@@ -117,6 +127,7 @@ def restore(manager, snapshot, archive, installation, *, confirmed=False, resume
         doc = verify_snapshot(historic, root)
         require(doc['storage']['engine'] == 'sqlite', 'json_rescue_only')
         authenticate(doc, protector)
+        _external_guard(root,doc)
         verify_package(archive, doc['source'], installation)
         if resume:
             require(original.get('operation') == 'downgrade' and original['state'] == 'RECOVERY_REQUIRED')
@@ -132,6 +143,7 @@ def restore(manager, snapshot, archive, installation, *, confirmed=False, resume
             guard = dict(format=1, state='RECOVERY_REQUIRED', operation='downgrade',
                          sealed_plan=protector.encrypt(json.dumps(plan).encode()).hex())
         protection = verify_snapshot(current,root)
+        _external_guard(root,doc,protection)
         require(protection['purpose']=='before-downgrade')
         size = sum(f['size'] for d in (doc,protection) for f in d['files'].values())
         require(shutil.disk_usage(root).free >= size*3 + 16*1024**2, 'insufficient_recovery_space')
@@ -139,6 +151,7 @@ def restore(manager, snapshot, archive, installation, *, confirmed=False, resume
             stage = Path(temp)
             final = _prepare(stage,historic,current,plan,protector)
             manager.checkpoint('prepared')
+            _external_guard(root,doc,protection)
             verify_snapshot(current,root)
             verify_snapshot(historic,root)
             require(manager._read() == original)
@@ -162,6 +175,7 @@ def restore(manager, snapshot, archive, installation, *, confirmed=False, resume
             manager.validate_desktop_state(final,sqlite=True)
             verify_package(archive,doc['source'],installation)
             manager.checkpoint('verified')
+            _external_guard(root,doc,protection)
             require(manager._read() == guard)
             manager._write(final)
             return current

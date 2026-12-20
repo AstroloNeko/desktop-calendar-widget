@@ -127,6 +127,15 @@ def _inventory(root, state):
     return files
 
 
+def external_history_clear(root):
+    """Only a negative observation, never a copy of grants or caller data."""
+    folder = root/'ai-assistant'
+    if not _exists(folder, True):
+        return True
+    return not any(p.name.lower().startswith(('integration.', 'tools-', 'retired-operations.'))
+                   for p in folder.iterdir())
+
+
 def _storage(folder, state):
     if state['state'] == 'ACTIVE':
         _require(re.fullmatch(_HEX, state['epoch']))
@@ -224,6 +233,7 @@ def create_snapshot(manager, lease, purpose, *, source=None, target=None, expect
     state = manager._read()
     profile = _profile_id(root)
     files = _inventory(root, state)
+    external_clear = external_history_clear(root)
     _require(authority in files.values())
     if expected_json is not None:
         _require(not sqlite and digest(authority) == expected_json)
@@ -268,7 +278,7 @@ def create_snapshot(manager, lease, purpose, *, source=None, target=None, expect
             source = source or release_identity()
             manifest = dict(format=1, created=now.isoformat(), purpose=purpose, profile=profile,
                             source=source, target=target or source, storage=storage, files=records,
-                            verified=True)
+                            verified=True, external_history_clear=external_clear)
             if source.get('components') and os.name == 'nt':
                 from desktop_calendar.assistant.llm_provider import UserProtection
                 from desktop_calendar.storage.release_evidence import attest
@@ -277,7 +287,8 @@ def create_snapshot(manager, lease, purpose, *, source=None, target=None, expect
             seal = hashlib.sha256(raw).hexdigest()
             durable_new(scratch / 'manifest.json', raw)
             _verify(scratch, root, seal)
-            _require(_profile_id(root) == profile and manager._read() == state
+            _require(external_history_clear(root) == external_clear
+                     and _profile_id(root) == profile and manager._read() == state
                      and manager.update_source() == (authority, sqlite) and _inventory(root, state) == files)
             for name, path in files.items():
                 dev, ino, expected = fingerprints[name]

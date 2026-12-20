@@ -51,6 +51,29 @@ class RecoveryTests(unittest.TestCase):
     def restore(self, **kwargs):
         return recovery.restore(self.manager,self.snapshot.name,None,self.install,confirmed=True,**kwargs)
 
+    def test_external_history_denies_only_automatic_017_handoff(self):
+        doc = dict(source=dict(version='0.17.0'),external_history_clear=True)
+        recovery._external_guard(self.root,doc,doc)
+        for unknown in (False,None,1):
+            with self.assertRaisesRegex(LifecycleError,'external_history_rescue_only'):
+                recovery._external_guard(self.root,dict(doc,external_history_clear=unknown))
+        with self.assertRaises(LifecycleError):
+            recovery._external_guard(self.root,doc,{})
+        for name in ('retired-operations.dpapi','tools-old.dpapi','integration.dpapi'):
+            path = self.root/'ai-assistant'/name
+            path.write_bytes(b'synthetic')
+            with self.manager.lease() as lease:
+                snap = snapshots.create_snapshot(self.manager,lease,'update')
+            saved = snapshots.verify_snapshot(snap,self.root)
+            self.assertIs(saved['external_history_clear'],False)
+            self.assertFalse((snap/'profile'/'ai-assistant'/name).exists())
+            with self.assertRaises(LifecycleError):
+                recovery._external_guard(self.root,doc)
+            path.rename(self.base/name)
+            with self.assertRaises(LifecycleError):
+                recovery._external_guard(self.root,doc,saved)
+        self.assertEqual(self.manager._read(),self.state)
+
     def titles(self,db):
         with closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True)) as conn:
             return dict(conn.execute('SELECT id,title FROM events'))
