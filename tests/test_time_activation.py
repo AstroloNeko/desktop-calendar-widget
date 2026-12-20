@@ -235,3 +235,25 @@ else:m.resume_time_migration()
         with self.assertRaisesRegex(LifecycleError,'source_changed'):
             self.m.resume_time_migration()
         self.assertEqual(self.m._read()['state'],'RECOVERY_REQUIRED')
+
+    def test_disaster_restore_cannot_replace_time_gate_or_active(self):
+        from desktop_calendar.storage.calendar_disaster_recovery import disaster_restore
+        backup = self.m.root/'historic.dcalbackup'
+        self.m.backup(backup)
+        def rejected():
+            before = {p:digest(p) for p in self.m.root.rglob('*') if p.is_file()}
+            with self.assertRaisesRegex(LifecycleError,'proven_schema1'):
+                disaster_restore(self.m,backup,authorize_replacement=True,reminder_replay_reviewed=True)
+            self.assertEqual(before,{p:digest(p) for p in self.m.root.rglob('*') if p.is_file()})
+        self.interrupt('RECOVERY_REQUIRED')
+        rejected()
+        def stop(point):
+            if point=='TIME_PLACED':
+                raise InterruptedError()
+        with patch.object(self.m,'checkpoint',stop), self.assertRaises(InterruptedError):
+            self.m.resume_time_migration()
+        rejected()
+        self.m.resume_time_migration()
+        rejected()
+        self.m.state_path.write_bytes(b'torn')
+        rejected()

@@ -1,6 +1,7 @@
 """Explicit offline restore; damaged authority is never opened as a Store."""
 import hashlib
 import json
+import re
 from pathlib import Path
 import uuid
 
@@ -58,6 +59,52 @@ def verify_archive(manager, state):
             raise LifecycleError('damaged_source_changed')
 
 
+def _legacy_authority(manager):
+    """Do not open a damaged SQLite file (even read-only can touch sidecars)."""
+    from .upgrade_snapshot import _exists
+    from .sqlite_calendar_schema import APPLICATION_ID
+    def deny():
+        raise LifecycleError('legacy_disaster_requires_proven_schema1')
+
+    if not _exists(manager.witness) or not _exists(manager.state_path):
+        deny()
+    if manager.witness.read_bytes() not in (b'Native SQLite profile initialization v1\n',
+            b'Explicit isolated storage lifecycle v1\n', b'Explicit disaster recovery\n'):
+        deny()
+    raw = manager.state_path.read_bytes()
+    try:
+        json.loads(raw)
+    except ValueError:
+        state = None
+    else:
+        state = manager._read()
+        if (state['state'] != 'ACTIVE' or state.get('operation') not in
+                ('initialize','migration','restore','disaster_restore','import_json','downgrade')
+                or not re.fullmatch(r'calendar-[0-9a-f]{32}\.sqlite3',str(state.get('database')))
+                or state.get('identity',{}).get('schema') != 1):
+            deny()
+    # A torn pointer alone is recoverable only with an unambiguous v1 database.
+    candidates = []
+    for path in manager.root.iterdir():
+        if path.name.lower().startswith('time-stage-'):
+            deny()
+        if not re.fullmatch(r'calendar-[0-9a-f]{32}\.sqlite3',path.name,re.I):
+            continue
+        if not _exists(path) or path.stat().st_nlink != 1:
+            deny()
+        with path.open('rb') as stream:
+            header = stream.read(100)
+        if header.startswith(b'SQLite format 3\0') and len(header)==100:
+            if int.from_bytes(header[60:64],'big') != 1 or int.from_bytes(header[68:72],'big') != APPLICATION_ID:
+                deny()
+        elif state is None:
+            deny()
+        candidates.append(path)
+    if state is None and len(candidates) != 1:
+        deny()
+    return raw, manager.witness.read_bytes()
+
+
 def disaster_restore(manager, backup, *, authorize_replacement=False,
                      reminder_replay_reviewed=False, expected_backup_hash=None):
     if not authorize_replacement or not reminder_replay_reviewed:
@@ -69,6 +116,7 @@ def disaster_restore(manager, backup, *, authorize_replacement=False,
         # all local database candidates/sidecars, plus raw authority metadata.
         if not manager.witness.exists() and not manager.state_path.exists():
             raise LifecycleError('no_managed_storage_evidence')
+        evidence = _legacy_authority(manager)
         token = uuid.uuid4().hex
         archive = manager._path('disaster-original-' + token)
         archive.mkdir()
@@ -95,7 +143,7 @@ def disaster_restore(manager, backup, *, authorize_replacement=False,
             archive=archive.name,archived_files=db_records,candidate=candidate.name,
             database='calendar-'+token+'.sqlite3',database_hash=digest(candidate),identity=identity,
             reminder_replay_warning=True,reminder_replay_reviewed=True)
-        if not manager.witness.exists():
-            durable_new(manager.witness, b'Explicit disaster recovery\n')
+        if _legacy_authority(manager) != evidence:
+            raise LifecycleError('disaster_authority_changed')
         manager._write(state)
         return manager._finish(state)
