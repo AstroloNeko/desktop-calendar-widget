@@ -98,14 +98,17 @@ class SqliteCalendarRepository(StoreRepositoryModel):
         self.revision()
         return super()._get(collection, identifier)
 
-    def _document(self, db, *, public_settings=False):
+    def _document(self, db, *, public_settings=False, include_events=True):
+        # Schema 2 shares the auxiliary tables but must never flatten native events.
         raw = dict(version=9, date_states={}, settings={}, notified=[])
         for table, columns in COLUMNS.items():
+            if table == 'events' and not include_events:
+                continue
             raw[table] = [{name: row[name] for name in columns}
                           for row in db.execute(f'SELECT * FROM {table} ORDER BY order_key,id')]
         bools = {'done','has_time','skip_non_working_days','end_as_ddl','enabled','reminder_enabled','workdays_only'}
         for table in ('events','routines'):
-            for row in raw[table]:
+            for row in raw.get(table, ()):
                 for key in bools & row.keys(): row[key] = bool(row[key])
         for row in raw['routines']:
             for table,key,field in (('routine_weekdays','weekday','weekdays'),

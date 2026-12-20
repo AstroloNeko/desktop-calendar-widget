@@ -1,5 +1,9 @@
 # Desktop Calendar 项目状态
 
+## v0.18 · TE-2C · 事项聚合事务
+
+TE-2B 已验收，检查点 `16c39aa`。[Schema 2 事项 Repository](docs/architecture/te2c-repository.md) 已在独立工作副本验证聚合读写、操作回执和 Undo / Redo，169 项定向测试通过。无正式数据库切换。系列编解码、正式生命周期及升级恢复验收尚未完成。
+
 ## v0.18 · TE-2B · 独立转换器
 
 TE-2A 已验收，检查点 `5620d8b`。[Schema 2 与独立转换器](docs/architecture/te2b-converter.md)已完成隔离验证，101 项定向测试通过。只从完整保护快照生成非活动候选，原版本及活动 Schema 1 不变。尚未启用 v2 Repository、迁移入口或权威切换。
