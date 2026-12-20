@@ -29,8 +29,8 @@ def check(condition, code='invalid_arguments'):
 
 def atomic(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix('.tmp')
-    with tmp.open('wb') as f:
+    tmp = path.with_suffix('.' + secrets.token_hex(16) + '.tmp')
+    with tmp.open('xb') as f:
         f.write(data)
         f.flush()
         os.fsync(f.fileno())

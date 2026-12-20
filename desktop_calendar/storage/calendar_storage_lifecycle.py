@@ -108,6 +108,14 @@ class StorageLifecycle:
 
     def lease(self):return DirectoryLease(self.root)
 
+    def migrate_time(self, confirm):
+        from .time_activation import migrate
+        return migrate(self, confirm)
+
+    def resume_time_migration(self):
+        from .time_activation import resume
+        return resume(self)
+
     def _path(self,name):
         if not isinstance(name,str) or Path(name).name!=name or name in ('','.','..'):
             raise LifecycleError('unsafe_state_path')

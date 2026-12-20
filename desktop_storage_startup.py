@@ -3,6 +3,7 @@
 Production opens SQLite only. Legacy JSON requires a separate, confirmed upgrade.
 The session owns the repository and directory lease for the desktop lifetime.
 """
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -69,6 +70,24 @@ def prepare_product_storage(confirm):
         if confirm(source) is not True:
             raise LifecycleError('migration_cancelled')
     manager.migrate(expected_source_hash=validation.source['sha256'], expected_identity=identity)
+
+
+@contextmanager
+def open_time_storage(options, confirm):
+    """Pre-runtime entry for the Schema 2 repository. Never initialize an empty profile.
+
+    Production wiring stays disabled until backup, downgrade and Store consumers
+    are ready. Only the dedicated coordinator can finish an approved cutover.
+    """
+    if options.isolated_directory is None:
+        raise LifecycleError('time_activation_not_enabled')
+    from desktop_calendar.storage.time_activation import prepare_locked
+    from desktop_calendar.storage.time_repository import TimeRepository
+    manager = options.manager()
+    with manager.lease() as lease:
+        prepare_locked(manager,lease,confirm)
+        with closing(TimeRepository.open_active(manager,lease,caller='desktop')) as repo:
+            yield repo
 
 
 def open_desktop_storage(options=StartupOptions()):

@@ -1,5 +1,9 @@
 # Desktop Calendar 项目状态
 
+## v0.18 · TE-2D · 存储权威交接
+
+TE-2C 已验收并提交 `7d1737b`，跨世代操作防重放检查点 `4106f17`。[TE-2D 存储迁移与中断恢复](docs/architecture/te2d-activation.md) 已完成隔离工程验证，待评审。正式客户端未切换，TE-2E 及后续工作尚未启动。
+
 ## v0.18 · TE-2C · 事项聚合事务
 
 TE-2B 已验收，检查点 `16c39aa`。[Schema 2 事项 Repository](docs/architecture/te2c-repository.md) 已在独立工作副本验证聚合读写、操作回执和 Undo / Redo，169 项定向测试通过。无正式数据库切换。系列编解码、正式生命周期及升级恢复验收尚未完成。

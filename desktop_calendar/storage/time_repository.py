@@ -45,13 +45,25 @@ def _match(ok, reason):
 
 
 class TimeRepository:
-    """Bound to one already prepared, disposable working copy. Never open ACTIVE or staging."""
-    def __init__(self, manager, lease, *, epoch, caller):
+    """Open a disposable copy or bind a verified ACTIVE generation, never staging."""
+    @classmethod
+    def open_active(cls, manager, lease, *, caller):
+        state = manager._read()
+        from .time_activation import active_path
+        active_path(manager,lease,state)
+        return cls(manager,lease,epoch=state['epoch'],caller=caller,_authority=state)
+
+    def __init__(self, manager, lease, *, epoch, caller, _authority=None):
         require(type(epoch) is str and epoch.strip() and type(caller) is str and caller.strip())
         require(not manager.existing_only and not manager.root.is_relative_to(DATA_DIR.resolve()),
                 'isolated_copy_required')
         self._manager, self._lease = manager, lease
+        self._authority = _authority
         self._path = manager.root/'repository-v2.sqlite3'
+        if _authority is not None:
+            from .time_activation import active_path
+            self._path = active_path(manager,lease,_authority)
+            require(_authority['epoch']==epoch,'invalid_epoch')
         self._file = self._path.lstat()
         self._lock = RLock()
         self._closed = self._uncertain = False
@@ -71,6 +83,13 @@ class TimeRepository:
                     and proof[0][2]<=generation and proof[0][3:]==(schema.MAPPING,schema.TZ_RULES),
                     'invalid_conversion_proof')
             self._head = generation
+            if _authority is not None:
+                anchor = _authority['identity']
+                require(anchor == dict(schema=2,calendar_id=self._calendar,revision=proof[0][2])
+                        and proof[0][0] == _authority['source_epoch']
+                        and db.execute('SELECT * FROM conversion_proof').fetchone()[6:] ==
+                        (_authority['source_hash'],_authority['upgrade_snapshot'].rsplit('-',1)[1]),
+                        'invalid_conversion_proof')
             db.row_factory = sqlite3.Row
             Context(db).read()
 
@@ -78,7 +97,11 @@ class TimeRepository:
         if self._closed:
             raise RuntimeError('closed_repository')
         _lease(self._manager,self._lease)
-        require(self._manager._read()['state']=='NOT_STARTED','isolated_copy_required')
+        if self._authority is None:
+            require(self._manager._read()['state']=='NOT_STARTED','isolated_copy_required')
+        else:
+            from .time_activation import active_path
+            active_path(self._manager,self._lease,self._authority)
         stat = self._path.lstat()
         require(self._path.resolve()==self._path and stat.st_nlink==1
                 and os.path.samestat(self._file,stat),'database_replaced')
