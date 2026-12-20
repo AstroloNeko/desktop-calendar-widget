@@ -37,6 +37,45 @@ def atomic(path, data):
     tmp.replace(path)
 
 
+def _fingerprint(op):
+    check(ID.fullmatch(op))
+    return sha256(op.encode('ascii')).hexdigest()
+
+
+def _ledger(path, protection):
+    if not path.exists():
+        return set()
+    data = json.loads(protection.decrypt(path.read_bytes()))
+    check(data['version'] == 1 and isinstance(data['ids'], list)
+          and all(re.fullmatch('[0-9a-f]{64}', item) for item in data['ids']))
+    return set(data['ids'])
+
+
+def _retire(path, protection, retired, grants):
+    # Retain even uncertain reservations. Never export a prior caller's receipt.
+    merged = retired.union(_fingerprint(op) for g in grants.values() for op in g['records'])
+    if merged != retired:
+        atomic(path, protection.encrypt(encode(dict(version=1, ids=sorted(merged)))))
+        check(_ledger(path, protection) == merged, 'configuration_unavailable')
+    return merged
+
+
+def load_integration(folder, protection, epoch):
+    """Retire before a new epoch can overwrite the last usable grant ledger."""
+    path = folder / 'integration.dpapi'
+    ledger = folder / 'retired-operations.dpapi'
+    retired = _ledger(ledger, protection)
+    identity = [str(path.resolve()), epoch]
+    if not path.exists():
+        return True, {}, retired
+    data = json.loads(protection.decrypt(path.read_bytes()))
+    check(data['version'] == 1 and type(data['agent']) is bool)
+    check(not data.get('hasRetired') or retired)
+    if data['profile'] == identity:
+        return data['agent'], data['grants'], retired
+    return data['agent'], {}, _retire(ledger, protection, retired, data['grants'])
+
+
 class Tools:
     def __init__(self, runtime, emit):
         self.r = runtime
@@ -50,23 +89,19 @@ class Tools:
         self.grants = {}
         self.agent = True
         self.broken = False
-        if self.path.exists():
-            try:
-                data = json.loads(self.protection.decrypt(self.path.read_bytes()))
-                check(data['version'] == 1 and type(data['agent']) is bool)
-                self.agent = data['agent']
-                if data['profile'] == self.identity:
-                    self.grants = data['grants']
-            except Exception:
-                self.broken = True
-                self.agent = False
-                self.grants = {}
+        try:
+            self.agent, self.grants, self.retired = load_integration(
+                config.folder, self.protection, self.identity[1])
+        except Exception:
+            self.broken = True
+            self.agent = False
 
     def credential(self, key):
         return self.path.with_name('tools-' + key + '.dpapi')
 
     def save(self):
-        data = dict(version=1, profile=self.identity, grants=self.grants, agent=self.agent)
+        data = dict(version=1, profile=self.identity, grants=self.grants, agent=self.agent,
+                    hasRetired=bool(self.retired))
         atomic(self.path, self.protection.encrypt(encode(data)))
 
     def control(self, command, p):
@@ -90,6 +125,8 @@ class Tools:
         elif command == 'toolsRevoke':
             key = p['id']
             check(key in self.grants)
+            self.retired = _retire(self.path.with_name('retired-operations.dpapi'),
+                                   self.protection, self.retired, {key:self.grants[key]})
             del self.grants[key]
         elif command == 'toolsAgent':
             check(type(p['enabled']) is bool)
@@ -208,6 +245,7 @@ class Tools:
         if rec:
             check(rec['hash']==digest,'operation_conflict')
             return self.status(client,op,rec,False)
+        check(_fingerprint(op) not in self.retired, 'operation_conflict')
         check(len(g['records'])<4096,'grant_full')
         if method=='memos_create':
             check(set(a)=={'content'})

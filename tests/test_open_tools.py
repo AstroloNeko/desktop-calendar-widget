@@ -141,6 +141,59 @@ class OpenToolsTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.decide(ticket)
         self.assertEqual(self.call('events_get',dict(id=identifier),client=reader)['data']['title'],'demo')
 
+    def test_epoch_repair_preserves_unknown_and_committed_reservations(self):
+        from desktop_calendar.open_tools import Tools
+        op, memo = uuid4().hex, uuid4().hex
+        args = dict(title='synthetic',date='2026-12-16')
+        with patch.object(self.tools,'proof',side_effect=TimeoutError):
+            with self.assertRaises(TimeoutError):
+                self.call('events_create',args,op)
+        with patch.object(self.r._store.repository,'commit_memo',side_effect=OSError):
+            with self.assertRaises(ValueError):
+                self.call('memos_create',dict(content='private'),memo)
+        self.r.storage_session.state['epoch'] = uuid4().hex
+        def reload_tools():
+            self.tools = self.r.executor(lambda:Tools(self.r,self.messages.append))
+        reload_tools()
+        self.assertFalse(self.tools.agent)
+        with self.assertRaisesRegex(ValueError,'denied'):
+            self.call('events_create',args,op)
+        client = self.r._call(lambda:self.tools.control('toolsGrant',
+            dict(label='demo',kind='cli',scopes=['events.create','memos.create'])))['id']
+        reload_tools()
+        for method, payload, key in [('events_create',args,op),('memos_create',dict(content='other'),memo)]:
+            with self.assertRaisesRegex(ValueError,'not_found'):
+                self.call('operations_get',dict(operationId=key),client=client)
+            with self.assertRaisesRegex(ValueError,'operation_conflict'):
+                self.call(method,payload,key,client)
+        self.assertFalse(self.r.request('memoState',{})['items'])
+        self.assertEqual(self.call('events_create',args,uuid4().hex,client)['status'],'committed')
+        ledger = self.tools.path.with_name('retired-operations.dpapi')
+        raw = self.crypto.decrypt(ledger.read_bytes())
+        for value in (op,memo,'private','synthetic'):
+            self.assertNotIn(value.encode(),raw)
+        ledger.write_bytes(b'broken')
+        reload_tools()
+        self.assertTrue(self.tools.broken)
+        self.assertFalse(self.tools.grants)
+
+    def test_revoke_retirement_failure_and_restart(self):
+        op = uuid4().hex
+        args = dict(content='private')
+        proof = self.call('memos_create',args,op)
+        with patch('desktop_calendar.open_tools.atomic',side_effect=OSError):
+            with self.assertRaisesRegex(ValueError,'tools_control_failed'):
+                self.endpoint.desktop('toolsRevoke',dict(id=self.client))
+        self.assertEqual(self.call('memos_create',args,op),proof)
+        self.endpoint.desktop('toolsRevoke',dict(id=self.client))
+        self.endpoint.close()
+        self.r.stop()
+        self.start()
+        client = self.grant(['memos.create'])
+        with self.assertRaisesRegex(ValueError,'operation_conflict'):
+            self.call('memos_create',args,op,client)
+        self.assertEqual(len(self.r.request('memoState',{})['items']),1)
+
     def test_memos(self):
         c = self.grant(['memos.create'],'cli')
         for method in ('memos_list','memos_get','memos_update','memos_delete','memoState','memoReceipt'):
