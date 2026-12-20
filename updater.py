@@ -101,6 +101,14 @@ def payload_root(extracted: Path) -> Path:
 # Never infer ownership from Vite filenames or the installed version string.
 _ASSETS = Path("resources/app/calendar/dist/assets")
 _RELEASED_ASSETS = {
+    # v0.17.0 ZIP 2ce7bc1a8755647e5aef945f8a9138b1dd43dec21f1073aa8d8c7dcb7ae4b9fa
+    "chat-gsXlHcrI.js": "d207b02e70f7f421937f28c6a237613230f50f4a6e82e90fcefe070e5d11a238",
+    "editor-CU2rLR19.js": "7bed274fc8f0ab3a22d725b1c4db1298c90cbdd21e63c75a043737469e28d106",
+    "index-94c-BklF.js": "6b8d9ad0822c5a935bb778d4136362b4fe5830952e3739a188d31e24f3357018",
+    "index-BvKsZhne.css": "5380d6d109f206688ca0916f716931de66741fcc55ca358778fa37f78fec259c",
+    "settings-DxG4qJEP.js": "50e5897d254f1aab81fd55004e7bfe40de40dac57f9bc056b268e783de1be000",
+    "workspace-BM8zgyqX.js": "edef2d8597a7d683ea8ef683558447555d6b115c41364bb688cf02fccfb341ff",
+    "workspace-BOfqE5WK.css": "9cc83a28152882aed17fa3ea4edd0e801434919d6c6249dc0ac59a3909f8c842",
     "chat-BOg7lh8_.js": "8d38fe0c8429a303fa3886f124d1521953aa8d7050a8a8e750982e9507f57d67",
     "chat-Dz2aybZJ.css": "07290c6892a70668f3861a47fa3587dcde591f7e84c2b90e806d19523e35325b",
     "editor-BvaqrLcK.js": "93cfeacbff1ffe239468e16f07ce07bacbae8979b2d7aa36351faaccbbbd07db",
@@ -257,15 +265,17 @@ def main() -> int:
             from desktop_calendar.updates.update_storage_guard import profile_root
             data_file = profile_root() / "calendar_data.json"
             from desktop_calendar.storage.calendar_storage_lifecycle import StorageLifecycle
-            from desktop_calendar.updates.update_storage_guard import check_directory
+            from desktop_calendar.updates.update_storage_guard import check_directory, check_archive
             from desktop_calendar.storage.calendar_sqlite_backup import create_sqlite_backup
             manager = StorageLifecycle(data_file.parent, existing_only=True)
             if install == manager.root or install in manager.root.parents or manager.root in install.parents:
                 raise RuntimeError('程序安装目录与日历数据目录重叠，已拒绝覆盖。')
             with manager.lease() as lease:
                 authority, sqlite = manager.update_source()
+                time_schema = manager._read().get('operation') == 'time_upgrade'
                 if sqlite:
-                    check_directory(source)
+                    check_archive(args.archive,manager.root)
+                    check_directory(source,time_schema=time_schema)
                 if authority is not None:
                     from desktop_calendar.storage.upgrade_snapshot import create_snapshot, release_identity, verify_snapshot
                     target = release_identity(install, args.archive, source)
@@ -276,7 +286,8 @@ def main() -> int:
                     import uuid
                     folder = data_file.parent / 'backups'
                     folder.mkdir(exist_ok=True)
-                    create_sqlite_backup(authority, folder / ('before-update-'+uuid.uuid4().hex+'.dcalbackup'))
+                    create_sqlite_backup(authority, folder / ('before-update-'+uuid.uuid4().hex+'.dcalbackup'),
+                                         time_schema=time_schema)
                 elif authority is not None:
                     if automatic_backup(authority, reason="before-update", force=True) is None:
                         raise RuntimeError('更新前保护备份未生成，已取消安装。')

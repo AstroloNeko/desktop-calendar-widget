@@ -28,25 +28,33 @@ def _secret_keys(value):
     return False
 
 
-def create_sqlite_backup(path,destination):
+def create_sqlite_backup(path,destination,*,time_schema=False):
     """Includes calendar/preferences/delivery state, excludes external AI files.
 
     Unexpected credential-bearing preference keys block export rather than being
     silently stripped. Arbitrary user-authored notes remain calendar content.
     """
     destination=Path(destination)
-    inspect_database(path)
+    inspect = inspect_database
+    if time_schema:
+        from .time_backup import inspect_time as inspect
+    inspect(path)
     with tempfile.TemporaryDirectory() as folder:
         snapshot=Path(folder)/'calendar.sqlite3'
-        store=Store(Path(path),repository_factory=SqliteCalendarRepository)
-        try:store.repository.backup_to(snapshot)
-        finally:store.repository.close()
+        if time_schema:
+            from .upgrade_snapshot import _backup
+            _backup(path,snapshot)
+        else:
+            store=Store(Path(path),repository_factory=SqliteCalendarRepository)
+            try:store.repository.backup_to(snapshot)
+            finally:store.repository.close()
         with closing(sqlite3.connect(snapshot)) as db:
             settings={k:json.loads(v) for k,v in db.execute('SELECT key,value_json FROM preferences')}
         if _secret_keys(settings):raise LifecycleError('credential_preferences_not_exportable')
-        identity=inspect_database(snapshot, validate_memos=True);data=snapshot.read_bytes()
+        identity=inspect(snapshot) if time_schema else inspect_database(snapshot, validate_memos=True)
+        data=snapshot.read_bytes()
         if len(data)>LIMIT:raise LifecycleError('backup_too_large')
-        manifest=dict(format='DesktopCalendarBackup',format_version=2,backend='sqlite',
+        manifest=dict(format='DesktopCalendarBackup',format_version=3 if time_schema else 2,backend='sqlite',
             app_version=__version__,created_at=datetime.now(timezone.utc).isoformat(),
             identity=identity,files={'calendar.sqlite3':dict(size=len(data),sha256=hashlib.sha256(data).hexdigest())},
             scope=['calendar','preferences','reminder_delivery'],excluded=['ChatJournal','AI configuration','credentials'])
@@ -55,12 +63,12 @@ def create_sqlite_backup(path,destination):
         with zipfile.ZipFile(staging,'w',zipfile.ZIP_DEFLATED) as archive:
             archive.writestr('manifest.json',json.dumps(manifest))
             archive.writestr('calendar.sqlite3',data)
-        read_container(staging)
+        read_container(staging,allow_time=time_schema)
         durable_new(destination,staging.read_bytes())
     return manifest
 
 
-def read_container(path):
+def read_container(path,*,allow_time=False):
     """Bounded allowlist reads; never extract paths from an untrusted ZIP."""
     path=Path(path)
     try:
@@ -83,7 +91,7 @@ def read_container(path):
             if not validate_format1(data).valid:
                 raise LifecycleError('legacy_backup_invalid')
             return manifest, data, 'json'
-        if manifest.get('format')!='DesktopCalendarBackup' or type(manifest.get('format_version')) is not int or manifest['format_version']!=2 or manifest.get('backend')!='sqlite':
+        if manifest.get('format')!='DesktopCalendarBackup' or type(manifest.get('format_version')) is not int or manifest['format_version'] not in ((2,3) if allow_time else (2,)) or manifest.get('backend')!='sqlite':
             raise LifecycleError('backup_format')
         if manifest.get('files')!={name:dict(size=len(data),sha256=hashlib.sha256(data).hexdigest())}:
             raise LifecycleError('backup_hash')

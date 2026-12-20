@@ -126,6 +126,7 @@ def restore(manager, snapshot, archive, installation, *, confirmed=False, resume
         original = manager._read()
         doc = verify_snapshot(historic, root)
         require(doc['storage']['engine'] == 'sqlite', 'json_rescue_only')
+        require(doc['storage']['schema']==1,'historical_schema_required')
         authenticate(doc, protector)
         _external_guard(root,doc)
         verify_package(archive, doc['source'], installation)
@@ -143,6 +144,8 @@ def restore(manager, snapshot, archive, installation, *, confirmed=False, resume
             guard = dict(format=1, state='RECOVERY_REQUIRED', operation='downgrade',
                          sealed_plan=protector.encrypt(json.dumps(plan).encode()).hex())
         protection = verify_snapshot(current,root)
+        if protection['storage']['schema']==2:
+            require(doc['source']['version']=='0.17.0','time_downgrade_target')
         _external_guard(root,doc,protection)
         require(protection['purpose']=='before-downgrade')
         size = sum(f['size'] for d in (doc,protection) for f in d['files'].values())
@@ -182,7 +185,7 @@ def restore(manager, snapshot, archive, installation, *, confirmed=False, resume
 
 
 def main():
-    parser = argparse.ArgumentParser(description='离线恢复到已独立解压的正式 v0.15.0。不会安装或启动程序。')
+    parser = argparse.ArgumentParser(description='离线恢复到已独立解压并核验的历史版本。不会安装或启动程序。')
     parser.add_argument('--snapshot', required=True, help='当前档案下的快照目录名')
     parser.add_argument('--archive', required=True, type=Path)
     parser.add_argument('--installation', required=True, type=Path)
@@ -192,7 +195,10 @@ def main():
     print('档案',root,'历史快照',args.snapshot,'历史安装',args.installation)
     print('快照后的新增及修改将不再显示，删除项可能重新出现。保留当前保护副本，不合并数据。')
     print('请退出所有客户端。恢复后远程、HTTP、提醒和简报暂停，必须人工复核后再启用。')
-    if input('确认请键入 RESTORE 0.15.0 > ') != 'RESTORE 0.15.0':
+    require(args.snapshot == Path(args.snapshot).name, 'invalid_snapshot')
+    version = verify_snapshot(root/FOLDER/args.snapshot,root)['source']['version']
+    require(version in ('0.15.0','0.17.0'),'unverified_release_identity')
+    if input(f'确认请键入 RESTORE {version} > ') != f'RESTORE {version}':
         return
     require(root.is_dir())
     saved = restore(StorageLifecycle(root,existing_only=True),args.snapshot,args.archive,args.installation,

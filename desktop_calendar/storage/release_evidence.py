@@ -9,6 +9,9 @@ from desktop_calendar.storage.authority_state import LifecycleError
 
 # Release record docs/releases/v0.15.0.md, independent of the caller and snapshot.
 RELEASE = '0.15.0'
+TIME_BASE = '0.17.0'
+TIME_SHA256 = '2ce7bc1a8755647e5aef945f8a9138b1dd43dec21f1073aa8d8c7dcb7ae4b9fa'
+EXTRA = ('dcal/', 'resources/helpers/', 'DesktopCalendarRepair.exe')
 ZIP_SHA256 = 'b17fa661da8b5a4c244cc232f383521d16a042f7fbd1701ec4ee548bed7eacdf'
 CORE = ('DesktopCalendar.exe', 'DesktopCalendarUpdater.exe',
         '_internal/CalendarRuntime/CalendarRuntime.exe')
@@ -24,7 +27,7 @@ def _hash(stream):
     return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def components(root):
+def components(root, version=None):
     """Include all unpacked application resources, even unexpected entry overrides."""
     result = {}
     def collect(path):
@@ -40,7 +43,8 @@ def components(root):
             require(stat.S_ISREG(info.st_mode))
             with path.open('rb') as stream:
                 result[path.relative_to(root).as_posix()] = _hash(stream)
-    for name in (*CORE, APP, 'resources/app.asar', 'resources/app.asar.unpacked'):
+    extra = EXTRA if version==TIME_BASE else ()
+    for name in (*CORE, APP, 'resources/app.asar', 'resources/app.asar.unpacked', *extra):
         path = root / name
         require(path.parent.resolve() == path.parent.absolute())
         collect(path)
@@ -53,10 +57,11 @@ def _selected(name):
 
 def verify_package(archive, source, installation=None):
     """Optionally require a clean, separately extracted target tree before activation."""
-    require(source.get('version') == RELEASE and source.get('kind') == CORE[0] and source.get('components'))
+    version = source.get('version')
+    require(version in (RELEASE,TIME_BASE) and source.get('kind') == CORE[0] and source.get('components'))
     expected = {}
     with Path(archive).open('rb') as stream:
-        require(_hash(stream) == ZIP_SHA256)
+        require(_hash(stream) == (TIME_SHA256 if version==TIME_BASE else ZIP_SHA256))
         stream.seek(0)
         with zipfile.ZipFile(stream) as package:
             for item in package.infolist():
@@ -66,7 +71,8 @@ def verify_package(archive, source, installation=None):
                 name = item.filename[len('DesktopCalendar/'):]
                 with package.open(item) as entry:
                     expected[name] = _hash(entry)
-    require(source['components'] == {k:v for k,v in expected.items() if _selected(k)}
+    require(source['components'] == {k:v for k,v in expected.items() if _selected(k) or
+            (version==TIME_BASE and k.startswith(EXTRA))}
             and source['sha256'] == expected[CORE[0]])
     if installation is not None:
         # No stale native code, injected JS or partially extracted files.

@@ -62,7 +62,7 @@ def prepare_database(candidate, current, epoch):
             db.execute('INSERT INTO operation_receipts VALUES(?,?,?,?,?,?,?)',
                        ('bridge:'+epoch+':'+token, *row))
         live.row_factory = sqlite3.Row
-        document = SqliteCalendarRepository._document(None, live)
+        document = SqliteCalendarRepository._document(None, live, include_events=False)
     store = Store(candidate, repository_factory=SqliteCalendarRepository)
     try:
         require(not store.load_error, 'unreadable_candidate')

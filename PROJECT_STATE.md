@@ -1,5 +1,9 @@
 # Desktop Calendar 项目状态
 
+## v0.18 · TE-2E · 离线安装与恢复
+
+TE-2D 已验收并提交 `0dda30c`。降级限制 `8f1ec6a`，灾难恢复门禁 `326cfa4`。[TE-2E 离线记录](docs/architecture/te2e-recovery.md) 覆盖 122 项回归和 v0.17.0 实包代码隔离交接。目标仍是演练包，正式客户端未切换。待评审，未进入 TE-3。
+
 ## v0.18 · TE-2D · 存储权威交接
 
 TE-2C 已验收并提交 `7d1737b`，跨世代操作防重放检查点 `4106f17`。[TE-2D 存储迁移与中断恢复](docs/architecture/te2d-activation.md) 已完成隔离工程验证，待评审。正式客户端未切换，TE-2E 及后续工作尚未启动。

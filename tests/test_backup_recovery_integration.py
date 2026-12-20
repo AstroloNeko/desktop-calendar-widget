@@ -348,11 +348,13 @@ manager.restore(backup, authorize_replacement=True, reminder_replay_reviewed=Tru
                 patch('desktop_calendar.updates.update_state.UPDATE_MUTEX', f'Local\\CalendarTestUpdate-{nonce}'):
             portable_install(install)
             args = SimpleNamespace(pid=123, archive=self.root/'download.zip', install_dir=Path(install), executable='DesktopCalendar.exe')
-            args.archive.write_bytes(b'synthetic package')
             for compatible, copy_fails in ((False,False),(True,True),(True,False)):
                 if compatible:
                     (source/'app-version.txt').write_text('0.11.0')
                     (source/'storage-capabilities.json').write_text(json.dumps(capabilities('0.11.0')))
+                with zipfile.ZipFile(args.archive,'w') as archive:
+                    for member in source.iterdir():
+                        archive.write(member,'DesktopCalendar/'+member.name)
                 calls=[]
                 def copy(*args):
                     with self.assertRaisesRegex(LifecycleError,'directory_busy'):

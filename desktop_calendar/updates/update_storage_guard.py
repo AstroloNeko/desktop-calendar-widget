@@ -34,22 +34,50 @@ def managed_state(root):
     return sqlite
 
 
+def transition(version):
+    return dict(format=1,application_version=version,readable=[1,2],writable=[2],
+                transitions=[[1,2]],lifecycle=1,backup=3,restore=[1,2,3])
+
+
+def _transition(raw,version):
+    try:
+        version = version.strip()
+        expected = json.dumps(transition(version),sort_keys=True)
+        if (len(raw)>4096 or tuple(map(int,version.split('.'))) < (0,18,0)
+                or json.dumps(json.loads(raw),sort_keys=True) != expected):
+            raise ValueError
+    except (TypeError,ValueError):
+        raise LifecycleError('storage_transition_invalid') from None
+
+
 def check_archive(archive, root=None):
-    if not managed_state(root if root is not None else profile_root()): return
+    root = root if root is not None else profile_root()
+    if not managed_state(root): return
+    from desktop_calendar.storage.authority_state import read_authority_state
+    time_schema = read_authority_state(root).get('operation') == 'time_upgrade'
     try:
         with zipfile.ZipFile(archive) as package:
             cap = 'DesktopCalendar/storage-capabilities.json'
             ver = 'DesktopCalendar/app-version.txt'
             if any(package.namelist().count(name) != 1 or package.getinfo(name).file_size > 4096 for name in (cap, ver)):
                 raise ValueError()
-            validate_capabilities(package.read(cap), package.read(ver).decode('ascii'))
+            version = package.read(ver).decode('ascii')
+            validate_capabilities(package.read(cap), version)
+            key = 'DesktopCalendar/storage-transition.json'
+            if time_schema or key in package.namelist() or tuple(map(int,version.strip().split('.')))>=(0,18,0):
+                if package.namelist().count(key)!=1 or package.getinfo(key).file_size>4096:
+                    raise LifecycleError('storage_transition_required')
+                _transition(package.read(key),version)
     except (OSError, KeyError, ValueError, zipfile.BadZipFile) as exc:
         raise LifecycleError('无法确认更新包支持 SQLite，未启动更新器；请勿回退旧版。') from exc
 
 
-def check_directory(source):
+def check_directory(source, *, time_schema=False):
     try:
-        validate_capabilities((source/'storage-capabilities.json').read_bytes(),
-                              (source/'app-version.txt').read_text(encoding='ascii'))
+        version = (source/'app-version.txt').read_text(encoding='ascii')
+        validate_capabilities((source/'storage-capabilities.json').read_bytes(),version)
+        marker = source/'storage-transition.json'
+        if time_schema or marker.exists() or tuple(map(int,version.strip().split('.')))>=(0,18,0):
+            _transition(marker.read_bytes(),version)
     except OSError as exc:
         raise LifecycleError('更新包缺少 SQLite 兼容声明，已拒绝安装。') from exc

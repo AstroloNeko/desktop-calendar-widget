@@ -73,7 +73,7 @@ def release_identity(install=None, archive=None, payload=None):
     for filename in ('DesktopCalendar.exe', 'DesktopCalendarUpdater.exe'):
         if _exists(install / filename):
             from desktop_calendar.storage.release_evidence import components
-            files = components(install)
+            files = components(install,version)
             return dict(version=version, kind=filename, sha256=files[filename], components=files)
     raise LifecycleError('无法确认升级来源程序。')
 
@@ -140,7 +140,11 @@ def _storage(folder, state):
     if state['state'] == 'ACTIVE':
         _require(re.fullmatch(_HEX, state['epoch']))
         _require(re.fullmatch('calendar-' + _HEX + r'\.sqlite3', state['database']))
-        info = inspect_database(folder / state['database'])
+        if state.get('operation') == 'time_upgrade':
+            from .time_backup import inspect_time
+            info = inspect_time(folder / state['database'],state)
+        else:
+            info = inspect_database(folder / state['database'])
         _require(info['calendar_id'] == state['identity']['calendar_id']
                  and info['revision'] >= state['identity']['revision'])
         return dict(engine='sqlite', epoch=state['epoch'], **info)
@@ -181,7 +185,7 @@ def _verify(folder, profile, seal):
     manifest = json.loads(raw)
     _require(type(manifest['format']) is int and manifest['format'] == 1
              and manifest['profile'] == _profile_id(profile) and manifest['verified'] is True
-             and manifest['purpose'] in ('update', 'migration', 'import', 'before-downgrade'))
+             and manifest['purpose'] in ('update', 'migration', 'import', 'before-downgrade','before-time-restore'))
     for role in ('source', 'target'):
         release = manifest[role]
         _require(release['kind'] in ('source', 'zip', 'DesktopCalendar.exe', 'DesktopCalendarUpdater.exe')

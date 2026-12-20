@@ -172,6 +172,10 @@ def _verify_gate(manager, lease, gate, *, retired):
     staged = folder/'candidate.sqlite3'
     _require(os.path.lexists(staged) != os.path.lexists(final), 'time_ambiguous_target')
     target = final if os.path.lexists(final) else staged
+    if 'restore_hash' in gate:
+        from .time_backup import verify_restore
+        verify_restore(manager,gate,target,retired)
+        return target,final
     snapshot = manager.root/FOLDER/gate['upgrade_snapshot']
     identity = gate['identity']
     source = conversion.Source(manager._path(name),tuple(gate['source_file']),gate['source_epoch'],

@@ -88,7 +88,8 @@ class TimeRepository:
                 require(anchor == dict(schema=2,calendar_id=self._calendar,revision=proof[0][2])
                         and proof[0][0] == _authority['source_epoch']
                         and db.execute('SELECT * FROM conversion_proof').fetchone()[6:] ==
-                        (_authority['source_hash'],_authority['upgrade_snapshot'].rsplit('-',1)[1]),
+                        (_authority['source_hash'],_authority['proof_seal'] if 'restore_hash' in _authority
+                         else _authority['upgrade_snapshot'].rsplit('-',1)[1]),
                         'invalid_conversion_proof')
             db.row_factory = sqlite3.Row
             Context(db).read()

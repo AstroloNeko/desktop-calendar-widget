@@ -340,6 +340,9 @@ class StorageLifecycle:
             return self.uninitialized_desktop_source(), False
         if state['state'] != 'ACTIVE':
             raise LifecycleError('存储迁移或恢复尚未完成，已拒绝更新。')
+        if state.get('operation') == 'time_upgrade':
+            from .time_backup import time_source
+            return time_source(self,state), True
         _, path = self._active_source(state)
         self.validate_desktop_state(state, sqlite=True)
         return path, True
@@ -354,6 +357,9 @@ class StorageLifecycle:
     def backup(self,destination):
         from desktop_calendar.storage.calendar_sqlite_backup import create_sqlite_backup
         with self.lease():
+            if self._read().get('operation') == 'time_upgrade':
+                path,_ = self.update_source()
+                return create_sqlite_backup(path,destination,time_schema=True)
             _, path = self._select()
             return create_sqlite_backup(path,destination)
 
@@ -379,7 +385,12 @@ class StorageLifecycle:
         Every restore changes the persistent epoch and starts a fresh journal/Undo
         context. Prior database and original AI history remain retained.
         """
-        with self.lease():
+        with self.lease() as lease:
+            if self._read().get('operation') == 'time_upgrade':
+                if authorize_replacement is not True or reminder_replay_reviewed is not True:
+                    raise LifecycleError('time_restore_requires_explicit_review')
+                from .time_backup import restore_locked
+                return restore_locked(self,lease,backup,expected_backup_hash)
             return self._restore_locked(backup, authorize_replacement, reminder_replay_reviewed, expected_backup_hash)
 
     def _restore_locked(self, backup, authorize_replacement, reminder_replay_reviewed, expected_backup_hash):
