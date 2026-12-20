@@ -1,0 +1,231 @@
+{
+  "method": "timeRange",
+  "params": {
+    "fromDate": "2027-01-01",
+    "toDateExclusive": "2027-01-04",
+    "zone": "Asia/Shanghai",
+    "working": [
+      {
+        "start": {
+          "local": "2027-01-01T23:00",
+          "zone": "Asia/Shanghai"
+        },
+        "end": {
+          "local": "2027-01-02T01:00",
+          "zone": "Asia/Shanghai"
+        }
+      }
+    ],
+    "cursor": {
+      "session": "fixture",
+      "seq": 0,
+      "epoch": "test",
+      "revision": {
+        "session": "sample",
+        "generation": 1,
+        "epoch": "test",
+        "handle": "fixture"
+      }
+    }
+  },
+  "result": {
+    "contract": 2,
+    "cursor": {
+      "session": "fixture",
+      "seq": 0,
+      "epoch": "test",
+      "revision": {
+        "session": "sample",
+        "generation": 1,
+        "epoch": "test",
+        "handle": "fixture"
+      }
+    },
+    "zone": "Asia/Shanghai",
+    "days": [
+      {
+        "date": "2027-01-01",
+        "minutes": 1440.0,
+        "items": [
+          {
+            "eventId": "old",
+            "occurrenceId": null
+          },
+          {
+            "eventId": "task",
+            "occurrenceId": null
+          }
+        ],
+        "deadlines": [],
+        "points": [],
+        "slices": [
+          {
+            "eventId": "task",
+            "occurrenceId": null,
+            "blockId": "a",
+            "start": "2027-01-01T15:30:00+00:00",
+            "end": "2027-01-01T16:00:00+00:00",
+            "availability": "busy",
+            "startMinute": 1410.0,
+            "endMinute": 1440.0
+          }
+        ]
+      },
+      {
+        "date": "2027-01-02",
+        "minutes": 1440.0,
+        "items": [
+          {
+            "eventId": "old",
+            "occurrenceId": null
+          },
+          {
+            "eventId": "task",
+            "occurrenceId": null
+          }
+        ],
+        "deadlines": [
+          {
+            "eventId": "old",
+            "occurrenceId": null
+          }
+        ],
+        "points": [],
+        "slices": [
+          {
+            "eventId": "task",
+            "occurrenceId": null,
+            "blockId": "a",
+            "start": "2027-01-01T16:00:00+00:00",
+            "end": "2027-01-01T16:15:00+00:00",
+            "availability": "busy",
+            "startMinute": 0.0,
+            "endMinute": 15.0
+          },
+          {
+            "eventId": "task",
+            "occurrenceId": null,
+            "blockId": "b",
+            "start": "2027-01-02T03:10:00+00:00",
+            "end": "2027-01-02T04:10:00+00:00",
+            "availability": "free",
+            "startMinute": 670.0,
+            "endMinute": 730.0
+          }
+        ]
+      },
+      {
+        "date": "2027-01-03",
+        "minutes": 1440.0,
+        "items": [
+          {
+            "eventId": "task",
+            "occurrenceId": null
+          }
+        ],
+        "deadlines": [
+          {
+            "eventId": "task",
+            "occurrenceId": null
+          }
+        ],
+        "points": [],
+        "slices": []
+      }
+    ],
+    "events": [
+      {
+        "eventId": "old",
+        "occurrenceId": null,
+        "title": "Legacy",
+        "color": "#6687F2",
+        "categoryId": null,
+        "eventType": "general",
+        "legacy": true,
+        "floatingTime": "09:00",
+        "done": false,
+        "estimateMinutes": null,
+        "anchorKind": "date",
+        "anchorAvailability": "free",
+        "blocks": [],
+        "deadlineMode": "linked_end",
+        "deadline": "2027-01-02"
+      },
+      {
+        "eventId": "task",
+        "occurrenceId": null,
+        "title": "draft",
+        "color": "#6687F2",
+        "categoryId": null,
+        "eventType": "general",
+        "legacy": false,
+        "floatingTime": null,
+        "done": false,
+        "estimateMinutes": 105,
+        "anchorKind": null,
+        "anchorAvailability": null,
+        "blocks": [
+          {
+            "blockId": "a",
+            "start": {
+              "instant": "2027-01-01T15:30:00+00:00",
+              "zone": "Asia/Shanghai",
+              "fold": 0,
+              "local": "2027-01-01T23:30"
+            },
+            "end": {
+              "instant": "2027-01-01T16:15:00+00:00",
+              "zone": "Asia/Shanghai",
+              "fold": 0,
+              "local": "2027-01-02T00:15"
+            },
+            "availability": "busy"
+          },
+          {
+            "blockId": "b",
+            "start": {
+              "instant": "2027-01-02T03:10:00+00:00",
+              "zone": "Asia/Shanghai",
+              "fold": 0,
+              "local": "2027-01-02T11:10"
+            },
+            "end": {
+              "instant": "2027-01-02T04:10:00+00:00",
+              "zone": "Asia/Shanghai",
+              "fold": 0,
+              "local": "2027-01-02T12:10"
+            },
+            "availability": "free"
+          }
+        ],
+        "deadlineMode": "fixed",
+        "deadline": {
+          "instant": "2027-01-03T09:45:00+00:00",
+          "zone": "Asia/Shanghai",
+          "fold": 0,
+          "local": "2027-01-03T17:45"
+        }
+      }
+    ],
+    "incomplete": false,
+    "issues": [],
+    "warnings": [],
+    "busy": [
+      {
+        "start": "2027-01-01T15:30:00+00:00",
+        "end": "2027-01-01T16:15:00+00:00"
+      }
+    ],
+    "gaps": [
+      {
+        "start": "2027-01-01T15:00:00+00:00",
+        "end": "2027-01-01T15:30:00+00:00"
+      },
+      {
+        "start": "2027-01-01T16:15:00+00:00",
+        "end": "2027-01-01T17:00:00+00:00"
+      }
+    ],
+    "conflicts": []
+  }
+}

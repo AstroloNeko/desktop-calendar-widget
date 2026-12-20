@@ -82,7 +82,13 @@ class Context:
         if fields['color_mode']=='inherit':
             require(cid is not None and self.categories[cid]==fields['color'],'category_color')
         if value.rule is not None:
-            require(type(value.rule) is dict and normalize_event_rule(value.rule)==value.rule,'invalid_rule')
+            require(type(value.rule) is dict, 'invalid_rule')
+            if not legacy and value.rule.get('mode') == 'zoned':
+                from desktop_calendar.reminders.time_plans import resolve
+                decoded = decoded or decode_timing(value.timing, is_workday=self.is_workday)
+                resolve(decoded, value.rule)
+            else:
+                require(normalize_event_rule(value.rule)==value.rule,'invalid_rule')
         if legacy:
             require(all(type(fields[k]) is bool for k in ('has_time','skip_non_working_days','end_as_ddl')))
             require(type(fields['duration_days']) is int and asdict(Event.from_dict(fields.copy()))==fields)

@@ -1,0 +1,283 @@
+import json
+import io
+import importlib.util
+import sqlite3
+import tempfile
+import unittest
+from contextlib import closing
+from dataclasses import replace
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+from calendar_core import Store, Event
+from desktop_calendar.bridge_runtime import BridgeRuntime
+from desktop_calendar.reminders.time_plans import native_trigger
+from desktop_calendar.reminders.reminder_engine import _plan_for_event, normalize_config
+from desktop_calendar.storage.calendar_storage_lifecycle import StorageLifecycle
+from desktop_calendar.storage.calendar_storage_lifecycle import digest
+from desktop_calendar.time_contract import decode_timing
+from desktop_calendar.time_runtime import TimeRuntime
+from desktop_calendar.time_service import Item
+from desktop_storage_startup import StartupOptions
+from test_time_repository import native
+from test_calendar_runtime import EphemeralProtection
+from test_calendar_chat import ScriptedProvider
+
+
+def query(runtime, first='2027-01-01', stop='2027-01-04', **kw):
+    cursor = runtime.request('subscribe', {})['cursor']
+    params = dict(fromDate=first, toDateExclusive=stop, zone='Asia/Shanghai', working=[], cursor=cursor)
+    return runtime.request('timeRange', {**params, **kw})
+
+
+def alarm():
+    return replace(native(), rule=dict(mode='zoned', anchor='block', blockId='a', minutes=0))
+
+
+class RuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))/'test'
+        manager = StorageLifecycle(self.root, isolated=True)
+        with manager.lease():
+            old = manager._initialize_desktop()
+            store = Store(self.root/old['database'])
+            with closing(store.repository):
+                event = Event('old','Legacy','2027-01-01T09:00',notes='secret',duration_days=2,end_as_ddl=True)
+                config = dict(enabled=True)
+                store._commit_fields(events=[event],operation_id='seed')
+                store.repository.write_reminder_preference('native_reminders',config)
+                self.legacy = _plan_for_event(store,event,normalize_config(config))
+        self.changes = []
+        self.sent = []
+        self.now = datetime(2027,1,1,15,30,tzinfo=timezone.utc)
+
+    def runtime(self, submit=None):
+        return TimeRuntime.open(StartupOptions(self.root),lambda source:True,zone='Asia/Shanghai',
+                                notify=self.changes.append,submit=submit or (lambda t:self.sent.append(t) or True))
+
+    def add(self, rt, item=None):
+        cursor = rt.request('subscribe',{})['cursor']
+        return rt.apply({'task':item or alarm()},cursor=cursor,operation='add')['cursor']
+
+    def test_mixed_range(self):
+        with self.runtime() as rt:
+            self.assertEqual(rt.plans['old'].key,self.legacy.key)
+            cursor = self.add(rt)
+            r = query(rt)
+            self.assertEqual(r['cursor'],cursor)
+            self.assertNotIn('secret',json.dumps(r))
+            self.assertEqual([len(day['slices']) for day in r['days']],[1,2,0])
+            self.assertEqual(len(r['busy']),1)
+            self.assertEqual(r['days'][1]['deadlines'][0]['eventId'],'old')
+            self.assertEqual(r['days'][2]['deadlines'][0]['eventId'],'task')
+            self.assertEqual([v['floatingTime'] for v in r['events'] if v['legacy']],['09:00'])
+            self.assertEqual(len(self.changes),1)
+            self.assertEqual(self.changes[0]['last'],'2027-01-03')
+            fixture = json.loads((Path(__file__).parent/'fixtures/te4-time-range.json').read_text('utf8'))
+            result = rt.request(fixture['method'],dict(fixture['params'],cursor=cursor))
+            self.assertEqual(result,dict(fixture['result'],cursor=cursor))
+
+    def test_patch_history_and_receipt(self):
+        with self.runtime() as rt:
+            cursor = self.add(rt)
+            old = rt.repo.get_event('task')
+            patch_args = dict(eventId='task',fields=dict(done=True),cursor=cursor,operation='done')
+            result = rt.request('timePatch',patch_args)
+            self.assertNotIn('task',rt.plans)
+            with self.assertRaisesRegex(ValueError,'stale_cursor'):
+                rt.request('timePatch',patch_args)
+            proof = rt.request('timeReceipt',dict(operation='done'))
+            self.assertEqual(proof['committedRevision'],result['committedRevision'])
+            self.assertEqual(old.timing,rt.repo.get_event('task').timing)
+            undo = rt.request('timeUndo',dict(target='done',operation='u',cursor=result['cursor']))
+            self.assertEqual(old,rt.repo.get_event('task'))
+            self.assertIn('task',rt.plans)
+            rt.request('timeRedo',dict(target='done',operation='r',cursor=undo['cursor']))
+            self.assertEqual(len(self.changes),4)
+            self.assertEqual(rt.reminder_tick(self.now),())
+        with self.runtime() as rt:
+            with self.assertRaisesRegex(ValueError,'stale_cursor'):
+                query(rt,cursor=cursor)
+
+    def test_dispatch_once_across_restart(self):
+        with self.runtime() as rt:
+            self.add(rt)
+            key = rt.plans['task'].key
+            self.assertEqual(rt.reminder_tick(self.now),(key,))
+            self.assertEqual(rt.reminder_tick(self.now),())
+        with self.runtime() as rt:
+            self.assertEqual(rt.reminder_tick(self.now),())
+            self.assertEqual(rt.snapshot['ledger']['deliveries'][key]['status'],'accepted')
+        self.assertEqual(len(self.sent),1)
+
+    def test_lost_ack(self):
+        def fail(trigger):
+            raise OSError('lost')
+        with self.runtime(fail) as rt:
+            self.add(rt)
+            key = rt.plans['task'].key
+            with self.assertRaises(OSError):
+                rt.reminder_tick(self.now)
+        with self.runtime() as rt:
+            self.assertEqual(rt.snapshot['ledger']['deliveries'][key]['status'],'unknown')
+            self.assertEqual(rt.reminder_tick(self.now),())
+            self.assertFalse(self.sent)
+
+    def test_backup_after_delivery_and_restore(self):
+        with self.runtime() as rt:
+            cur = self.add(rt)
+            rt.reminder_tick(self.now)
+        manager = StorageLifecycle(self.root,isolated=True)
+        path = self.root.parent/'time.dcalbackup'
+        manager.backup(path)
+        manager.restore(path, authorize_replacement=True, reminder_replay_reviewed=True,
+                        expected_backup_hash=digest(path))
+        with self.runtime() as rt:
+            self.assertNotEqual(rt.repo.revision().epoch,cur['epoch'])
+            self.assertIn('task',rt.plans)
+            self.assertFalse(rt.reminder_tick(self.now))
+            self.assertEqual(len(self.sent),1)
+
+    def test_failed_commit(self):
+        with self.runtime() as rt:
+            with patch.object(rt.repo,'_commit',side_effect=OSError('disk')):
+                with self.assertRaises(OSError):
+                    self.add(rt)
+            self.assertFalse(self.changes)
+            self.assertNotIn('task',rt.plans)
+            self.assertIsNone(rt.repo.receipt('add'))
+
+    def test_incremental_title_and_move(self):
+        with self.runtime() as rt:
+            cur = self.add(rt)
+            key = rt.plans['task'].key
+            with patch.object(rt.repo,'read_calendar_snapshot',side_effect=AssertionError('full refresh')):
+                new = rt.request('timePatch',dict(eventId='task',fields=dict(title='new'),
+                                                  cursor=cur,operation='rename'))
+                self.assertEqual(key,rt.plans['task'].key)
+                item = rt.repo.get_event('task')
+                first = item.timing['blocks'][0]
+                first['start']['local'] = '2026-12-31T23:30'
+                rt.apply({'task':item},cursor=new['cursor'],operation='move')
+                self.assertNotEqual(key,rt.plans['task'].key)
+                self.assertEqual(self.changes[-1]['first'],'2026-12-31')
+                self.assertEqual(self.changes[-1]['last'],'2027-01-03')
+                self.assertEqual(query(rt)['days'][0]['slices'][0]['startMinute'],0)
+
+    def test_series_read_only_and_exception_identity(self):
+        from desktop_calendar.time_recurrence import Rule, expand
+        template = replace(native(),timing=dict(contract=2,anchor=dict(kind='date',date='2027-01-01'),
+                            deadline=None,blocks=[],estimateMinutes=None))
+        series = Item('task', decode_timing(template.timing))
+        first, second, third = next(expand(series,Rule('s','daily',count=3),
+                                         '2027-01-01','2027-01-04')).items
+        with self.runtime() as rt:
+            self.add(rt,template)
+            path = rt.repo._path
+        with closing(sqlite3.connect(path)) as db:
+            db.execute("INSERT INTO time_series SELECT calendar_id,'s',id,2,1,? FROM events WHERE id='task'",
+                       (json.dumps(dict(frequency='daily',count=3)),))
+            db.execute("INSERT INTO time_exceptions SELECT calendar_id,'s',?,'2027-01-02',1,NULL,NULL,NULL FROM time_series",
+                       (second.occurrence_id,))
+            db.execute("INSERT INTO time_exceptions SELECT calendar_id,'s',?,'2027-01-03',0,?,'2027-01-01','2027-01-01' FROM time_series",
+                       (third.occurrence_id,json.dumps(dict(timing=template.timing,completed=True))))
+            db.commit()
+        with self.runtime() as rt:
+            self.assertTrue(rt.request('subscribe',{})['readOnly'])
+            r = query(rt)
+            rows = [v for v in r['events'] if v['eventId']=='task']
+            self.assertEqual([v['occurrenceId'] for v in rows],[first.occurrence_id,third.occurrence_id])
+            self.assertTrue(rows[1]['done'])
+            with self.assertRaisesRegex(ValueError,'series_codec_required'):
+                self.add(rt)
+            self.assertFalse(rt.reminder_tick(self.now))
+        with closing(sqlite3.connect(path)) as db:
+            db.execute("UPDATE time_exceptions SET occurrence_id='wrong' WHERE cancelled=1")
+            db.commit()
+        with self.runtime() as rt:
+            with self.assertRaisesRegex(ValueError,'wrong_occurrence'):
+                query(rt)
+
+    def test_rule_validation(self):
+        with self.runtime() as rt:
+            with self.assertRaisesRegex(ValueError,'missing_reminder_anchor'):
+                self.add(rt,replace(native(),rule=dict(mode='zoned',anchor='block',blockId='z',minutes=0)))
+            self.assertFalse(self.changes)
+            self.assertIsNone(rt.repo.get_event('task'))
+
+    def test_legacy_bridge(self):
+        rt = BridgeRuntime(self.root,self.changes.append,provider=ScriptedProvider([]),
+                           protector=EphemeralProtection())
+        self.addCleanup(rt.stop)
+        r = query(rt)
+        self.assertEqual(len(r['events']),1)
+        self.assertFalse(r['busy'])
+
+    def test_wire_roundtrip(self):
+        path = Path(__file__).resolve().parents[1]/'experiments/windows-shell/backend.py'
+        spec = importlib.util.spec_from_file_location('time_backend',path)
+        backend = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(backend)
+        output = io.BytesIO()
+        def frames():
+            for i, (method, params) in enumerate([
+                ('timeRange',{}), ('hello',dict(version=1)), ('subscribe',{}),
+                ('timeRange',dict(fromDate='2027-01-01',toDateExclusive='2027-01-03',
+                                  zone='Asia/Shanghai',working=[])),
+                ('delete',dict(id='old')), ('shutdown',{})],1):
+                if i==4:
+                    params['cursor'] = json.loads(output.getvalue().splitlines()[-1])['result']['cursor']
+                yield (json.dumps(dict(jsonrpc='2.0',id=i,method=method,params=params))+'\n').encode()
+        source = unittest.mock.Mock()
+        source.readline.side_effect = frames()
+        backend.serve(self.root,source,output,time_session=dict(confirm=lambda _:True,zone='Asia/Shanghai'))
+        rows = [json.loads(row) for row in output.getvalue().splitlines()]
+        self.assertEqual(rows[0]['error']['message'],'handshake_required')
+        self.assertEqual(rows[3]['result']['events'][0]['title'],'Legacy')
+        self.assertEqual(rows[4]['error']['message'],'unsupported_method')
+        self.assertTrue(rows[5]['result']['stopped'])
+
+    def test_unknown_claim_is_durable_before_callback(self):
+        with self.runtime() as rt:
+            self.add(rt)
+            with patch.object(rt.repo,'record_trigger',side_effect=OSError('full')):
+                with self.assertRaises(OSError):
+                    rt.reminder_tick(self.now)
+            self.assertFalse(self.sent)
+            held = rt.plans['task'].key
+            rt.submit = lambda t: False
+            rt.reminder_tick(self.now)
+            self.assertEqual(rt.snapshot['ledger']['deliveries'][held]['status'],'unknown')
+            with patch.object(rt.repo,'_transaction',side_effect=AssertionError('idle SQL')):
+                self.assertEqual(rt.reminder_tick(self.now),())
+
+    def test_undo_redo_never_reissues_delivered_plan(self):
+        with self.runtime() as rt:
+            cursor = self.add(rt)
+            rt.reminder_tick(self.now)
+            undo = rt.request('timeUndo',dict(target='add',operation='u',cursor=cursor))
+            rt.request('timeRedo',dict(target='add',operation='r',cursor=undo['cursor']))
+            self.assertFalse(rt.reminder_tick(self.now))
+            self.assertEqual(len(self.sent),1)
+
+
+class TriggerTests(unittest.TestCase):
+    def test_absolute_and_fold(self):
+        item = Item('x',decode_timing(native().timing))
+        rule = dict(mode='zoned',anchor='absolute',
+                    at=dict(local='2027-11-07T01:30',zone='America/New_York'))
+        with self.assertRaisesRegex(ValueError,'ambiguous_time'):
+            native_trigger(item,rule)
+        a,b = (native_trigger(item,dict(rule,at=dict(rule['at'],fold=f))) for f in (0,1))
+        self.assertNotEqual(a.key,b.key)
+        self.assertEqual((b.instant-a.instant).total_seconds(),3600)
+
+    def test_elapsed_and_local(self):
+        timing = decode_timing(dict(contract=2,anchor=None,estimateMinutes=None,blocks=[],
+            deadline=dict(local='2027-03-14T09:00',zone='America/New_York')))
+        item = Item('x',timing)
+        day = native_trigger(item,dict(mode='zoned',anchor='deadline',days=1))
+        hours = native_trigger(item,dict(mode='zoned',anchor='deadline',minutes=1440))
+        self.assertEqual((day.instant.hour,hours.instant.hour),(14,13))
+        self.assertNotEqual(day.key,hours.key)

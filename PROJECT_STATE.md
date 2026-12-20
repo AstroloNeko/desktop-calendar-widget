@@ -1,5 +1,9 @@
 # Desktop Calendar 项目状态
 
+## v0.18 · TE-4 · Runtime、Bridge 与提醒
+
+TE-3 已验收，检查点 `9fe7d1e`。[TE-4 隔离接入与边界](docs/architecture/te4-time-runtime.md) 定向回归 211 项通过，附 [timeRange 合成样例](tests/fixtures/te4-time-range.json)。Schema 2 仍限隔离档案，系列只读，提醒用替身，正式客户端未切换。待评审，未进入 TE-5。
+
 ## v0.18 · TE-3 · 统一时间计算
 
 TE-2E 已验收，检查点 `d81b871`。[TE-3 时间计算](docs/architecture/te3-time-service.md) 已完成纯 Python 计算与隔离验证，时间服务及契约 44 项、Repository 16 项通过。待评审，未接入 Runtime、Bridge 或提醒，未启动 TE-4。

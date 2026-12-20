@@ -73,7 +73,7 @@ def prepare_product_storage(confirm):
 
 
 @contextmanager
-def open_time_storage(options, confirm):
+def open_time_storage(options, confirm, *, series_reader=False):
     """Pre-runtime entry for the Schema 2 repository. Never initialize an empty profile.
 
     Production wiring stays disabled until backup, downgrade and Store consumers
@@ -86,7 +86,8 @@ def open_time_storage(options, confirm):
     manager = options.manager()
     with manager.lease() as lease:
         prepare_locked(manager,lease,confirm)
-        with closing(TimeRepository.open_active(manager,lease,caller='desktop')) as repo:
+        with closing(TimeRepository.open_active(manager,lease,caller='desktop',
+                                                series_reader=series_reader)) as repo:
             yield repo
 
 

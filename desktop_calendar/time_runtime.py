@@ -1,0 +1,198 @@
+"""Schema 2 desktop owner. Composed only under the isolated TE storage lease."""
+from contextlib import contextmanager
+from copy import deepcopy
+from dataclasses import asdict, replace
+from datetime import timezone
+import json
+
+from calendar_executor import SerialExecutor
+from desktop_storage_startup import open_time_storage
+from .time_contract import _check, _shape, _zone, Moment
+from .time_projection import DayPolicy, decode_item, project
+from .reminders.time_plans import plan, due
+
+
+def _bounds(values, policy, zone):
+    days = []
+    for value in values:
+        if value is None:
+            continue
+        t = decode_item(value, policy)[0].timing
+        for moment in (t.deadline, t.anchor.start if t.anchor else None):
+            if moment:
+                days.append(moment.instant.astimezone(zone).date() if isinstance(moment,Moment) else moment)
+        if t.anchor and t.anchor.end_exclusive:
+            days.append(t.anchor.last_day)
+        for b in t.blocks:
+            days.extend(m.instant.astimezone(zone).date() for m in (b.start, b.end))
+    return (min(days).isoformat(), max(days).isoformat()) if days else (None, None)
+
+
+class TimeRuntime:
+    @classmethod
+    @contextmanager
+    def open(cls, options, confirm, **kwargs):
+        with open_time_storage(options, confirm, series_reader=True) as repo:
+            owner = cls(repo, **kwargs)
+            try:
+                yield owner
+            finally:
+                owner.stop()
+
+    def __init__(self, repository, *, zone, notify, submit=None):
+        self.zone = _zone(zone)
+        self.zone_id = zone
+        self.repo = repository
+        self.notify = notify
+        self.submit = submit
+        self.sequence = 0
+        self.snapshot = None
+        self.plans = {}
+        self.review = set()
+        self.executor = SerialExecutor(None, capacity=32)
+        try:
+            self.executor(self._refresh)
+        except BaseException:
+            self.stop()
+            raise
+
+    def stop(self):
+        self.executor.stop(timeout=None)
+
+    def _refresh(self, ids=None, previous=None, revision=None):
+        if ids is None:
+            snap = self.repo.read_calendar_snapshot(scheduling=True)
+            policy = DayPolicy(snap['date_states'])
+            records = {v.fields['id']:v for v in snap['events']}
+        else:
+            updated, config, ledger = self.repo.read_time_changes(ids, revision)
+            records = self.records.copy()
+            for key in ids:
+                if key not in updated:
+                    records.pop(key, None)
+            records.update(updated)
+            policy = self.policy
+            snap = dict(previous, revision=revision, events=list(records.values()),
+                        config=config, ledger=ledger)
+        if snap['series']:
+            self.snapshot, self.records, self.policy = snap, records, policy
+            self.review = set(records)
+            self.plans.clear()
+            self.pending = []
+            return
+        if ids is None:
+            self.plans.clear()
+            self.review.clear()
+        for key in records if ids is None else ids:
+            self.plans.pop(key, None)
+            self.review.discard(key)
+            if key not in records:
+                continue
+            try:
+                item, legacy = decode_item(records[key], policy)
+                trigger = plan(item, legacy, policy, snap, self.zone_id)
+                if trigger:
+                    self.plans[key] = trigger
+            except (ValueError, TypeError, OverflowError, AttributeError):
+                self.review.add(key)
+        self.snapshot = snap
+        self.records = records
+        self.policy = policy
+        self.pending = sorted(self.plans.values(), key=lambda p:p.instant, reverse=True)
+
+    def _ensure(self):
+        if self.snapshot is None or self.snapshot['revision'] != self.repo.revision():
+            self._refresh()
+
+    def _cursor(self):
+        token = self.snapshot['revision']
+        return dict(session=token.handle, epoch=token.epoch, seq=self.sequence,
+                    revision=asdict(token))
+
+    def request(self, method, params):
+        args = deepcopy(params)
+        return self.executor(lambda: self._request(method, args))
+
+    def _request(self, method, params):
+        self._ensure()
+        cursor = self._cursor()
+        if method == 'subscribe':
+            _shape(params, ())
+            return dict(cursor=cursor, contract=2, readOnly=bool(self.snapshot['series']),
+                        reminderReview=len(self.review))
+        if method == 'timeRange':
+            return deepcopy(project(self.snapshot, params, cursor))
+        if method == 'timeReceipt':
+            _shape(params, ('operation',))
+            _check(type(params['operation']) is str and params['operation'].strip(), 'invalid_operation')
+            receipt = self.repo.receipt(params['operation'])
+            return dict(cursor=cursor, committedRevision=receipt['committed_revision'] if receipt else None)
+        if method == 'timePatch':
+            _shape(params, ('eventId','fields','operation','cursor'))
+            _check(params['cursor']==cursor, 'stale_cursor')
+            key, fields = params['eventId'], params['fields']
+            _check(type(key) is str and key in self.records and type(fields) is dict
+                   and fields and fields.keys() <= {'title','done'}, 'invalid_patch')
+            old = self.records[key]
+            _check(old.timing is not None, 'legacy_command_required')
+            updated = replace(old, fields={**old.fields, **fields})
+            return self._commit('apply_changes', params['operation'], cursor, {key:updated})
+        if method in ('timeUndo','timeRedo'):
+            _shape(params, ('target','operation','cursor'))
+            return self._commit(method[4:].lower(), params['operation'], params['cursor'],
+                                expected_operation=params['target'])
+        raise ValueError('unsupported_method')
+
+    def apply(self, changes, *, cursor, operation):
+        """Trusted application service input only. Never expose whole aggregates over IPC."""
+        frozen = deepcopy((changes, cursor))
+        return self.executor(lambda: self._commit('apply_changes', operation, frozen[1], frozen[0]))
+
+    def _commit(self, action, operation, cursor, *args, **kwargs):
+        self._ensure()
+        _check(cursor == self._cursor(), 'stale_cursor')
+        previous = self.records
+        result = getattr(self.repo, action)(*args, expected_revision=self.snapshot['revision'],
+                                            operation_id=operation, **kwargs)
+        if result.changed and not result.replayed:
+            prior_snapshot, self.snapshot = self.snapshot, None
+            self.sequence += 1
+            receipt = self.repo.receipt(operation)
+            ids = json.loads(receipt['affected_ids'])['events']
+            self._refresh(ids, prior_snapshot, result.revision)
+            first, last = _bounds([rows.get(k) for k in ids for rows in (previous, self.records)],
+                                  self.policy, self.zone)
+            self.notify(dict(type='events' if len(ids)<=100 else 'invalidate',
+                             cursor=self._cursor(), operation=operation, ids=ids[:100],
+                             first=first, last=last, zone=self.zone_id, visibleInvalidated=True))
+        return dict(cursor=self._cursor(), changed=result.changed, replayed=result.replayed,
+                    committedRevision=result.revision.generation)
+
+    def reminder_tick(self, now):
+        return self.executor(lambda: self._tick(now))
+
+    def _tick(self, now):
+        _check(now.utcoffset() is not None, 'missing_offset')
+        if self.snapshot is None:
+            self._refresh()
+        snap = self.snapshot
+        if self.submit is None or snap['config'].get('windows', True) is not True:
+            return ()
+        at = now.astimezone(timezone.utc).isoformat()
+        submitted = []
+        while self.pending and self.pending[-1].instant <= now:
+            trigger = self.pending[-1]
+            ledger = snap['ledger']
+            if (trigger.key in ledger.get('deliveries', {}) or trigger.key in ledger.get('handled', {})
+                    or not due(trigger, now)):
+                self.pending.pop()
+                continue
+            # No automatic retry, even if the callback fails after dispatch.
+            snap['ledger'] = self.repo.record_trigger(trigger.key, at, expected_revision=snap['revision'],
+                                                      expected_ledger=ledger)
+            self.pending.pop()
+            submitted.append(trigger.key)
+            if self.submit(trigger) is True:
+                snap['ledger'] = self.repo.record_trigger(trigger.key, at, expected_revision=snap['revision'],
+                                                          expected_ledger=snap['ledger'], accepted=True)
+        return tuple(submitted)

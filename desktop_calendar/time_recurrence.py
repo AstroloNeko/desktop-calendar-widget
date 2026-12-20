@@ -22,6 +22,7 @@ class Rule:
 class ExceptionChange:
     timing: Timing | None  # None cancels the occurrence
     completed: bool = False
+    occurrence_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -144,16 +145,17 @@ def expand(template, rule, from_date, to_exclusive, *, exceptions=None, budget=5
             skipped.append(day)
             continue
         count += 1
+        key = (f'{original.local.isoformat()}#{original.local.fold}'
+               if isinstance(original, Moment) else original.isoformat())
+        identity = sha256(f'{rule.series_id}\0{key}'.encode('ascii')).hexdigest()
         change = remaining.pop(day, None)
         if change is not None:
+            _check(change.occurrence_id in (None, identity), 'wrong_occurrence')
             if change.timing is None:
                 continue
             timing = change.timing
         elif day + length < first - pad or day >= stop + pad:
             continue
-        key = (f'{original.local.isoformat()}#{original.local.fold}'
-               if isinstance(original, Moment) else original.isoformat())
-        identity = sha256(f'{rule.series_id}\0{key}'.encode('ascii')).hexdigest()
         items.append(Item(template.event_id, timing, identity,
                           change.completed if change else template.completed))
     _check(not remaining, 'unmatched_exception')

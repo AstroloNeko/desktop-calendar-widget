@@ -271,6 +271,13 @@ class BridgeRuntime(HeadlessRuntime):
         return self._call(lambda: self._request(method, params))
 
     def _request(self, method, p):
+        if method == 'timeRange':
+            from .time_projection import project
+            snapshot = self._store.repository.read_calendar_snapshot()
+            cursor = self.cursor()
+            if asdict(snapshot['revision']) != cursor['revision']:
+                raise ValueError('stale_cursor')
+            return project(snapshot, p, cursor)
         if method in quick_memos.METHODS:
             import sqlite3
             try:

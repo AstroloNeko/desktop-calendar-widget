@@ -355,7 +355,7 @@ class BridgeTests(unittest.TestCase):
         import shutil
         import zipfile
         from desktop_calendar.updates.update_manager import UpdateError, UpdateInfo
-        from desktop_calendar.updates.update_storage_guard import capabilities
+        from desktop_calendar.updates.update_storage_guard import capabilities, transition
         from version import __version__
 
         script = Path(__file__).resolve().parents[1]/'experiments/windows-shell/backend.py'
@@ -432,7 +432,13 @@ class BridgeTests(unittest.TestCase):
                     self.assertEqual(newer['tag'], 'v99.0.0')
                     # Mismatched tag rejected without losing checked target
                     self.assertIn('error', rpc(7, 'stageUpdate', {'tag': 'v99.0.1'}))
-                    staged = rpc(8, 'stageUpdate', {'tag': 'v99.0.0'})['result']
+                    # TE-2E requires an explicit transition contract from 0.18 onward.
+                    self.assertIn('error', rpc(8, 'stageUpdate', {'tag': 'v99.0.0'}))
+                    self.assertEqual(progress_events, [45, 100])
+                    progress_events.clear()
+                    with zipfile.ZipFile(archive, 'a') as zf:
+                        zf.writestr('DesktopCalendar/storage-transition.json', json.dumps(transition('99.0.0')))
+                    staged = rpc(18, 'stageUpdate', {'tag': 'v99.0.0'})['result']
                     staged_paths.append(Path(staged['updater']).parent)
                     self.assertTrue(Path(staged['updater']).is_file())
                     self.assertEqual(progress_events, [45, 100])

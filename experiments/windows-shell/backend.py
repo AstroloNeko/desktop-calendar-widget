@@ -79,7 +79,48 @@ class ChangeOutput:
         self.thread.join(timeout=2)
 
 
-def serve(directory, source, output, *, provider=None, notification_backend=None):
+def _valid_envelope(req):
+    return (type(req) is dict and req.get('jsonrpc') == '2.0'
+            and type(req.get('id')) is int and 0 < req['id'] <= 2**53-1
+            and isinstance(req.get('method'), str))
+
+
+def _time_frames(runtime, source, emit):
+    """Isolated v2 desktop frames. No access to producer control or storage paths."""
+    hello = False
+    while line := source.readline(LIMIT + 2):
+        if len(line) > LIMIT + 1 or not line.endswith(b'\n'):
+            emit(dict(id=None,error=dict(code=-32600,message='invalid_frame')))
+            return
+        rid = None
+        try:
+            req = json.loads(line.decode('utf8'), parse_constant=invalid_number)
+            if not _valid_envelope(req):
+                raise ValueError('invalid_request')
+            rid, method, params = req['id'], req['method'], req.get('params', {})
+            if type(params) is not dict:
+                raise ValueError('invalid_params')
+            if method == 'hello':
+                hello = type(params.get('version')) is int and params == {'version':1}
+                if not hello:
+                    raise ValueError('incompatible_protocol')
+                result = dict(version=1, **runtime.request('subscribe', {}))
+            elif not hello:
+                raise ValueError('handshake_required')
+            elif method == 'shutdown' and not params:
+                emit(dict(id=rid,result={'stopped':True}))
+                return
+            else:
+                result = runtime.request(method, params)
+            emit(dict(id=rid,result=result))
+        except ValueError as exc:
+            reason = str(exc)
+            emit(dict(id=rid,error=dict(code=-32602,message=reason if reason.isascii()
+                      and reason.isidentifier() and len(reason)<64 else 'invalid_request')))
+
+
+def serve(directory, source, output, *, provider=None, notification_backend=None,
+          time_session=None):
     lock = Lock()
     subscribed = False
 
@@ -99,6 +140,17 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
     def weather_changed():
         if subscribed:
             emit(dict(method='weather.changed', params={}))
+
+    if time_session is not None:
+        # Test composition only. Cannot be selected by a renderer or CLI flag.
+        if directory is None:
+            raise ValueError('isolated_copy_required')
+        from desktop_calendar.time_runtime import TimeRuntime
+        from desktop_storage_startup import StartupOptions
+        def changed(change):
+            emit(dict(method='calendar.changed', params=change))
+        with TimeRuntime.open(StartupOptions(Path(directory)), notify=changed, **time_session) as runtime:
+            return _time_frames(runtime, source, emit)
 
     with (ChangeOutput(emit) as changes,
           BridgeRuntime(directory, notify, notification_backend=notification_backend or LabNotifications(), provider=provider) as runtime,
@@ -137,9 +189,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                     return
                 req = json.loads(line.decode('utf8'), parse_constant=invalid_number)
                 code = -32600
-                if (type(req) is not dict or req.get('jsonrpc') != '2.0'
-                        or type(req.get('id')) is not int or not 0 < req['id'] <= 2**53-1
-                        or not isinstance(req.get('method'), str)):
+                if not _valid_envelope(req):
                     raise ValueError('invalid_request')
                 rid, method, params = req['id'], req['method'], req.get('params', {})
                 code = -32602

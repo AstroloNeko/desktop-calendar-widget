@@ -1,0 +1,107 @@
+"""TE-4 reminder anchors. Only decoded instants enter the native UTC queue."""
+from dataclasses import dataclass
+from datetime import datetime, time, timezone, timedelta
+import hashlib
+import json
+
+from ..time_contract import DAY, Moment, _check, _moment, _shape
+from .reminder_engine import _plan_for_event, normalize_config, snoozed_plan, CATCHUP
+from .reminder_rules import MAX_DAYS, MAX_MINUTES
+
+
+@dataclass(frozen=True)
+class Trigger:
+    event_id: str
+    key: str
+    instant: datetime
+    anchor: str
+    block_id: str | None = None
+    occurrence_id: str | None = None
+
+
+def _wall(day, clock, zone, fold=None):
+    raw = dict(local=datetime.combine(day, clock).isoformat(timespec='minutes'), zone=zone)
+    if fold is not None:
+        raw['fold'] = fold
+    return _moment(raw)
+
+
+def resolve(timing, rule):
+    """Absolute, elapsed minutes or local calendar days. Never guess a sibling."""
+    kind = rule.get('anchor')
+    if kind == 'absolute':
+        _shape(rule, ('mode','anchor','at'))
+        return _moment(rule['at']).instant
+    keys = ['mode','anchor']
+    if kind == 'block':
+        keys.append('blockId')
+        source = next((b.start for b in timing.blocks if b.block_id == rule.get('blockId')), None)
+    elif kind == 'deadline':
+        source = timing.deadline
+    elif kind == 'start' and timing.anchor:
+        a = timing.anchor
+        source = a.workdays[0] if a.workdays else a.start
+    else:
+        source = None
+    _check(source is not None, 'missing_reminder_anchor')
+    if 'minutes' in rule:
+        _shape(rule, [*keys,'minutes'])
+        n = rule['minutes']
+        _check(isinstance(source, Moment) and type(n) is int and 0 <= n <= MAX_MINUTES,
+               'invalid_reminder_minutes')
+        return source.instant - timedelta(minutes=n)
+    days = rule.get('days')
+    _check(type(days) is int and 0 <= days <= MAX_DAYS, 'invalid_reminder_days')
+    if isinstance(source, Moment):
+        _shape(rule, [*keys,'days'], ('fold',))
+        if days == 0:
+            _check('fold' not in rule, 'invalid_fold')
+            return source.instant
+        day, clock, zone = source.local.date(), source.local.time(), source.zone
+    else:
+        _shape(rule, [*keys,'days','zone','time'], ('fold',))
+        day, zone = source, rule['zone']
+        _check(type(rule['time']) is str and len(rule['time']) == 5, 'invalid_reminder_clock')
+        clock = time.fromisoformat(rule['time'])
+        _check(clock.isoformat(timespec='minutes') == rule['time'], 'invalid_reminder_clock')
+    return _wall(day - days * DAY, clock, zone, rule.get('fold')).instant
+
+
+def native_trigger(item, rule):
+    _check(rule.get('mode') == 'zoned', 'invalid_reminder_mode')
+    instant = resolve(item.timing, rule)
+    raw = json.dumps([2, item.key, rule, instant.isoformat()], sort_keys=True).encode()
+    return Trigger(item.event_id, hashlib.sha256(raw).hexdigest(), instant, rule['anchor'],
+                   rule.get('blockId'), item.occurrence_id)
+
+
+def plan(item, legacy, policy, snapshot, calendar_zone):
+    if item.completed:
+        return None
+    config = normalize_config(snapshot['config'])
+    state = snapshot['ledger']
+    snooze = state.get('snoozes', {}).get(item.event_id)
+    if legacy is None:
+        rule = snapshot['config'].get('events', {}).get(item.event_id)
+        if not config['enabled'] or not rule or rule.get('mode') == 'off':
+            return None
+        _check(not snooze, 'snooze_review_required')
+        return native_trigger(item, rule)
+    base = _plan_for_event(policy, legacy, config)
+    if base is None:
+        return None
+    entry = state.get('deliveries', {})
+    if snooze:
+        _check(snooze.get('base') == base.key, 'snooze_review_required')
+        base = snoozed_plan(base, snooze)
+    elif legacy.snooze_until and base.key not in entry:
+        raise ValueError('snooze_review_required')
+    elif f"{legacy.id}:reminder:{base.when.isoformat(timespec='minutes')}" in snapshot['notified']:
+        return None
+    at = _wall(base.when.date(), base.when.time(), calendar_zone).instant
+    return Trigger(legacy.id, base.key, at, 'legacy')
+
+
+def due(trigger, now):
+    _check(now.utcoffset() is not None, 'missing_offset')
+    return timedelta() <= now.astimezone(timezone.utc) - trigger.instant <= CATCHUP

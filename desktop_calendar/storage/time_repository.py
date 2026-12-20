@@ -7,6 +7,7 @@ from contextlib import contextmanager, closing
 from copy import deepcopy
 from dataclasses import asdict, dataclass
 import hashlib
+import json
 import os
 import sqlite3
 from threading import RLock
@@ -18,7 +19,7 @@ from .calendar_repository import RepositoryCommit, RepositoryConflictError, Snap
 from .sqlite_calendar_repository import SqliteCalendarRepository, encoded
 from .sqlite_calendar_schema import APPLICATION_ID
 from .time_conversion import _check_layout, _lease
-from .time_records import Aggregate, Context, Stored, require
+from .time_records import Aggregate, Context, Stored, require, unique
 
 
 @dataclass(frozen=True)
@@ -47,13 +48,15 @@ def _match(ok, reason):
 class TimeRepository:
     """Open a disposable copy or bind a verified ACTIVE generation, never staging."""
     @classmethod
-    def open_active(cls, manager, lease, *, caller):
+    def open_active(cls, manager, lease, *, caller, series_reader=False):
         state = manager._read()
         from .time_activation import active_path
         active_path(manager,lease,state)
-        return cls(manager,lease,epoch=state['epoch'],caller=caller,_authority=state)
+        return cls(manager,lease,epoch=state['epoch'],caller=caller,_authority=state,
+                   series_reader=series_reader)
 
-    def __init__(self, manager, lease, *, epoch, caller, _authority=None):
+    def __init__(self, manager, lease, *, epoch, caller, _authority=None, series_reader=False):
+        self._series_reader = series_reader
         require(type(epoch) is str and epoch.strip() and type(caller) is str and caller.strip())
         require(not manager.existing_only and not manager.root.is_relative_to(DATA_DIR.resolve()),
                 'isolated_copy_required')
@@ -71,7 +74,7 @@ class TimeRepository:
         self._scope = 'time2/'+_hash([epoch,caller])+'/'
         self._epoch = epoch
         self._session = uuid.uuid4().hex
-        with self._transaction() as db:
+        with self._transaction(range_read=True) as db:
             db.row_factory = None
             _check_layout(db,schema.VERSION)
             self._cookie = db.execute('PRAGMA schema_version').fetchone()[0]
@@ -108,7 +111,7 @@ class TimeRepository:
                 and os.path.samestat(self._file,stat),'database_replaced')
 
     @contextmanager
-    def _transaction(self, write=False):
+    def _transaction(self, write=False, *, range_read=False):
         with self._lock:
             self._guard()
             if write and self._uncertain:
@@ -128,10 +131,12 @@ class TimeRepository:
                             and db.execute('PRAGMA user_version').fetchone()[0]==schema.VERSION
                             and db.execute('PRAGMA schema_version').fetchone()[0]==self._cookie,
                             'schema_changed')
-                # Until TE-3 supplies rule validation, never omit or overwrite a series.
-                require(not db.execute('SELECT 1 FROM time_series LIMIT 1').fetchone()
-                        and not db.execute('SELECT 1 FROM time_exceptions LIMIT 1').fetchone(),
-                        'series_codec_required')
+                # Series may only be read as a complete range snapshot. Keep the
+                # write barrier until history and backups can round-trip them.
+                if write or not (range_read and self._series_reader):
+                    require(not db.execute('SELECT 1 FROM time_series LIMIT 1').fetchone()
+                            and not db.execute('SELECT 1 FROM time_exceptions LIMIT 1').fetchone(),
+                            'series_codec_required')
                 yield db
 
     def _token(self, db):
@@ -144,18 +149,67 @@ class TimeRepository:
         return TimeRevision(self._calendar,generation,self._epoch,self._session)
 
     def revision(self):
-        with self._transaction() as db:
+        with self._transaction(range_read=True) as db:
             return self._token(db)
 
-    def read_calendar_snapshot(self):
-        with self._transaction() as db:
+    def read_calendar_snapshot(self, *, scheduling=False):
+        with self._transaction(range_read=scheduling) as db:
             raw = SqliteCalendarRepository._document(None,db,public_settings=True,include_events=False)
-            result = dict(revision=self._token(db),events=[s.value for s in Context(db).read().values()],
+            ctx = Context(db)
+            records = ctx.read()
+            result = dict(revision=self._token(db),events=[s.value for s in records.values()],
                           date_states=raw['date_states'])
+            if scheduling:
+                from .time_series import read_series
+                result['series'] = read_series(ctx, records)
+                result.update(config=ctx.config, ledger=self._ledger(db), notified=set(raw['notified']))
             for table,model in (('routines',RoutineItem),('categories',EventCategory)):
                 result[table] = [model.from_dict(row) for row in raw[table]]
                 require([asdict(item) for item in result[table]]==raw[table],'invalid_auxiliary_rows')
             return result
+
+    def read_time_changes(self, keys, revision):
+        """After a local event-only commit, re-read the exact committed rows."""
+        with self._transaction() as db:
+            _match(self._token(db)==revision, 'stale_revision')
+            ctx = Context(db)
+            updated = {}
+            for key in keys:
+                record = ctx.read(key).get(key)
+                if record:
+                    updated[key] = record.value
+            return updated, ctx.config, self._ledger(db)
+
+    @staticmethod
+    def _ledger(db):
+        row = db.execute("SELECT value_json FROM preferences WHERE key='native_reminder_state'").fetchone()
+        ledger = json.loads(row[0], object_pairs_hook=unique) if row else {'version':1}
+        require(type(ledger) is dict and type(ledger.get('version',1)) is int and
+                ledger.get('version',1)==1 and all(type(ledger.get(k,{})) is dict
+                for k in ('deliveries','snoozes','batches','handled')), 'delivery_review_required')
+        return ledger
+
+    def record_trigger(self, key, at, *, expected_revision, expected_ledger, accepted=False):
+        """Durably claim as unknown before handing off. Never retry an uncertain send."""
+        with self._transaction(write=True) as db:
+            _match(self._token(db)==expected_revision, 'stale_revision')
+            state = self._ledger(db)
+            _match(state==expected_ledger, 'delivery_changed')
+            entries = state.setdefault('deliveries', {})
+            proof = dict(status='unknown', at=at, attempts=1)
+            if accepted:
+                _match(entries.get(key)==proof, 'delivery_changed')
+                proof['status'] = 'accepted'
+            else:
+                _match(key not in entries and key not in state.get('handled',{}), 'already_claimed')
+            entries[key] = proof
+            db.execute("INSERT INTO preferences VALUES(?, 'reminder', 'native_reminder_state', ?) "
+                       "ON CONFLICT(calendar_id,key) DO UPDATE SET value_json=excluded.value_json",
+                       (self._calendar,encoded(state)))
+            _match(self._ledger(db)==state, 'delivery_changed')
+            self._guard()
+            db.commit()
+            return state
 
     def list_events(self):
         with self._transaction() as db:
