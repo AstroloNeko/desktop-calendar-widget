@@ -1,5 +1,9 @@
 # Desktop Calendar 项目状态
 
+## v0.18 · TE-3 · 统一时间计算
+
+TE-2E 已验收，检查点 `d81b871`。[TE-3 时间计算](docs/architecture/te3-time-service.md) 已完成纯 Python 计算与隔离验证，时间服务及契约 44 项、Repository 16 项通过。待评审，未接入 Runtime、Bridge 或提醒，未启动 TE-4。
+
 ## v0.18 · TE-2E · 离线安装与恢复
 
 TE-2D 已验收并提交 `0dda30c`。降级限制 `8f1ec6a`，灾难恢复门禁 `326cfa4`。[TE-2E 离线记录](docs/architecture/te2e-recovery.md) 覆盖 122 项回归和 v0.17.0 实包代码隔离交接。目标仍是演练包，正式客户端未切换。待评审，未进入 TE-3。
