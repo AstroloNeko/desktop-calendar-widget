@@ -4,7 +4,7 @@ Decode a complete canonical timing value, never a partial edit or a v1 record.
 Keep the originating wall clock and zone alongside the resolved instant.
 """
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from importlib.resources import files
 from zoneinfo import ZoneInfo
@@ -28,13 +28,15 @@ def _shape(obj, required, optional=()):
            and obj.keys() <= set(required).union(optional), "invalid_fields")
 
 
-def _day(value):
+def _day(value, *, exclusive=False):
     _check(type(value) is str and len(value) == 10, "invalid_date")
     try:
         day = date.fromisoformat(value)
     except ValueError:
         raise TimeContractError("invalid_date") from None
-    _check(day.isoformat() == value and 1900 <= day.year <= 2200, "invalid_date")
+    # The boundary after the last supported calendar day is not itself schedulable.
+    valid = 1900 <= day.year <= 2200 or (exclusive and day == date(2201, 1, 1))
+    _check(day.isoformat() == value and valid, "invalid_date")
     return day
 
 
@@ -97,12 +99,30 @@ def _moment(obj):
     return Moment(wall.replace(fold=fold), key, candidates[fold])
 
 
+AVAILABILITY = ('free', 'busy', 'tentative', 'out_of_office', 'working_elsewhere', 'unknown')
+DAY = timedelta(days=1)
+
+
+def _availability(obj, default):
+    if 'busy' in obj:
+        _check(type(obj['busy']) is bool and 'availability' not in obj, 'invalid_busy')
+        return 'busy' if obj['busy'] else 'free'
+    state = obj.get('availability', default)
+    _check(state in AVAILABILITY, 'invalid_availability')
+    return state
+
+
 @dataclass(frozen=True)
 class Block:
     block_id: str
     start: Moment
     end: Moment
-    busy: bool
+    availability: str
+
+    @property
+    def busy(self):
+        # Conservative compatibility view. Only explicit free proves availability.
+        return self.availability != 'free'
 
 
 @dataclass(frozen=True)
@@ -110,27 +130,55 @@ class Anchor:
     kind: str
     start: date | Moment
     end_exclusive: date | None = None
-    busy: bool = False
+    availability: str = 'free'
+    workdays: tuple[date, ...] = ()
+
+    @property
+    def busy(self):
+        return self.availability != 'free'
+
+    @property
+    def last_day(self):
+        return self.end_exclusive - DAY if self.end_exclusive else None
 
 
-def _anchor(obj):
+def _anchor(obj, is_workday):
     if obj is None:
         return None
     _check(type(obj) is dict, "invalid_anchor")
     kind = obj.get('kind')
-    if kind == 'date':
+    if kind == 'date' and 'date' in obj:
         _shape(obj, ('kind', 'date'))
-        return Anchor(kind, _day(obj['date']))
+        start = _day(obj['date'])
+        return Anchor(kind, start, start + DAY)
     if kind == 'point':
         _shape(obj, ('kind', 'at'))
         return Anchor(kind, _moment(obj['at']))
-    _check(kind == 'allDay', 'invalid_anchor')
-    _shape(obj, ('kind', 'startDate', 'endDateExclusive'), ('busy',))
-    start, end = _day(obj['startDate']), _day(obj['endDateExclusive'])
+    if kind == 'date' and 'workdayCount' in obj:
+        _shape(obj, ('kind', 'startDate', 'workdayCount'))
+        start, count = _day(obj['startDate']), obj['workdayCount']
+        _check(type(count) is int and 1 <= count <= 365, 'invalid_workday_count')
+        _check(callable(is_workday), 'missing_workday_policy')
+        day, days = start, []
+        while len(days) < count:
+            _check(day.year <= 2200, 'invalid_range')
+            eligible = is_workday(day)
+            _check(type(eligible) is bool, 'unknown_workday')
+            if eligible:
+                days.append(day)
+            day += DAY
+        return Anchor(kind, start, day, workdays=tuple(days))
+    _check(kind in ('date', 'allDay'), 'invalid_anchor')
+    optional = ('busy', 'availability') if kind == 'allDay' else ()
+    if 'endDate' in obj:
+        _shape(obj, ('kind', 'startDate', 'endDate'), optional)
+        end = _day(obj['endDate']) + DAY
+    else:
+        _shape(obj, ('kind', 'startDate', 'endDateExclusive'), optional)
+        end = _day(obj['endDateExclusive'], exclusive=True)
+    start = _day(obj['startDate'])
     _check(start < end, 'invalid_range')
-    busy = obj.get('busy', False)
-    _check(type(busy) is bool, 'invalid_busy')
-    return Anchor(kind, start, end, busy)
+    return Anchor(kind, start, end, _availability(obj, 'free'))
 
 
 @dataclass(frozen=True)
@@ -139,38 +187,70 @@ class Timing:
     deadline: date | Moment | None
     estimate_minutes: int | None
     blocks: tuple[Block, ...]
+    deadline_mode: str
+
+    @property
+    def deadline_date(self):
+        return self.deadline.local.date() if isinstance(self.deadline, Moment) else self.deadline
+
+    @property
+    def deadline_time(self):
+        return self.deadline.local.time() if isinstance(self.deadline, Moment) else None
 
 
-def decode_timing(value):
+def _deadline(obj, anchor):
+    if obj is None:
+        return 'none', None
+    _check(type(obj) is dict, 'invalid_deadline')
+    if 'mode' not in obj:  # TE-1 fixed-date and fixed-instant shorthand
+        if 'date' in obj:
+            _shape(obj, ('date',))
+            return 'fixed', _day(obj['date'])
+        return 'fixed', _moment(obj)
+    mode = obj['mode']
+    if mode == 'none':
+        _shape(obj, ('mode',))
+        return mode, None
+    _check(mode in ('fixed', 'linked_end'), 'invalid_deadline_mode')
+    required = ('mode', 'date') if mode == 'fixed' else ('mode',)
+    # Never accept a caller-supplied derived date, even if currently correct.
+    _shape(obj, required, ('time', 'zone', 'fold') if 'time' in obj else ())
+    if mode == 'linked_end':
+        _check(anchor and anchor.last_day, 'missing_date_span')
+        day = anchor.last_day
+    else:
+        day = _day(obj['date'])
+    if 'time' not in obj:
+        return mode, day
+    _check(type(obj['time']) is str and 'zone' in obj, 'invalid_deadline_time')
+    wall = dict(local=day.isoformat() + 'T' + obj['time'], zone=obj['zone'])
+    if 'fold' in obj:
+        wall['fold'] = obj['fold']
+    return mode, _moment(wall)
+
+
+def decode_timing(value, *, is_workday=None):
     """Validate a v2 snapshot. Allocation, ownership and approval belong to services."""
     _shape(value, ('contract', 'anchor', 'deadline', 'estimateMinutes', 'blocks'))
     _check(type(value['contract']) is int and value['contract'] == CONTRACT, 'unsupported_version')
-    anchor = _anchor(value['anchor'])
-    deadline = value['deadline']
-    if deadline is not None:
-        if type(deadline) is dict and 'date' in deadline:
-            _shape(deadline, ('date',))
-            deadline = _day(deadline['date'])
-        else:
-            deadline = _moment(deadline)
+    anchor = _anchor(value['anchor'], is_workday)
+    mode, deadline = _deadline(value['deadline'], anchor)
     estimate = value['estimateMinutes']
     _check(estimate is None or type(estimate) is int and 0 < estimate <= 2147483647, 'invalid_estimate')
     _check(type(value['blocks']) is list, 'invalid_blocks')
     blocks = []
     seen = set()
     for item in value['blocks']:
-        _shape(item, ('blockId', 'start', 'end'), ('busy',))
+        _shape(item, ('blockId', 'start', 'end'), ('busy', 'availability'))
         key = item['blockId']
         _check(_identifier(key), 'invalid_block_id')
         _check(key not in seen, 'duplicate_block_id')
         seen.add(key)
         start, end = _moment(item['start']), _moment(item['end'])
         _check(start.instant < end.instant, 'invalid_range')
-        busy = item.get('busy', True)
-        _check(type(busy) is bool, 'invalid_busy')
-        blocks.append(Block(key, start, end, busy))
+        blocks.append(Block(key, start, end, _availability(item, 'busy')))
     _check(anchor or deadline or blocks, 'missing_placement')
-    return Timing(anchor, deadline, estimate, tuple(blocks))
+    return Timing(anchor, deadline, estimate, tuple(blocks), mode)
 
 
 @dataclass(frozen=True)

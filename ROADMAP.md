@@ -14,7 +14,7 @@
 | 其他 v0.16.x · Stabilization | 真实反馈、稳定性与安全修复 | 按需维护 |
 | v0.17.0 · Interaction Evolution | 窗口行为、边缘面板、弹性动效、Agent 操作审批与日常体验优化 | [IE-8 GO · 已发布](docs/development/ie8-acceptance.md) |
 | v0.18.0 · Time Evolution | 精确时段管理 | 独立发布规划 |
-| v0.19.0 · Connectivity | 第三方日历双向同步 | 独立发布规划 |
+| v0.19.0 · Connectivity | Google Calendar 双向同步 | 专属日历先行，Outlook 后置 |
 | v1.0.0 · Intelligence | 智能排期与产品成熟化 | 独立发布规划 |
 | 远期 · Further Evolution | 材质、多平台及其他扩展 | 独立预研 |
 
@@ -146,7 +146,11 @@ IE-7A 已对照 Solid / Frosted 的页面回调、原生尺寸事件及 GPU 粗�
 
 ## v0.18.0 · Time Evolution
 
-**精确时段管理（Advanced Time Management）**。参考 Outlook 与 Google Calendar，新增 Day / Week 日周时间网格和 Time Blocking，补充现有月历、Flow 与 Timeline。支持全天与分钟级起止、预计耗时与实际时段、拖动时间块及调整两端和持续时长、重叠布局与确定性冲突检测。
+**精确时段管理（Advanced Time Management）**。参考 Outlook 与 Google Calendar，建设周时间网格和 Time Blocking。支持全天与分钟级起止、预计耗时与实际时段、拖动时间块及调整两端和持续时长、重叠布局与确定性冲突检测。
+
+**Global 待评估**。月历与月度排期功能重合，TE-5 比较「周视图替换月历，保留月度排期和时间轴」与保留原入口两案。日视图需求较弱，评估是否只需周视图单日聚焦。暂不删除月历、不锁定独立日视图，Compact 六周不变。
+
+**[TE-1B 时间契约](docs/architecture/te1b-interop.md)**。无截止、固定截止、最后有效日联动均由 Python 校验，后两者可精确至分钟。普通重叠提示后允许直接保存，不放宽审批。多态忙闲仅在底层保留，界面不展开 Outlook 专属选项。
 
 统一跨日与跨午夜、循环实例与例外、时区及夏令时语义。验证存量数据兼容与安全迁移，协调分类、提醒和 DDL，适配 Calendar、Flow、Timeline、Compact、MCP、CLI 与内置 Agent。领域模型需兼顾 Google 与 Outlook 的事件语义及未来排期的时间约束，不预定 Schema、类型或 API。正式同步和智能排期均不列入本版验收。
 
@@ -154,7 +158,9 @@ IE-7A 已对照 Solid / Frosted 的页面回调、原生尺寸事件及 GPU 粗�
 
 **产品决策（2026-12-15）**。以 AI 原生、本地优先、不绑定特定服务商的日历客户端为目标。优先复用第三方账户、存储、共享和跨设备访问能力，降低自建基础设施的开发与运营成本。注册账户、联网和启用 AI 均不作为使用本地日历的条件。具体架构与交付范围待正式立项确认。
 
-**第三方日历双向同步（External Calendar Sync）**。基于 v0.18 时段模型，通过可插拔 Sync Provider 支持 Google Calendar 与 Microsoft Outlook Calendar（Microsoft Graph）双向同步。SQLite 继续作为本地业务数据权威。用户选择同步范围，现有 QQ / 微信远程服务继续维护。
+**第三方日历双向同步（External Calendar Sync）**。基于 v0.18 时段模型，v0.19.0 首发仅验收 Google Calendar 双向闭环，可插拔 Sync Provider 保留 Outlook 扩展边界。SQLite 继续作为本地业务数据权威。用户选择同步范围，现有 QQ / 微信远程服务继续维护。
+
+默认单一稳定主事件，标题不追加动态日期，截止说明与私有结构化字段分开。仅跨天或工作安排与截止分离且有分钟级截止时，可按需派生空闲、默认静默的截止节点。删除派生节点不删除主事项，普通编辑不复活节点。详见 TE-1B。
 
 ### 同步模式与使用边界
 
@@ -180,7 +186,7 @@ IE-7A 已对照 Solid / Frosted 的页面回调、原生尺寸事件及 GPU 粗�
 - 分别显示本地保存与远端同步结果。断网或授权失效不影响本地访问，上传失败不得回滚已提交事务或丢失数据。恢复备份后先核对同步状态，再继续传播变更。
 - 防止重复创建、重复上传及跨提供商循环传播。远端不得静默覆盖未上传的本地修改，冲突策略专项设计，不默认采用最后写入者获胜。
 
-**候选顺序**。核对 v0.18 领域映射 → 提供商接口、授权及冲突保护 → 首家专属日历双向验收 → 多日历与权限 → 第二家验证解耦 → 联合验收 GUI、MCP、CLI、内置 Agent、远程交互与同步。根据授权成本、网络可用性与工程复杂度选择首家，不预定顺序。智能排期联动留至 v1.0。
+**实施顺序**。Google 专属日历先验证授权、增量、离线重连、冲突和各业务入口，再扩多日历与权限。真实排期稳定观察数周后评估 Outlook（候选 v0.19.x），独立验证适配器。Google Tasks / Microsoft To Do 另作可选增强（候选 v0.20，不承诺版本），先解决重复展示、提醒唯一来源与分钟精度。智能排期联动留至 v1.0。
 
 ## v1.0.0 · Intelligence
 
