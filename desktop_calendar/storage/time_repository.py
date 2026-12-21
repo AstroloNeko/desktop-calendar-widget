@@ -188,11 +188,8 @@ class TimeRepository:
         require(type(ledger) is dict and type(ledger.get('version',1)) is int and
                 ledger.get('version',1)==1 and all(type(ledger.get(k,{})) is dict
                 for k in ('deliveries','snoozes','batches','handled')), 'delivery_review_required')
-        links = ledger.get('legacyTriggers', {})
-        require(isinstance(links, dict) and all(isinstance(times, dict) and all(
-            isinstance(pair, list) and len(pair)==2 and all(isinstance(x, str) for x in pair)
-            and len(pair[0])==64 and pair[1].startswith(event_id+':reminder:')
-            for pair in times.values()) for event_id,times in links.items()), 'delivery_review_required')
+        from ..reminders.reminder_rules import valid_trigger_links
+        require(valid_trigger_links(ledger.get('legacyTriggers', {})), 'delivery_review_required')
         return ledger
 
     def _write_ledger(self, db, state):

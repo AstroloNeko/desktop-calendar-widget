@@ -9,6 +9,30 @@ MAX_DAYS = 365
 MAX_MINUTES = 10080
 
 
+def valid_trigger_links(links):
+    """A lost or malformed alias could make a delivered reminder eligible again."""
+    if not isinstance(links, dict):
+        return False
+    for event_id, times in links.items():
+        if not isinstance(event_id, str) or not event_id.strip() or not isinstance(times, dict) or not times:
+            return False
+        prefix = event_id + ':reminder:'
+        for instant, pair in times.items():
+            if not (isinstance(pair, list) and len(pair)==2 and all(isinstance(s,str) for s in pair)
+                    and re.fullmatch('[0-9a-f]{64}', pair[0]) and pair[1].startswith(prefix)
+                    and isinstance(instant,str) and instant.endswith('+00:00')):
+                return False
+            marker = pair[1][len(prefix):]
+            try:
+                wall = datetime.fromisoformat(marker)
+                if (datetime.fromisoformat(instant).isoformat()!=instant or wall.tzinfo is not None
+                        or wall.isoformat(timespec='minutes')!=marker):
+                    return False
+            except ValueError:
+                return False
+    return True
+
+
 def stored_event_rule(settings, event_id):
     config = settings.get(CONFIG_KEY)
     rules = config.get("events") if isinstance(config, dict) else None

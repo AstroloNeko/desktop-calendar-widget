@@ -18,7 +18,7 @@ from calendar_core import normalize_reminder_time
 from desktop_calendar.reminders.notification_model import brief_enabled, brief_settings
 from desktop_calendar.reminders.reminder_config import LEADS as LEADS, ReminderError as ReminderError, active_qq, verify_plan
 from desktop_calendar.reminders.reminder_rules import (
-    CONFIG_KEY as CONFIG_KEY, MAX_MINUTES, effective_mode, normalize_event_rule, rule_enabled,
+    CONFIG_KEY as CONFIG_KEY, MAX_MINUTES, effective_mode, normalize_event_rule, rule_enabled, valid_trigger_links,
 )
 
 STATE_KEY = "native_reminder_state"
@@ -212,29 +212,30 @@ class ReminderEngine:
 
     def _state_raw(self):
         raw = self.store.settings.get(STATE_KEY, {})
-        if not isinstance(raw, dict):
-            raw = {}
-        if type(raw.get("version", 1)) is not int or raw.get("version", 1) != 1:
+        if (not isinstance(raw, dict) or type(raw.get("version", 1)) is not int or raw.get("version", 1) != 1
+                or not valid_trigger_links(raw.get("legacyTriggers", {}))
+                or any(not isinstance(raw.get(k, {}), dict) for k in ("deliveries","handled","batches","snoozes"))):
             raise ReminderError("提醒记录版本不兼容，已停止提醒；日历数据未改变。")
         return raw
 
     def _state_view(self):
         raw = self._state_raw()
-        return {"version": 1, **{
+        return {"version": 1, **({"legacyTriggers": raw["legacyTriggers"]} if "legacyTriggers" in raw else {}), **{
             key: raw[key] if isinstance(raw.get(key), dict) else {}
             for key in ("deliveries", "snoozes", "batches", "qq_cutover", "handled", "runtime_actions",
                         "config_versions", "config_actions", "config_cutovers", "qq_capability_required", "qq_capabilities")
         }}
 
     def _state(self):
-        raw = self._state_raw()
-        return {"version": 1, **{
-            key: deepcopy(raw[key]) if isinstance(raw.get(key), dict) else {}
-            for key in ("deliveries", "snoozes", "batches", "qq_cutover", "handled", "runtime_actions",
-                        "config_versions", "config_actions", "config_cutovers", "qq_capability_required", "qq_capabilities")
-        }}
+        return deepcopy(self._state_view())
+
+    def _check_links(self, state):
+        if state.get("legacyTriggers") != self._state_raw().get("legacyTriggers"):
+            raise ReminderError("提醒关联已变化，请重新读取。")
 
     def _save(self, key, value):
+        if key == STATE_KEY:
+            self._check_links(value)
         # Publish a new overview revision only after the single-key write succeeds.
         self.store.repository.write_reminder_preference(key, value)
         self.revision += 1
@@ -297,6 +298,7 @@ class ReminderEngine:
             raise ReminderError("设置未通过保存前核验。")
         repository = self.store.repository
         with self.delivery.configuration_guard():
+            self._check_links(state)
             repository.apply_changes({}, preference_updates={CONFIG_KEY:stored, STATE_KEY:state},
                                      operation_id=operation_id or None)
             self.revision += 1
