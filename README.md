@@ -235,4 +235,4 @@ py -3 tools/run_tests.py -p test_ui_theme.py -k legacy_theme
 
 ## License
 
-[MIT](LICENSE)
+[![License: PolyForm NC 1.0.0](https://img.shields.io/badge/license-PolyForm%20NC%201.0.0-blue)](LICENSE)
