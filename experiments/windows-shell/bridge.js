@@ -14,7 +14,7 @@ function labPython() {
 const limit = 1024 * 1024
 const writes = new Set(['testDelivery','setDayStatus','cancelSnooze','clearProvider','saveAppearance','saveProvider','saveRemote','saveReminders','remoteBind','retryRemoteSave','remoteUnbind','storageApply','backupTo','agentNew','agentSend','agentSelect','agentConfirm','agentCancel','agentClear','create', 'edit', 'delete', 'undo','redo','saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule'])
 
-for (const method of ['memoCreate','memoUpdate','memoDelete','saveWeather',
+for (const method of ['timeEditorSave','memoCreate','memoUpdate','memoDelete','saveWeather',
   'toolsGrant','toolsRevoke','toolsAgent','toolsDecision']) writes.add(method)
 
 class Bridge extends EventEmitter {

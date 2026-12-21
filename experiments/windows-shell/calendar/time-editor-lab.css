@@ -1,0 +1,11 @@
+body {margin:0;background:var(--bg-window);color:var(--text-primary);font:14px "Microsoft YaHei UI",sans-serif}
+.te-lab {height:100vh;display:flex;flex-direction:column}
+.te-lab header,.te-board {display:flex;gap:10px;padding:14px}
+.te-lab header {align-items:center;flex-wrap:wrap;background:var(--surface-header)}
+.te-lab header span {margin-right:auto;color:var(--text-secondary)}
+.te-board {flex:1;min-height:0}
+.te-board aside {width:19%;overflow:auto;padding:16px;background:var(--surface-panel);border-radius:var(--radius-md)}
+.te-board aside button {display:block;width:100%;margin-block:6px;text-align:left;overflow-wrap:anywhere}
+.te-board aside button,.te-lab header :is(button,input) {padding:8px;color:inherit;background:var(--surface-card);border:1px solid var(--border-control);border-radius:var(--radius-md);cursor:pointer}
+.te-lab dialog {box-sizing:border-box;width:min(610px,96vw);max-height:95vh;padding:22px;border:1px solid var(--border-window);border-radius:16px;background:var(--surface-panel)}
+.te-lab dialog::backdrop {background:rgba(20,26,42,.28)}

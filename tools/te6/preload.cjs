@@ -1,0 +1,9 @@
+const {contextBridge,ipcRenderer}=require('electron')
+const editor={}
+for(const method of ['subscribe','timeRange','timeEditorRead','timeEditorSave']){
+  editor[method]=p=>ipcRenderer.invoke('te6',method,p).then(reply=>{
+    if(reply.error)throw Error(reply.error)
+    return reply.result
+  })
+}
+contextBridge.exposeInMainWorld('editorLab',editor)

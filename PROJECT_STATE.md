@@ -1,5 +1,11 @@
 # Desktop Calendar 项目状态
 
+当前正式版为 [v0.17.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.17.0)，上一正式版为 v0.16.1。
+
+## v0.18 · TE-6A · 精确时段编辑器
+
+TE-5 已验收，检查点 `45a2783`。[TE-6A 接入决策及验证](docs/architecture/te6a-time-editor.md) 已完成隔离编辑、提交与回读，待人工验收。入口 [editor.bat](tools/te6/editor.bat)。49 项 Python、58 项 Node、双前端构建与两种尺寸离屏验证通过。正式客户端仍沿用旧 Store，未切库、未开放正式时间写入，未进入 TE-6B。
+
 ## v0.18 · TE-5 · Global 只读日周网格
 
 TE-4 已验收，检查点 `3e34275`。[TE-5 方案与验证](docs/architecture/te5-time-grid.md) Global 收敛为「日 / 周、月度排期、时间轴」。旧月历偏好读取为月度排期，Compact 保留六周。40 项 Python、48 项 Node 定向测试与前端双构建通过，已做隔离合成离屏验证。TE-5 人工验收通过，Schema 2 仍限隔离。
@@ -35,8 +41,6 @@ TE-1B 已验收，检查点 `aaaf7f5`。[Schema 2 候选及安全迁移方案](d
 ## v0.18 · TE-1B · 2026-12-20
 
 TE-0 `1886d2f`、TE-1 `927032d`。本轮 [TE-1B 契约与验证](docs/architecture/te1b-interop.md) 仅涉及独立时间值和合成样例。普通重叠不增加审批，固定截止与末日联动分开，派生节点删除不级联。未接入生产入口或云服务。TE-2 路线待复核，未授权迁移。
-
-当前正式版为 [v0.17.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.17.0)，上一正式版为 v0.16.1。
 
 ## IE-8 · 2026-12-19 · v0.17.0 Interaction Evolution · GO
 

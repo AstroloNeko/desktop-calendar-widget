@@ -122,6 +122,24 @@ class TimeRuntime:
                         reminderReview=len(self.review))
         if method == 'timeRange':
             return deepcopy(project(self.snapshot, params, cursor))
+        if method in ('timeEditorRead', 'timeEditorSave'):
+            from .time_editor import draft, prepare
+            saving = method == 'timeEditorSave'
+            fields = ('cursor','eventId')
+            _shape(params, (*fields,'draft','operation') if saving else fields)
+            _check(params['cursor']==cursor, 'stale_cursor')
+            _check(not self.snapshot['series'], 'series_read_only')
+            key = params['eventId']
+            _check((saving and key is None) or (type(key) is str and key in self.records),
+                   'missing_event')
+            old = self.records.get(key)
+            if not saving:
+                return dict(cursor=cursor, eventId=key, draft=draft(old))
+            value = prepare(old, params['draft'], self.policy)
+            key = value.fields['id']
+            _check(old is not None or key not in self.records, 'identity_conflict')
+            result = self._commit('apply_changes', params['operation'], cursor, {key:value})
+            return dict(result,eventId=key)
         if method == 'timeReceipt':
             _shape(params, ('operation',))
             _check(type(params['operation']) is str and params['operation'].strip(), 'invalid_operation')

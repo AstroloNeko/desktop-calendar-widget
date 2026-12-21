@@ -1,0 +1,24 @@
+# TE-6A · 精确时段编辑器
+
+前置 TE-5 已验收，检查点 `45a278313af3d5844bc229975740a5a5bc1b9a2a`。本阶段只开放独立合成窗口。
+
+## 体验
+
+运行 [editor.bat](../../tools/te6/editor.bat) 或在根目录执行 `node tools/te6/run.cjs`。复用本地 Node、Electron、Vite 和固定 tzdata 的 Python 环境。单独输出到 build/te6/editor，不替换开发版 dist。每次新建临时空档案，无导入参数，退出后不保留日程。禁止输入真实数据。显示区 Asia/Shanghai，编辑可填 IANA 时区。
+
+点「新增事项」后保存，在「本周事项」选择标题再次编辑。移出本周后用日期定位查看。可试 23:40 至次日 00:17、普通日期与全天切换、关联末日或固定截止。重复时刻选第一次或第二次，跳过的时刻需修改。这里只验证新建和编辑，不接入系统提醒。
+
+## 正式写入路径决策
+
+- 当前正式入口由旧 Store 持有唯一写权，只开放既有 timeRange。旧 saveEvent 不承载新时间字段，禁止另起一个 Schema 2 写者，禁止 Renderer 指定路径或决定迁移。旧版完整新增、快录和 Compact 保持现状。
+- 后续正式接入须在启动阶段由宿主通过存储权威、迁移和租约选择唯一 owner。先让原有日历投影、分类、历史、偏好、提醒等消费者适配同一 owner，再在可信 Global 主帧按会话能力启用编辑接口。现有 Schema 2 subscribe 只有时间会话能力，不足以替换整套旧客户端。切换前另验完整升级、回退、历史入口、关闭重开和通知投递。
+- [隔离入口](../../tools/te6/session.py) 使用独立临时目录，先初始化空旧库，复用 TE-2 正式转换链和 TE-4 time_session。独立 preload 只转交 subscribe、timeRange、timeEditorRead、timeEditorSave。主进程校验窗口、主帧和固定本地 URL。未扩权正式 preload。
+- [编辑器](../../experiments/windows-shell/calendar/time-editor.tsx) 经 [客户端](../../experiments/windows-shell/calendar/time-editor-client.ts) 传 cursor、eventId（新建用 null）、单次 operation 和 draft。只允许 title、placement、deadline、estimateMinutes。Python [构造聚合](../../desktop_calendar/time_editor.py)，[Runtime](../../desktop_calendar/time_runtime.py) 串行复核游标，经 Repository 事务更新、回执、增量刷新、提醒重算、变更通知。新增默认无提醒。回读核对同一会话、世代、修订、ID 和编辑内容。结果不明锁定提交并显示操作号，不自动重发。回执人工核查沿用 Runtime timeReceipt，未开放实验台回执管理。
+- 普通日期不占时，全天默认空闲，单时间块默认忙碌。日期结束日含当天，时间块结束不含。保留已有块身份和不可见字段。关联末日仅适用于日期跨度，派生日期由 Python 计算。时段可另设固定截止。保留已验证的旧式半开日期表示。跨午夜需明确次日。允许时间重叠。
+- 不转换旧事项、不展平多块、工作日序列、单点及混合锚点。系列档案只读。尚有稍后提醒或修改将破坏提醒锚点时不写入。冲突预览、框选拖动、系列编辑、正式写入开关不在本阶段。
+
+## 验证
+
+- Python 定向 49 项通过（test_time_editor、test_time_runtime、test_time_repository、test_time_contract）。含拒绝越界字段、过期会话游标、重复操作、夏令时、跨日、半开日期、提醒、事务、Undo / Redo 与重启。
+- Node 定向 58 项通过（time-editor、time-grid、day、model、test-bridge、test-bridge-modes、test-product-main）。类型检查、开发和 product 前端构建通过。product 前端未检出实验入口或编辑保存方法。
+- `node tools/te6/run.cjs --smoke`，另加 `--narrow`。真实离屏 Electron、独立 preload、Python、临时 Schema 2 验证新增、回读、改为全天、18:05 关联末日、再次打开且无重复。Slate 浅色宽窗和 Modern 深色窄窗截图在 build/te6。未运行全量 L3、真实桌面 L4 或正式安装升级。
