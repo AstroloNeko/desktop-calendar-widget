@@ -43,6 +43,7 @@ class TimeRuntime:
         self.zone = _zone(zone)
         self.zone_id = zone
         self.repo = repository
+        self.repo.calendar_zone = zone
         self.notify = notify
         self.submit = submit
         self.sequence = 0

@@ -60,6 +60,65 @@ class RuntimeTests(unittest.TestCase):
         cursor = rt.request('subscribe',{})['cursor']
         return rt.apply({'task':item or alarm()},cursor=cursor,operation='add')['cursor']
 
+    def convert(self, rt):
+        from desktop_calendar.storage.time_records import Aggregate, COMMON
+        old = rt.records['old']
+        timing = dict(contract=2, anchor=dict(kind='date', startDate='2027-01-01', endDate='2027-01-02'),
+                      blocks=[], estimateMinutes=None,
+                      deadline=dict(mode='linked_end', time='09:00', zone='Asia/Shanghai'))
+        item = Aggregate({k:old.fields[k] for k in COMMON}, timing,
+                         dict(mode='zoned', anchor='deadline', minutes=60))
+        return rt.repo.apply_changes({'old':item}, expected_revision=rt.snapshot['revision'],
+                                     operation_id='convert', convert_ids=['old'])
+
+    def check_conversion(self, accepted):
+        with self.runtime(lambda t:self.sent.append(t) or accepted) as rt:
+            first = rt.plans['old']
+            rt.reminder_tick(first.instant)
+            self.convert(rt)
+        with self.runtime() as rt:
+            self.assertEqual(rt.plans['old'].key, first.key)
+            self.assertEqual(rt.snapshot['ledger']['deliveries'][first.key]['status'],
+                             'accepted' if accepted else 'unknown')
+            self.assertEqual(rt.reminder_tick(first.instant), ())
+            self.assertEqual(len(self.sent), 1)
+
+    def test_conversion_accepted(self):
+        self.check_conversion(True)
+
+    def test_conversion_unknown(self):
+        self.check_conversion(False)
+
+    def test_conversion_rollback_and_history(self):
+        with self.runtime() as rt:
+            first = rt.plans['old']
+            with patch.object(rt.repo, '_commit', side_effect=OSError), self.assertRaises(OSError):
+                self.convert(rt)
+            self.assertEqual(rt.repo.read_calendar_snapshot(scheduling=True)['ledger'], rt.snapshot['ledger'])
+            self.convert(rt)
+            cursor = rt.request('subscribe', {})['cursor']
+            self.assertEqual(rt.reminder_tick(first.instant), (first.key,))
+            for method, target, op in [('timeUndo','convert','undo'), ('timeRedo','convert','redo')]:
+                cursor = rt.request(method,dict(cursor=cursor,target=target,operation=op))['cursor']
+                self.assertEqual(rt.reminder_tick(first.instant), ())
+            self.assertEqual(len(self.sent), 1)
+
+    def test_conversion_handled_and_notified(self):
+        with self.runtime() as rt:
+            first = rt.plans['old']
+            with rt.repo._transaction(write=True) as db:
+                rt.repo._write_ledger(db, dict(version=1, handled={first.key:True}))
+                db.commit()
+            self.convert(rt)
+        with self.runtime() as rt:
+            self.assertEqual(rt.reminder_tick(first.instant), ())
+            self.assertFalse(self.sent)
+            from desktop_calendar.time_projection import decode_item
+            from desktop_calendar.reminders.time_plans import plan
+            item, _ = decode_item(rt.records['old'], rt.policy)
+            snap = dict(rt.snapshot, notified={'old:reminder:2027-01-02T08:00'})
+            self.assertIsNone(plan(item, None, rt.policy, snap, rt.zone_id))
+
     def test_mixed_range(self):
         with self.runtime() as rt:
             self.assertEqual(rt.plans['old'].key,self.legacy.key)

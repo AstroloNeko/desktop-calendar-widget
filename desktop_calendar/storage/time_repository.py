@@ -57,6 +57,7 @@ class TimeRepository:
 
     def __init__(self, manager, lease, *, epoch, caller, _authority=None, series_reader=False):
         self._series_reader = series_reader
+        self.calendar_zone = None
         require(type(epoch) is str and epoch.strip() and type(caller) is str and caller.strip())
         require(not manager.existing_only and not manager.root.is_relative_to(DATA_DIR.resolve()),
                 'isolated_copy_required')
@@ -187,7 +188,37 @@ class TimeRepository:
         require(type(ledger) is dict and type(ledger.get('version',1)) is int and
                 ledger.get('version',1)==1 and all(type(ledger.get(k,{})) is dict
                 for k in ('deliveries','snoozes','batches','handled')), 'delivery_review_required')
+        links = ledger.get('legacyTriggers', {})
+        require(isinstance(links, dict) and all(isinstance(times, dict) and all(
+            isinstance(pair, list) and len(pair)==2 and all(isinstance(x, str) for x in pair)
+            and len(pair[0])==64 and pair[1].startswith(event_id+':reminder:')
+            for pair in times.values()) for event_id,times in links.items()), 'delivery_review_required')
         return ledger
+
+    def _write_ledger(self, db, state):
+        db.execute("INSERT INTO preferences VALUES(?, 'reminder', 'native_reminder_state', ?) "
+                   "ON CONFLICT(calendar_id,key) DO UPDATE SET value_json=excluded.value_json",
+                   (self._calendar,encoded(state)))
+        _match(self._ledger(db)==state, 'delivery_changed')
+
+    def _link_reminders(self, db, ctx, before, after, target):
+        from ..reminders.time_plans import conversion_identity
+        from ..time_projection import DayPolicy
+        state = self._ledger(db)
+        policy = DayPolicy(dict(db.execute('SELECT day,state FROM date_states')))
+        for key in target:
+            old = before[key].value
+            require(not old.fields['snooze_until'] and key not in state.get('snoozes', {}),
+                    'snooze_review_required')
+            if (after[key].value.rule or {}).get('mode') != 'zoned':
+                continue
+            instant, pair = conversion_identity(old, policy, ctx.config, self.calendar_zone)
+            # Claims are durable facts outside reversible event history. Never
+            # discard or overwrite a competing identity on a new history branch.
+            times = state.setdefault('legacyTriggers', {}).setdefault(key, {})
+            require(times.setdefault(instant, pair)==pair, 'reminder_review_required')
+        if state != self._ledger(db):
+            self._write_ledger(db, state)
 
     def record_trigger(self, key, at, *, expected_revision, expected_ledger, accepted=False):
         """Durably claim as unknown before handing off. Never retry an uncertain send."""
@@ -203,10 +234,7 @@ class TimeRepository:
             else:
                 _match(key not in entries and key not in state.get('handled',{}), 'already_claimed')
             entries[key] = proof
-            db.execute("INSERT INTO preferences VALUES(?, 'reminder', 'native_reminder_state', ?) "
-                       "ON CONFLICT(calendar_id,key) DO UPDATE SET value_json=excluded.value_json",
-                       (self._calendar,encoded(state)))
-            _match(self._ledger(db)==state, 'delivery_changed')
+            self._write_ledger(db, state)
             self._guard()
             db.commit()
             return state
@@ -316,6 +344,8 @@ class TimeRepository:
             _match(actual==token,'stale_revision')
             ctx = Context(db)
             before,after = self._prepare(db,ctx,action,changes,target,actual.generation)
+            if action=='apply' and target:
+                self._link_reminders(db, ctx, before, after, target)
             generation = actual.generation + int(bool(after))
             for key,item in after.items():
                 ctx.write(self._calendar,key,before[key],item,generation)

@@ -1,5 +1,5 @@
 """TE-4 reminder anchors. Only decoded instants enter the native UTC queue."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, time, timezone, timedelta
 import hashlib
 import json
@@ -75,6 +75,16 @@ def native_trigger(item, rule):
                    rule.get('blockId'), item.occurrence_id)
 
 
+def conversion_identity(old, policy, config, zone):
+    """Recover the v1 identity even for completed events or disabled delivery."""
+    from calendar_core import Event
+    event = Event.from_dict(dict(old.fields, done=False))
+    base = _plan_for_event(policy, event, normalize_config(config), preview=True)
+    _check(base is not None and zone, 'reminder_review_required')
+    instant = _wall(base.when.date(), base.when.time(), zone).instant
+    return instant.isoformat(), [base.key, f"{event.id}:reminder:{base.when.isoformat(timespec='minutes')}"]
+
+
 def plan(item, legacy, policy, snapshot, calendar_zone):
     if item.completed:
         return None
@@ -86,7 +96,17 @@ def plan(item, legacy, policy, snapshot, calendar_zone):
         if not config['enabled'] or not rule or rule.get('mode') == 'off':
             return None
         _check(not snooze, 'snooze_review_required')
-        return native_trigger(item, rule)
+        trigger = native_trigger(item, rule)
+        # Match by event and UTC instant even if a block was recreated. Undo
+        # must see claims made after conversion, including uncertain delivery.
+        links = state.get('legacyTriggers', {}).get(item.event_id, {})
+        if trigger.instant.isoformat() in links:
+            key, marker = links[trigger.instant.isoformat()]
+            if marker in snapshot['notified']:
+                return None
+            if trigger.key not in state.get('deliveries', {}) and trigger.key not in state.get('handled', {}):
+                return replace(trigger, key=key)
+        return trigger
     base = _plan_for_event(policy, legacy, config)
     if base is None:
         return None
