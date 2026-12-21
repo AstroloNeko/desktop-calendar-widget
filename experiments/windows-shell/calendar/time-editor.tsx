@@ -30,8 +30,9 @@ export function TimeEditor({api,cursor,eventId,initial,zone,close,saved}:Props){
   const [bz,setBz]=useState(end?.zone??zone)
   const [af,setAf]=useState(String(start?.fold??''))
   const [bf,setBf]=useState(String(end?.fold??''))
-  const [all,setAll]=useState(p.kind==='allDay')
-  const [availability,setAvailability]=useState('availability' in p?p.availability:'busy')
+  const [choice,setChoice]=useState<'busy'|'free'|undefined>('availability' in p?p.availability:undefined)
+  const availability=a&&!b?'free':choice??(a&&b?'busy':'free')
+  const all=!a&&!b&&(availability==='busy'||p.kind==='allDay'&&p.availability==='free')
   const [estimate,minutes]=useState(String(initial.estimateMinutes??''))
   const d=initial.deadline
   const [ddl,setDdl]=useState(d.mode!=='none')
@@ -78,9 +79,8 @@ export function TimeEditor({api,cursor,eventId,initial,zone,close,saved}:Props){
       <label>事项标题<input required autoFocus maxLength={500} value={title} onChange={e=>name(e.target.value)}/></label>
       <div className="te-options">
         <div className="te-kinds">{(['general','urgent'] as const).map(k=>
-          <button key={k} type="button" aria-pressed={priority===k} onClick={()=>setPriority(k)}>
-            {k==='general'?'普通':'紧急'}</button>)}</div>
-        <label><input name="all" type="checkbox" checked={all} onChange={e=>setAll(e.target.checked)}/>全天安排</label>
+          <button key={k} data-priority={k} type="button" aria-pressed={priority===k} onClick={()=>setPriority(k)}>
+            {k==='general'?'普通':'! 紧急'}</button>)}</div>
         <label><input name="ddl" type="checkbox" checked={ddl} onChange={e=>setDdl(e.target.checked)}/>◆ DDL</label>
       </div>
       <div className="te-pair">
@@ -92,11 +92,11 @@ export function TimeEditor({api,cursor,eventId,initial,zone,close,saved}:Props){
         <label>{timed?'结束日期':'结束日期（含）'}<input type="date" required value={last}
           onChange={e=>{setLast(e.target.value);setBf('');setFold('')}}/></label>
       </div>
-      {!all&&<div className="te-pair">
+      <div className="te-pair">
         <label>开始时间（可选）<input name="start" type="time" value={a} onChange={e=>{setA(e.target.value);setAf('')}}/></label>
         <label>结束时间（可选）<input name="end" type="time" value={b} onChange={e=>{setB(e.target.value);setBf('')}}/></label>
-      </div>}
-      <small>{invalid?'请补充开始时间。只想设置截止时刻可勾选 DDL。':all?'全天安排':
+      </div>
+      <small>{invalid?'请补充开始时间。只想设置截止时刻可勾选 DDL。':all?(availability==='busy'?'全天忙碌，占用所选日期':'全天安排，保留原有空闲状态'):
         timed?(first===last?'精确时段':'跨日连续时段，包含夜间'):
         point?'时间点，不占用时段':a?'首日标记开始时间，中间自由安排':'日期事项，不占用时段'}</small>
       {!all&&a&&<details open={az!==zone||!!af||timed&&(bz!==zone||!!bf)||/重复|夏令时|时区/.test(message)}>
@@ -108,9 +108,9 @@ export function TimeEditor({api,cursor,eventId,initial,zone,close,saved}:Props){
       </details>}
       <div className="te-pair">
         <label>预计耗时（分钟）<input type="number" min={1} max={2147483647} placeholder="可选" value={estimate} onChange={e=>minutes(e.target.value)}/></label>
-        {(all||timed)&&<label>忙闲状态<select value={availability}
-          onChange={e=>setAvailability(e.target.value==='busy'?'busy':'free')}>
-          <option value="busy">忙碌</option><option value="free">空闲</option></select></label>}
+        <label>忙闲状态<select name="availability" disabled={!!a&&!b} value={availability}
+          onChange={e=>setChoice(e.target.value==='busy'?'busy':'free')}>
+          <option value="busy">忙碌</option><option value="free">空闲</option></select></label>
       </div>
       {ddl&&<section className="te-deadline">
         {fixed&&d.mode==='fixed'?<>

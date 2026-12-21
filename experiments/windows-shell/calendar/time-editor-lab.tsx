@@ -19,7 +19,7 @@ const zone='Asia/Shanghai'
 const today=new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(new Date())
 
 function LabWindow(){
-  const [day,select]=useState(today)
+  const [day,select]=useState(monday(today))
   const [single,focus]=useState(false)
   const [range,display]=useState<RangeData>()
   const [message,report]=useState('')
@@ -45,7 +45,7 @@ function LabWindow(){
     }catch{report('当前事项无法安全编辑，请刷新。')}
   }
   return <main className="te-lab">
-    <header><strong>时间编辑器</strong><span>合成档案 · 退出即清空 · 不发送提醒</span>
+    <header><strong>时间编辑器</strong><span>本周示例 · 斜纹表示全天忙碌 · 退出即清空 · 不发送提醒</span>
       <button onClick={()=>select(shift(day,-7))}>上周</button>
       <input aria-label="定位日期" type="date" value={day} onChange={e=>{if(e.target.value)select(e.target.value)}}/>
       <button onClick={()=>select(shift(day,7))}>下周</button>

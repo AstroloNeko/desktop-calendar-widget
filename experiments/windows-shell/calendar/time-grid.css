@@ -25,10 +25,12 @@
 .time-grid .tg-day[aria-current] {box-shadow:inset 0 -2px var(--accent);color:var(--accent-text)}
 .tg-day b {line-height:24px;min-width:24px;border-radius:50%;font-size:var(--text-sm)}
 .tg-day[data-today=true] b {background:var(--accent);color:var(--text-on-accent)}
-.tg-rail {grid-column:1/-1;display:grid;top:36px;z-index:3;max-height:128px;overflow-y:auto;scrollbar-width:thin;border-bottom:1px solid var(--tg-line)}
+.tg-rail {grid-column:1/-1;display:grid;top:36px;z-index:3;max-height:min(220px,35vh);padding-block:4px;overflow-y:auto;scrollbar-width:thin;border-bottom:1px solid var(--tg-line)}
 .tg-label {z-index:1;top:0;min-height:28px;align-self:start}
-.tg-list {display:grid;align-content:start;min-width:0;gap:2px;padding:4px;border-left:1px solid var(--tg-line)}
-.tg-list button {color:var(--accent-text);justify-self:start}
+.time-grid .tg-more {color:var(--accent-text);justify-self:start;padding:3px 8px}
+.tg-stripes {position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--slot) 9%,transparent) 0 2px,transparent 2px 10px),
+    color-mix(in srgb,var(--slot) 4%,transparent)}
 .tg-axis {z-index:2;text-align:right}
 .tg-axis span,.tg-offset {position:absolute;right:7px;font-size:11px;line-height:16px}
 .tg-track {position:relative;min-width:0;border-left:1px solid var(--tg-line);
@@ -39,10 +41,19 @@
 .tg-chip,.tg-card {min-width:0;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;
   background:color-mix(in srgb,var(--slot) 14%,var(--tg-paper));color:var(--text-primary);
   border-left:3px solid var(--slot);border-radius:var(--radius-sm);padding:1px 5px;line-height:17px}
-.tg-chip {white-space:nowrap}
+.tg-chip {display:flex;align-items:center;gap:5px;white-space:nowrap;margin:2px 3px;
+  padding:0 8px;font-size:13px;font-weight:500;background:color-mix(in srgb,var(--slot) 11%,var(--tg-paper))}
+.tg-chip[data-busy=true] {background:color-mix(in srgb,var(--slot) 34%,var(--tg-paper));
+  font-weight:650;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--slot) 50%,transparent)}
+.tg-name {overflow:hidden;text-overflow:ellipsis}
+.tg-deadline {margin-left:auto;font-size:11px;font-weight:600;color:var(--danger-fg)}
+.tg-urgent {display:inline-block;flex:none;width:15px;line-height:15px;text-align:center;
+  background:var(--urgent-bg);color:var(--urgent-fg);border:1px solid var(--urgent-border);border-radius:50%;font-weight:800}
+.tg-card .tg-urgent {margin-right:3px}
 .time-grid .tg-card {position:absolute;display:block;margin:0 0 0 1px;white-space:nowrap}
 .time-grid .tg-card[data-tall=true] {padding-top:3px;white-space:normal}
 .tg-card[data-tall=true] time {display:block;color:var(--text-secondary)}
+.tg-card[data-tall=true][data-short=true] b {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tg-card[data-free=true] {border-left-style:dashed}
 .tg-card[data-kind=ddl] {color:var(--danger-fg);border-color:var(--danger-fg);background:var(--danger-bg)}
 .tg-card time {font-size:11px;white-space:nowrap}

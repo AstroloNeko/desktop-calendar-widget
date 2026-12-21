@@ -5,8 +5,61 @@ import tempfile
 
 root = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(root), str(root/'experiments'/'windows-shell')]
+from datetime import datetime, timedelta
 from backend import serve
+from desktop_calendar.time_runtime import TimeRuntime
+from desktop_calendar.time_editor import prepare
+from desktop_calendar.time_contract import _zone
+from desktop_storage_startup import StartupOptions
 from desktop_calendar.storage.calendar_storage_lifecycle import StorageLifecycle
+
+def sample_week(runtime):
+    zone = 'Asia/Shanghai'
+    today = datetime.now(_zone(zone)).date()
+    monday = today - timedelta(days=today.weekday())
+    changes = {}
+
+    def day(i):
+        return (monday + timedelta(days=i)).isoformat()
+
+    blue, purple, green, ochre, pink = '#467CD9','#8961D2','#269780','#CC8126','#D25B83'
+
+    def add(title, color, first, last=None, *, busy=False, start=None, end=None, urgent=False, ddl=False):
+        last = first if last is None else last
+        place = dict(kind='date', startDate=day(first), endDate=day(last))
+        if start:
+            place = dict(kind='timed', availability='busy',
+                         start=dict(local=day(first)+'T'+start,zone=zone),
+                         end=dict(local=day(last)+'T'+end,zone=zone))
+        elif busy:
+            place.update(kind='allDay', availability='busy')
+        data = dict(title=title, placement=place, estimateMinutes=None,
+                    priority='urgent' if urgent else 'general',
+                    deadline=dict(mode='linked_end' if ddl else 'none'))
+        record = prepare(None, data, runtime.policy)
+        record.fields['color'] = color
+        changes[record.fields['id']] = record
+
+    add('实验报告 · 整理与撰写', purple, 0, 4, ddl=True)
+    add('深圳 · 学术交流', blue, 2, 3, busy=True)
+    add('户外徒步', green, 5, busy=True)
+    add('寄送样品', ochre, 1, urgent=True)
+    add('提交摘要', pink, 4, urgent=True, ddl=True)
+    add('图书馆还书', blue, 4)
+    add('整理发票', green, 4)
+    add('项目周会', blue, 0, start='09:00', end='10:15')
+    add('文献精读', purple, 0, start='14:00', end='15:30')
+    add('样品制备', green, 1, start='09:30', end='11:45')
+    add('回电', ochre, 1, start='10:30', end='11:15', urgent=True)
+    add('开幕报告', blue, 2, start='09:00', end='10:30')
+    add('海报交流', purple, 2, start='14:30', end='16:00')
+    add('圆桌讨论', green, 3, start='10:00', end='11:30')
+    add('返程高铁', blue, 3, start='15:00', end='16:45')
+    add('组内复盘', pink, 4, start='13:00', end='14:30')
+    add('夜间观测', purple, 5, 6, start='23:00', end='01:00')
+    add('午餐约会', ochre, 6, start='11:30', end='13:00')
+    runtime.apply(changes,cursor=runtime.request('subscribe',{})['cursor'],operation='te6-demo-week')
+
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='calendar-editor-') as tmp:
@@ -14,5 +67,9 @@ if __name__ == '__main__':
         manager = StorageLifecycle(directory, isolated=True)
         with manager.lease():
             manager._initialize_desktop()
+        # Finish and release the synthetic writer before starting the interactive owner.
+        with TimeRuntime.open(StartupOptions(directory), confirm=lambda _:True,
+                              zone='Asia/Shanghai', notify=lambda *_:None) as runtime:
+            sample_week(runtime)
         serve(directory, sys.stdin.buffer, sys.stdout.buffer,
               time_session=dict(confirm=lambda _:True, zone='Asia/Shanghai'))

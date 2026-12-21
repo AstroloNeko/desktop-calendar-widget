@@ -16,6 +16,9 @@
 }
 .te-editor .te-pair,.te-editor .te-clock,.te-editor .te-kinds {display:grid;gap:10px;align-items:end}
 .te-editor .te-kinds {grid-template-columns:repeat(2,1fr);gap:4px}
+.te-editor [data-priority=urgent][aria-pressed=true] {
+  color:var(--urgent-fg);background:var(--urgent-bg);border-color:var(--urgent-border);font-weight:700
+}
 .te-editor .te-options {display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .te-editor .te-options label,.te-editor .te-toggle {display:flex;align-items:center;cursor:pointer}
 .te-editor input[type=checkbox] {width:16px;min-height:16px;margin:0;accent-color:var(--accent)}

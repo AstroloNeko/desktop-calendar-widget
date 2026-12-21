@@ -8,7 +8,7 @@ import {createServer} from 'vite'
 const server=await createServer({root:import.meta.dirname,server:{middlewareMode:true,hmr:false},
   optimizeDeps:{noDiscovery:true,include:[]},appType:'custom'})
 test.after(()=>server.close())
-const {columns,monday,layout,shift}=await server.ssrLoadModule('/time-grid-model.ts')
+const {banners,columns,monday,layout,shift}=await server.ssrLoadModule('/time-grid-model.ts')
 const {globalViews,globalView,flowLabels}=await server.ssrLoadModule('/workspace-model.ts')
 const {Grid}=await server.ssrLoadModule('/time-grid.tsx')
 const {result:data}=JSON.parse(readFileSync(new URL('../../../tests/fixtures/te4-time-range.json',import.meta.url)))
@@ -66,6 +66,23 @@ test('repeated hour uses distinct elapsed positions, not local clock strings',()
   assert.deepEqual(columns(range,null,'')[0].cards.slice(0,2).map(c=>c.start),[90,150])
   assert.match(render(false,range),/25 h/)
 })
+test('adjacent all-day ranges join, gaps and independent deadlines never shade extra days',()=>{
+  const range=structuredClone(data)
+  const e={...range.events[0],eventId:'field',anchorKind:'allDay',anchorAvailability:'busy',
+    deadline:range.days[2].date,eventType:'urgent',floatingTime:null}
+  range.events=[e]
+  range.days.forEach((day,i)=>Object.assign(day,{anchors:i<2?[e]:[],deadlines:i===2?[e]:[],points:[],slices:[]}))
+  const rows=()=>banners(columns(range,null,'')).map(b=>[b.first,b.last,b.busy])
+  assert.deepEqual(rows(),[[0,1,true],[2,2,false]])
+  assert.equal(render(false,range).match(/tg-stripes/g).length,2)
+  assert.equal(render(true,range).match(/tg-stripes/g).length,1)
+  range.days[1].anchors=[]
+  range.days[2].anchors=[e]
+  assert.deepEqual(rows().map(r=>r[0]).sort(),[0,2])
+  e.anchorAvailability='free'
+  assert.doesNotMatch(render(false,range),/tg-stripes/)
+  assert.equal(banners(columns(range,[],'')).length,0)
+})
 test('dense rail, escaped labels and incomplete warning',()=>{
   const range=structuredClone(data)
   const d=range.days[0]
@@ -77,7 +94,7 @@ test('dense rail, escaped labels and incomplete warning',()=>{
   range.incomplete=true
   const html=render(false,range)
   assert.match(html,/范围不完整/)
-  assert.match(html,/另 2 项/)
+  assert.match(html,/另 1 项/)
   assert.doesNotMatch(html,/<img>/)
 })
 

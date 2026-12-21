@@ -1,7 +1,7 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties} from 'react'
 import {equal,type Cursor} from './model'
 import type {WorkspaceAPI} from './workspace-model'
-import {columns,key,monday,shift,type RangeData} from './time-grid-model'
+import {banners,columns,key,monday,shift,type RangeData} from './time-grid-model'
 import './time-grid.css'
 
 interface Props {
@@ -30,11 +30,12 @@ function Now({origin,minutes}:{origin:string;minutes:number}){
 
 export function Grid({data,date,today,single,select,filters,focus}:Props & {data:RangeData}){
   const days=useMemo(()=>columns(data,filters,focus),[data,filters,focus])
-  const visible=single?days.filter(d=>d.day.date===date):days
+  const visible=useMemo(()=>single?days.filter(d=>d.day.date===date):days,[single,days,date])
   const viewport=useRef<HTMLDivElement>(null)
   const [expanded,expand]=useState(false)
-  const rail=Math.max(1,...visible.map(d=>d.rail.length))
-  const count=expanded?rail:Math.min(rail,2)
+  const bars=useMemo(()=>banners(visible),[visible])
+  const rail=Math.max(1,...bars.map(b=>b.row+1))
+  const count=expanded?rail:Math.min(rail,3)
   const height=Math.max(60,...visible.map(d=>d.day.minutes))
   const widths=visible.map(d=>Math.max(single?196:120,...d.cards.map(c=>c.lanes*68)))
   const tracks='54px '+widths.map(width=>'minmax('+width+'px,1fr)').join(' ')
@@ -78,29 +79,38 @@ export function Grid({data,date,today,single,select,filters,focus}:Props & {data
           <b>{Number(day.date.slice(-2))}</b>
           {day.minutes!==1440&&<small>{day.minutes/60} h</small>}
         </button>)}
-        <div className="tg-rail" style={{gridTemplateColumns:tracks}}>
-          <div className="tg-label">{rail>2?<button aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'收起':'全天 ↕'}</button>:'全天'}</div>
-          {visible.map(d=><div className="tg-list" key={d.day.date}>
-            {d.rail.slice(0,count).map(({entry:e,deadline})=>
-              <div key={key(e)} className="tg-chip" style={style(e.color)} data-done={e.done} title={e.title}>
-                {deadline?'◆ ':''}{e.floatingTime&&e.floatingDate===d.day.date?e.floatingTime+' ':''}{e.title}
-              </div>)}
-            {d.rail.length>count&&<button onClick={()=>expand(true)}>另 {d.rail.length-count} 项</button>}
-          </div>)}
+        <div className="tg-rail" style={{gridTemplateColumns:tracks,gridTemplateRows:'repeat('+count+',32px)'}}>
+          <div className="tg-label">{rail>3?<button aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'收起':'全天 ↕'}</button>:'全天'}</div>
+          {bars.filter(b=>b.row<count).map(({entry:e,deadline,first,last,row,busy})=>{
+            const urgent=e.eventType==='urgent'
+            const hint=(urgent?'紧急 · ':'')+e.title+(busy?' · 全天忙碌':'')+(deadline>=0?' · '+visible[deadline].day.date+' 截止':'')
+            return <div key={key(e)+':'+first} className="tg-chip" data-busy={busy} data-done={e.done}
+              style={{...style(e.color),gridColumn:(first+2)+' / '+(last+3),gridRow:row+1}} title={hint} aria-label={hint}>
+              {urgent&&<span className="tg-urgent" aria-label="紧急">!</span>}
+              <span className="tg-name">{e.floatingTime&&visible.some((d,i)=>i>=first&&i<=last&&d.day.date===e.floatingDate)?e.floatingTime+' ':''}{e.title}</span>
+              {deadline>=0&&<span className="tg-deadline">◆{first!==last&&' '+visible[deadline].day.date.slice(5)+' 截止'}</span>}
+            </div>
+          })}
+          {!expanded&&rail>count&&visible.map(({day},i)=>{
+            const hidden=bars.filter(b=>b.row>=count&&b.first<=i&&i<=b.last).length
+            return hidden>0&&<button className="tg-more" key={day.date} style={{gridColumn:i+2,gridRow:count+1}}
+              onClick={()=>expand(true)}>另 {hidden} 项</button>
+          })}
         </div>
         <div className="tg-axis" style={{height}}>{Array.from({length:Math.ceil(height/60)},(_,i)=>
           <span key={i} style={{top:i*60}}>{single?visible[0]?.day.ticks[i]:hour(i)}</span>)}</div>
-        {visible.map(({day,cards})=><div key={day.date} className="tg-track"
+        {visible.map(({day,cards,rail})=><div key={day.date} className="tg-track"
           data-selected={day.date===date} style={{height:day.minutes}}>
+          {rail.some(r=>r.busy)&&<div className="tg-stripes" aria-label="全天忙碌" style={style(rail.find(r=>r.busy)!.entry.color)}/>}
           {!single&&day.ticks.map((tick,i)=>tick!==hour(i)&&<small className="tg-offset" key={i} style={{top:i*60}}>{tick}</small>)}
           {cards.map(c=>{
             const e=c.entry
-            const hint=c.label+' '+(c.kind==='ddl'?'截止 ':c.free?'空闲 ':'')+e.title
+            const hint=(e.eventType==='urgent'?'紧急 · ':'')+c.label+' '+(c.kind==='ddl'?'截止 ':c.free?'空闲 ':'')+e.title
             return <article key={c.id} title={hint} aria-label={hint} data-kind={c.kind}
-              data-done={e.done} data-free={c.free} data-tall={c.bottom-c.start>=42} className="tg-card"
+              data-done={e.done} data-free={c.free} data-short={c.bottom-c.start<62} data-tall={c.bottom-c.start>=42} className="tg-card"
               style={{...style(e.color),top:c.start,height:c.bottom-c.start-1,
                 left:c.lane/c.lanes*100+'%',width:'calc('+100/c.lanes+'% - 3px)'}}>
-              <time>{c.kind==='ddl'?'◆ ':''}{c.lanes>1&&!single?c.label.split('–')[0]:c.label}</time> <b>{e.title}</b>
+              <time>{c.kind==='ddl'?'◆ ':''}{c.lanes>1&&!single?c.label.split('–')[0]:c.label}</time> <b>{e.eventType==='urgent'&&<span className="tg-urgent">!</span>}{e.title}</b>
             </article>
           })}
           {day.date===today&&<Now origin={day.origin} minutes={day.minutes}/>}

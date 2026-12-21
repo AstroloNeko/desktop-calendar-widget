@@ -4,7 +4,7 @@ type Ref={eventId:string;occurrenceId:string|null}
 type Stamp={instant:string;clock:string}
 type Entry=Ref & {
   title:string;color:string;categoryId:string|null;done:boolean
-  anchorKind:string|null;floatingDate:string|null;floatingTime:string|null
+  anchorAvailability?:string|null;eventType?:string;anchorKind:string|null;floatingDate:string|null;floatingTime:string|null
   deadline:Stamp|string|null
   blocks:{blockId:string;start:Stamp;end:Stamp}[]
 }
@@ -84,6 +84,42 @@ export function columns(data:RangeData,filters:(string|null)[]|null,focus:string
         start:s.startMinute,end:s.endMinute,before,after,free:s.availability==='free',
         label:(before?'续 · ':'')+s.startClock+'–'+(s.endMinute===day.minutes?'24:00':s.endClock)+(after?' ↗':'')})
     }
-    return {day,rail:[...rail.values()],cards:layout(cards,day.minutes)}
+    // Only actual all-day anchors shade a column. A detached DDL never reserves a day.
+    const anchored=new Set(day.anchors.map(key))
+    const rows=[...rail.values()].map(row=>({...row,anchored:anchored.has(key(row.entry)),
+      busy:anchored.has(key(row.entry))&&row.entry.anchorKind==='allDay'&&row.entry.anchorAvailability==='busy'}))
+    return {day,rail:rows,cards:layout(cards,day.minutes)}
   })
+}
+
+// Join only adjacent visible dates of one occurrence, keeping gaps in workday spans.
+export function banners(days:ReturnType<typeof columns>){
+  type Bar={entry:Entry;first:number;last:number;row:number;busy:boolean;deadline:number}
+  const bars:Bar[]=[],tails=new Map<string,Bar>()
+  days.forEach(({rail},i)=>{
+    for(const {entry,deadline,busy,anchored} of rail){
+      const id=key(entry)
+      let bar=anchored?tails.get(id):undefined
+      if(!bar||bar.last!==i-1){
+        bar={entry,first:i,last:i,row:0,busy,deadline:-1}
+        bars.push(bar)
+        if(anchored)tails.set(id,bar)
+      }
+      bar.last=i
+      if(deadline)bar.deadline=i
+    }
+  })
+  const rank=(bar:Bar)=>Number(bar.busy)*4+Number(bar.entry.eventType==='urgent')*2+Number(bar.deadline>=0)
+  bars.sort((a,b)=>rank(b)-rank(a)||(b.last-b.first)-(a.last-a.first)||a.first-b.first)
+  const lanes=days.map(()=>new Set<number>())
+  const next=new Map<number,number>()
+  for(const bar of bars){
+    const span=lanes.slice(bar.first,bar.last+1)
+    const interval=bar.first*days.length+bar.last
+    bar.row=next.get(interval)??0
+    while(span.some(s=>s.has(bar.row)))bar.row++
+    next.set(interval,bar.row+1)
+    for(const s of span)s.add(bar.row)
+  }
+  return bars
 }
