@@ -11,10 +11,15 @@ import './time-editor-lab.css'
 
 type HistoryCommand=(p:{cursor:Cursor;operation:string;target:string})=>Promise<{
   cursor:Cursor;changed:boolean;replayed:boolean;committedRevision:number}>
+type Change={done:boolean}|{categoryId:string|null}
+type Command={cursor:Cursor;operation:string;eventId:string}
+type Category={id:string;name:string}
 type Lab={
+  timePatch(p:Command&{fields:Change}):ReturnType<HistoryCommand>
+  timeDelete(p:Command&{confirm:true}):ReturnType<HistoryCommand>
   timeGridDraft(p:Proposal&{cursor:Cursor}):Promise<{cursor:Cursor;draft:Draft}>
   timeEditorPreview:EditorAPI['preview'];timeUndo:HistoryCommand;timeRedo:HistoryCommand
-  subscribe():Promise<{cursor:Cursor}>
+  subscribe():Promise<{cursor:Cursor;categories:Category[]}>
   timeRange(p:{cursor:Cursor;zone:string;working:never[];fromDate:string;toDateExclusive:string}):Promise<RangeData>
   timeEditorRead:EditorAPI['read'];timeEditorSave:EditorAPI['save']
 }
@@ -27,8 +32,10 @@ function LabWindow(){
   const [day,select]=useState(monday(today))
   const [single,focus]=useState(false)
   const [range,display]=useState<RangeData>()
+  const [categories,list]=useState<Category[]>([])
+  const [removing,confirmRemoval]=useState('')
   const [message,report]=useState('')
-  const [editing,edit]=useState<{initial:Draft;eventId:string|null;cursor:Cursor}>()
+  const [editing,edit]=useState<{initial:Draft;eventId:string|null;cursor:Cursor;legacy?:boolean}>()
   const [version,refresh]=useState(0)
   const board=useRef<HTMLElement>(null)
   const [history,setHistory]=useState<{target:string;redo:boolean;cursor:Cursor}>()
@@ -84,6 +91,30 @@ function LabWindow(){
     })
     return ()=>{live=false;dispose()}
   },[current,day,single,pending,editing])
+  async function change(eventId:string,fields:Change|null){
+    if(!current||pending||dropping.current||editing||(!fields&&removing!==eventId))return
+    const cursor=current.cursor,operation=crypto.randomUUID(),command={eventId,cursor,operation}
+    dropping.current=true
+    wait(true)
+    confirmRemoval('')
+    try{
+      const r=await (fields?lab.timePatch({...command,fields}):lab.timeDelete({...command,confirm:true}))
+      const c=r.cursor
+      if(!r.changed||r.replayed||c.session!==cursor.session||c.epoch!==cursor.epoch||
+        c.revision.session!==cursor.revision.session||c.seq!==cursor.seq+1||
+        c.revision.generation!==cursor.revision.generation+1||r.committedRevision!==c.revision.generation)throw Error()
+      const next=await lab.timeRange({cursor:c,zone,working:[],fromDate:first,toDateExclusive:shift(first,7)})
+      const item=next.events.find(e=>e.eventId===eventId)
+      if(!equal(next.cursor,c)||next.incomplete||
+        (fields?(!item||('done' in fields?item.done!==fields.done:item.categoryId!==fields.categoryId)):!!item))throw Error()
+      setHistory({cursor:c,target:operation,redo:false})
+      display(next)
+      report(fields?'已更新，可撤销':'已删除，可撤销')
+    }catch{
+      setHistory(undefined);display(undefined);refresh(v=>v+1)
+      report('结果待核对，请勿重复操作。操作号 '+operation)
+    }finally{dropping.current=false;wait(false)}
+  }
   async function revert(){
     if(dropping.current||!history||pending||!current||!equal(history.cursor,current.cursor))return
     const operation=crypto.randomUUID()
@@ -102,7 +133,10 @@ function LabWindow(){
   useEffect(()=>{
     let live=true
     display(undefined)
-    lab.subscribe().then(({cursor})=>lab.timeRange({cursor,zone,working:[],fromDate:first,toDateExclusive:shift(first,7)}))
+    lab.subscribe().then(({cursor,categories})=>{
+      if(live)list(categories)
+      return lab.timeRange({cursor,zone,working:[],fromDate:first,toDateExclusive:shift(first,7)})
+    })
       .then(data=>{if(live)display(data)}).catch(()=>{if(live)report('读取失败，请重新打开隔离窗口。')})
     return ()=>{live=false}
   },[first,version])
@@ -115,7 +149,7 @@ function LabWindow(){
       const r=await api.read({cursor,eventId})
       if(dropping.current)return
       if(!equal(cursor,r.cursor)||eventId!==r.eventId)throw Error()
-      edit({cursor,eventId,initial:r.draft})
+      edit({cursor,eventId,initial:r.draft,legacy:r.legacy})
     }catch{report('当前事项无法安全编辑，请刷新。')}
   }
   return <main className="te-lab">
@@ -132,7 +166,22 @@ function LabWindow(){
       {current&&<Grid interactive data={current} date={day} today={today} single={single} filters={null} focus=""
         select={(d,s)=>{if(!pending){select(d);focus(s)}}}/>}
       <aside><strong>本周事项</strong><p role="status">{message}</p>
-        {range?.events.map(e=><button key={e.eventId} onClick={()=>open(e.eventId)}>{e.title}</button>)}
+        {current?.events.map(e=><div key={e.eventId} className="te-entry">
+          <button data-edit disabled={pending} onClick={()=>open(e.eventId)}>{e.done?'✓ ':''}{e.title}</button>
+          <details name="actions" onToggle={()=>confirmRemoval('')}>
+            <summary aria-label={'管理'+e.title}>···</summary>
+            <fieldset disabled={pending}>
+              <select aria-label="分类" value={e.categoryId??''} onChange={ev=>void change(e.eventId,{categoryId:ev.target.value||null})}>
+                <option value="">未分类</option>
+                {categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              <button data-done onClick={()=>void change(e.eventId,{done:!e.done})}>{e.done?'恢复未完成':'完成'}</button>
+              {removing===e.eventId?<><button onClick={()=>confirmRemoval('')}>取消</button>
+                <button data-confirm onClick={()=>void change(e.eventId,null)}>确认删除「{e.title}」</button></>:
+                <button data-remove onClick={()=>confirmRemoval(e.eventId)}>删除</button>}
+            </fieldset>
+          </details>
+        </div>)}
       </aside>
     </section>
     {editing&&<dialog ref={el=>{if(el&&!el.open)el.showModal()}} onCancel={e=>e.preventDefault()}>

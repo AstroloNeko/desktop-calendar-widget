@@ -123,13 +123,14 @@ def grid_draft(records, params, zone):
     return data
 
 
-def preview(records, old, data, policy, zone):
+def preview(records, old, data, policy, zone, *, candidate=None):
     """Check only candidate conflicts in one bounded window, excluding its previous state."""
     from .time_projection import decode_item
     from .time_service import calculate, past_deadline
 
     _check(type(data) is dict and 'title' in data, 'invalid_fields')
-    candidate = prepare(old, {**data, 'title':'preview'}, policy)
+    if candidate is None:
+        candidate = prepare(old, {**data, 'title':'preview'}, policy)
     item, _ = decode_item(candidate, policy)
     t = item.timing
     late = bool(past_deadline(t, zone))

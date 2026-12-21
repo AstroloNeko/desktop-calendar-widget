@@ -52,7 +52,7 @@ def resolve(timing, rule):
         return source.instant - timedelta(minutes=n)
     days = rule.get('days')
     _check(type(days) is int and 0 <= days <= MAX_DAYS, 'invalid_reminder_days')
-    if isinstance(source, Moment):
+    if isinstance(source, Moment) and 'time' not in rule:
         _shape(rule, [*keys,'days'], ('fold',))
         if days == 0:
             _check('fold' not in rule, 'invalid_fold')
@@ -60,7 +60,9 @@ def resolve(timing, rule):
         day, clock, zone = source.local.date(), source.local.time(), source.zone
     else:
         _shape(rule, [*keys,'days','zone','time'], ('fold',))
-        day, zone = source, rule['zone']
+        # Legacy date reminders keep their configured clock when the date
+        # acquires a block. They do not become elapsed-minute offsets.
+        day, zone = source.local.date() if isinstance(source, Moment) else source, rule['zone']
         _check(type(rule['time']) is str and len(rule['time']) == 5, 'invalid_reminder_clock')
         clock = time.fromisoformat(rule['time'])
         _check(clock.isoformat(timespec='minutes') == rule['time'], 'invalid_reminder_clock')

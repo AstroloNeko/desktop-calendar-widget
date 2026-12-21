@@ -120,6 +120,7 @@ class TimeRuntime:
         if method == 'subscribe':
             _shape(params, ())
             return dict(cursor=cursor, contract=2, readOnly=bool(self.snapshot['series']),
+                        categories=[dict(id=c.id,name=c.name) for c in self.snapshot['categories']],
                         reminderReview=len(self.review))
         if method == 'timeRange':
             return deepcopy(project(self.snapshot, params, cursor))
@@ -134,36 +135,71 @@ class TimeRuntime:
             saving = method == 'timeEditorSave'
             fields = ('cursor','eventId')
             checking = method == 'timeEditorPreview'
-            _shape(params, (*fields,'draft','operation') if saving else (*fields,'draft') if checking else fields)
+            _shape(params, (*fields,'draft','operation') if saving else (*fields,'draft') if checking else fields,
+                   ('convertLegacy',) if saving else ())
             _check(params['cursor']==cursor, 'stale_cursor')
             _check(not self.snapshot['series'], 'series_read_only')
             key = params['eventId']
             _check(((saving or checking) and key is None) or (type(key) is str and key in self.records),
                    'missing_event')
             old = self.records.get(key)
+            legacy = old is not None and old.timing is None
+            value = None
+            if legacy:
+                from .time_legacy_edit import legacy_draft, prepare_legacy
+                if not saving and not checking:
+                    return dict(cursor=cursor, eventId=key, legacy=True,
+                                draft=legacy_draft(old, self.policy, self.zone_id))
+                data = params['draft']
+                _check(type(data) is dict and 'title' in data, 'invalid_fields')
+                value = prepare_legacy(old, dict(data,title='preview') if checking else data,
+                                       self.policy, self.zone_id, self.snapshot['config'],
+                                       convert=checking or params.get('convertLegacy'))
+            else:
+                _check('convertLegacy' not in params, 'invalid_fields')
             if checking:
                 from .time_editor import preview
-                return dict(cursor=cursor, **preview(self.records, old, params['draft'], self.policy, self.zone_id))
+                return dict(cursor=cursor, **preview(self.records, old, params['draft'], self.policy,
+                                                     self.zone_id, candidate=value))
             if not saving:
                 return dict(cursor=cursor, eventId=key, draft=draft(old))
-            value = prepare(old, params['draft'], self.policy)
+            if not legacy:
+                value = prepare(old, params['draft'], self.policy)
             key = value.fields['id']
             _check(old is not None or key not in self.records, 'identity_conflict')
-            result = self._commit('apply_changes', params['operation'], cursor, {key:value})
+            result = self._commit('apply_changes', params['operation'], cursor, {key:value},
+                                  convert_ids=[key] if legacy and value.timing is not None else [])
             return dict(result,eventId=key)
         if method == 'timeReceipt':
             _shape(params, ('operation',))
             _check(type(params['operation']) is str and params['operation'].strip(), 'invalid_operation')
             receipt = self.repo.receipt(params['operation'])
             return dict(cursor=cursor, committedRevision=receipt['committed_revision'] if receipt else None)
+        if method == 'timeDelete':
+            _shape(params, ('eventId','operation','cursor','confirm'))
+            _check(params['cursor']==cursor, 'stale_cursor')
+            key = params['eventId']
+            _check(type(key) is str and key in self.records and params['confirm'] is True, 'invalid_delete')
+            _check(not self.records[key].fields['snooze_until'] and
+                   key not in self.snapshot['ledger'].get('snoozes', {}), 'snooze_review_required')
+            return self._commit('apply_changes', params['operation'], cursor, {key:None})
         if method == 'timePatch':
             _shape(params, ('eventId','fields','operation','cursor'))
             _check(params['cursor']==cursor, 'stale_cursor')
             key, fields = params['eventId'], params['fields']
             _check(type(key) is str and key in self.records and type(fields) is dict
-                   and fields and fields.keys() <= {'title','done'}, 'invalid_patch')
+                   and fields and fields.keys() <= {'title','done','categoryId'}, 'invalid_patch')
             old = self.records[key]
-            _check(old.timing is not None, 'legacy_command_required')
+            if 'done' in fields:
+                _check(type(fields['done']) is bool, 'invalid_patch')
+                _check(not old.fields['snooze_until'] and
+                       key not in self.snapshot['ledger'].get('snoozes', {}), 'snooze_review_required')
+            if 'categoryId' in fields:
+                cid = fields.pop('categoryId')
+                category = next((c for c in self.snapshot['categories'] if c.id==cid), None)
+                _check(cid is None or category is not None, 'missing_category')
+                fields.update(category_id=cid, color_mode='inherit' if category else 'override',
+                              color=category.color if category else old.fields['color'])
             updated = replace(old, fields={**old.fields, **fields})
             return self._commit('apply_changes', params['operation'], cursor, {key:updated})
         if method in ('timeUndo','timeRedo'):

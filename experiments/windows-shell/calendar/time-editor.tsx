@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {equal,type Cursor} from './model'
-import {correction,submit,type Clock,type Draft,type Placement,type EditorAPI} from './time-editor-client'
+import {correction,submit,needsConversion,type Clock,type Draft,type Placement,type EditorAPI} from './time-editor-client'
 import './time-editor.css'
 
 function Zone({zone,change,label='时区'}:{zone:string;label?:string;change:(s:string)=>void}){
@@ -14,9 +14,9 @@ function Fold({fold,change}:{fold?:number;change:(value:string)=>void}){
 function occurrence(value:string):{fold?:0|1}{
   return value===''?{}:{fold:value==='1'?1:0}
 }
-type Props={api:EditorAPI;cursor:Cursor;eventId:string|null;initial:Draft;zone:string
+type Props={api:EditorAPI;cursor:Cursor;eventId:string|null;initial:Draft;zone:string;legacy?:boolean
   close:()=>void;saved:(cursor:Cursor,eventId:string,operation:string|null)=>void}
-export function TimeEditor({api,cursor,eventId,initial,zone,close,saved}:Props){
+export function TimeEditor({api,cursor,eventId,initial,zone,legacy=false,close,saved}:Props){
   const [title,name]=useState(initial.title)
   const [priority,setPriority]=useState(initial.priority)
   const p=initial.placement
@@ -76,6 +76,7 @@ export function TimeEditor({api,cursor,eventId,initial,zone,close,saved}:Props){
     },180)
     return ()=>{live=false;clearTimeout(timer)}
   },[timing,cursor,eventId,invalid,busy,locked,api])
+  const convert=legacy&&needsConversion(initial,values())
   async function save(){
     if(sending.current||locked)return
     sending.current=true
@@ -83,13 +84,14 @@ export function TimeEditor({api,cursor,eventId,initial,zone,close,saved}:Props){
     report('')
     const draft=values()
     const operation=crypto.randomUUID()
-    const reply=await submit(api,cursor,eventId,draft,operation)
+    const reply=await submit(api,cursor,eventId,draft,operation,convert)
     if(reply.result){saved(reply.result.cursor,reply.result.eventId,reply.result.cursor.seq===cursor.seq?null:operation);return}
     report(reply.message);lock(reply.locked);pending(false);sending.current=false
   }
   return <form className="te-editor" onSubmit={e=>{e.preventDefault();void save()}}
     onKeyDown={e=>{if(e.key==='Escape'&&!busy)close()}}>
     <h2>{eventId?'编辑事项':'新增事项'}</h2>
+    {legacy&&<small data-legacy>{convert?'保存将转换为新时间格式，原提醒按对应时间重新计算，可撤销。':'旧版事项 · 仅改标题保留原格式'}</small>}
     <datalist id="te-zones">{[zone,'UTC','Asia/Shanghai','Asia/Tokyo','Europe/London','America/New_York']
       .filter((v,i,a)=>a.indexOf(v)===i).map(v=><option key={v} value={v}/>)}</datalist>
     <fieldset disabled={busy||locked}>
@@ -150,6 +152,6 @@ export function TimeEditor({api,cursor,eventId,initial,zone,close,saved}:Props){
     {notice&&<small className="te-notice" role="status">{notice}</small>}
     {message&&<p role="alert">{message}</p>}
     <footer><button type="button" disabled={busy} onClick={close}>取消</button>
-      <button type="submit" disabled={busy||locked||invalid||!title.trim()}>{busy?'正在核对…':'保存'}</button></footer>
+      <button type="submit" disabled={busy||locked||invalid||!title.trim()}>{busy?'正在核对…':convert?'转换并保存':'保存'}</button></footer>
   </form>
 }

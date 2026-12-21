@@ -21,6 +21,93 @@ class EditorTests(unittest.TestCase):
         return rt.request('timeEditorSave', dict(eventId=key, operation=op, draft=data,
                           cursor=rt.request('subscribe',{})['cursor']))
 
+    def test_legacy_conversion_and_history(self):
+        with self.runtime() as rt:
+            old = rt.records['old']
+            first = rt.plans['old']
+            cursor = rt.request('subscribe', {})['cursor']
+            read = rt.request('timeEditorRead', dict(eventId='old', cursor=cursor))
+            self.assertTrue(read['legacy'])
+            data = dict(read['draft'], title='renamed')
+            self.assertEqual(data['deadline']['time'], '09:00')
+            cursor = self.save(rt, data, 'rename', 'old')['cursor']
+            renamed = replace(old, fields=dict(old.fields, title='renamed'))
+            self.assertEqual(rt.records['old'], renamed)
+            rt.reminder_tick(first.instant)
+            data['estimateMinutes'] = 30
+            with self.assertRaisesRegex(ValueError, 'explicit_conversion_required'):
+                self.save(rt, data, 'convert', 'old')
+            self.assertIsNone(rt.repo.receipt('convert'))
+            cursor = rt.request('timeEditorSave', dict(cursor=cursor, eventId='old', draft=data,
+                                                       operation='convert', convertLegacy=True))['cursor']
+            self.assertEqual(rt.plans['old'].key, first.key)
+            self.assertEqual(rt.reminder_tick(first.instant), ())
+            self.assertEqual(rt.records['old'].fields['notes'], 'secret')
+            self.assertEqual(rt.request('timeEditorRead', dict(cursor=cursor, eventId='old'))['draft'], data)
+            cursor = rt.request('timePatch', dict(eventId='old', cursor=cursor, operation='done',
+                                                  fields=dict(done=True)))['cursor']
+            self.assertNotIn('old', rt.plans)
+            with self.assertRaises(ValueError):
+                rt.request('timeDelete',dict(eventId='old',cursor=cursor,operation='delete',confirm=False))
+            cursor = rt.request('timeDelete',dict(eventId='old',cursor=cursor,operation='delete',confirm=True))['cursor']
+            self.assertNotIn('old', rt.records)
+            for target in ('delete','done','convert'):
+                cursor = rt.request('timeUndo',dict(cursor=cursor,target=target,operation='undo-'+target))['cursor']
+            self.assertEqual(rt.records['old'], renamed)
+            self.assertEqual(rt.reminder_tick(first.instant), ())
+            self.assertEqual(len(self.sent), 1)
+
+    def test_legacy_date_to_timed(self):
+        from calendar_core import Event
+        from dataclasses import asdict
+        from desktop_calendar.storage.time_records import Aggregate
+        with self.runtime() as rt:
+            old = Aggregate(asdict(Event('day','day','2027-01-01T00:00',has_time=False)), None)
+            cursor = rt.apply({'day':old}, cursor=rt.request('subscribe',{})['cursor'], operation='day')['cursor']
+            first = rt.plans['day']
+            with self.assertRaisesRegex(ValueError,'missing_category'):
+                rt.request('timePatch', dict(cursor=cursor, eventId='day', operation='bad',
+                                              fields=dict(categoryId='missing')))
+            data = dict(timed(), priority='general', deadline=dict(mode='none'))
+            args = dict(cursor=cursor,eventId='day',draft=data)
+            rt.request('timeEditorPreview',args)
+            rt.request('timeEditorSave',dict(args,operation='convert',convertLegacy=True))
+            self.assertEqual(rt.plans['day'].instant, first.instant)
+            self.assertEqual(rt.plans['day'].key, first.key)
+            self.assertEqual(rt.records['day'].rule['anchor'],'block')
+            with self.assertRaisesRegex(ValueError,'stale_cursor'):
+                rt.request('timeEditorSave',dict(args,operation='repeat',convertLegacy=True))
+
+    def test_moved_deadline_gets_one_new_trigger(self):
+        with self.runtime() as rt:
+            first = rt.plans['old']
+            rt.reminder_tick(first.instant)
+            cursor = rt.request('subscribe', {})['cursor']
+            data = rt.request('timeEditorRead', dict(cursor=cursor,eventId='old'))['draft']
+            data['placement']['endDate'] = '2027-01-03'
+            rt.request('timeEditorSave', dict(cursor=cursor, eventId='old', draft=data,
+                                              operation='move', convertLegacy=True))
+            second = rt.plans['old']
+            self.assertEqual((second.instant-first.instant).total_seconds(), 86400)
+            self.assertNotEqual(second.key, first.key)
+            self.assertEqual(rt.reminder_tick(second.instant), (second.key,))
+        with self.runtime() as rt:
+            self.assertEqual(rt.reminder_tick(second.instant), ())
+            self.assertEqual(len(self.sent), 2)
+
+    def test_legacy_override_not_silently_replaced(self):
+        with self.runtime() as rt:
+            old = replace(rt.records['old'],rule=dict(mode='relative',minutes=30,explicit=True))
+            cursor = rt.apply({'old':old},cursor=rt.request('subscribe',{})['cursor'],operation='override')['cursor']
+            data = rt.request('timeEditorRead', dict(cursor=cursor,eventId='old'))['draft']
+            data['estimateMinutes'] = 60
+            with self.assertRaisesRegex(ValueError,'reminder_review_required'):
+                rt.request('timeEditorSave', dict(cursor=cursor, eventId='old', draft=data,
+                                                  operation='unsafe', convertLegacy=True))
+            self.assertEqual(rt.repo.get_event('old'), old)
+            self.assertIsNone(rt.repo.receipt('unsafe'))
+            self.assertEqual(rt.request('subscribe',{})['cursor'], cursor)
+
     def test_create_read_change_undo_restart(self):
         with self.runtime() as rt:
             initial = rt.request('subscribe',{})['cursor']

@@ -2,11 +2,13 @@
 from pathlib import Path
 import sys
 import tempfile
+from contextlib import closing
 
 root = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(root), str(root/'experiments'/'windows-shell')]
 from datetime import datetime, timedelta
 from backend import serve
+from calendar_core import Event, Store
 from desktop_calendar.time_runtime import TimeRuntime
 from desktop_calendar.time_editor import prepare
 from desktop_calendar.time_contract import _zone
@@ -45,7 +47,6 @@ def sample_week(runtime):
     add('户外徒步', green, 5, busy=True)
     add('寄送样品', ochre, 1, urgent=True)
     add('提交摘要', pink, 4, urgent=True, ddl=True)
-    add('图书馆还书', blue, 4)
     add('整理发票', green, 4)
     add('项目周会', blue, 0, start='09:00', end='10:15')
     add('文献精读', purple, 0, start='14:00', end='15:30')
@@ -66,7 +67,15 @@ if __name__ == '__main__':
         directory = Path(tmp)/'synthetic'
         manager = StorageLifecycle(directory, isolated=True)
         with manager.lease():
-            manager._initialize_desktop()
+            state = manager._initialize_desktop()
+            store = Store(directory/state['database'])
+            with closing(store.repository):
+                store.create_category('学习', '#5282D2')
+                store.create_category('生活', '#36A181')
+                today = datetime.now(_zone('Asia/Shanghai')).date()
+                friday = today + timedelta(days=4-today.weekday())
+                store.upsert(Event('legacy-book','图书馆还书',friday.isoformat()+'T00:00',
+                                   has_time=False, color='#5282D2'))
         # Finish and release the synthetic writer before starting the interactive owner.
         with TimeRuntime.open(StartupOptions(directory), confirm=lambda _:True,
                               zone='Asia/Shanghai', notify=lambda *_:None) as runtime:
