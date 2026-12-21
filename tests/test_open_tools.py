@@ -214,6 +214,39 @@ class OpenToolsTests(unittest.TestCase):
         self.assertEqual(len(self.r.request('memoState',{})['items']),33)
         self.assertFalse(self.changes)
 
+    def test_time_contract_read_grant_and_cursor(self):
+        args = dict(start='2026-12-16', stop='2026-12-17', zone='Asia/Shanghai', limit=1)
+        self.create()
+        self.create()
+        cli = self.grant(['events.read'],'cli')
+        self.assertEqual(self.call('time_capabilities',{},client=cli)['data']['writeContracts'],[1])
+        first = self.call('time_range',args)['data']
+        self.assertEqual(first['contract'],2)
+        self.assertFalse(first['incomplete'])
+        row = first['items'][0]
+        self.assertEqual(row['deadline'],'2026-12-16')
+        self.assertIsNone(row['floatingTime'])
+        self.assertNotIn('notes',row)
+        more = dict(args,cursor=first['nextCursor'])
+        second = self.call('time_range',more)['data']
+        self.assertIsNone(second['nextCursor'])
+        self.assertNotEqual(second['items'][0]['eventId'],row['eventId'])
+        with self.assertRaisesRegex(ValueError,'stale_cursor'):
+            self.call('time_range',more,client=cli)
+        with self.assertRaisesRegex(ValueError,'stale_cursor'):
+            self.call('time_range',dict(more,zone='UTC'))
+        with self.assertRaisesRegex(ValueError,'denied'):
+            self.call('time_range',args,client=self.grant(['categories.read']))
+        for extra in [dict(stop='2027-02-02'),dict(limit=True),dict(approved=True)]:
+            with self.assertRaises(ValueError):
+                self.call('time_range',dict(args,**extra))
+        self.create()
+        with self.assertRaisesRegex(ValueError,'stale_cursor'):
+            self.call('time_range',more)
+        self.endpoint.desktop('toolsRevoke',dict(id=cli))
+        with self.assertRaisesRegex(ValueError,'denied'):
+            self.call('time_range',args,client=cli)
+
     def test_http(self):
         port = self.endpoint.server.server_port
         credential=self.tools.credential(self.client)
@@ -236,6 +269,13 @@ class OpenToolsTests(unittest.TestCase):
         self.assertEqual(result['result']['status'],'ok')
         self.assertEqual(result['signature'],mac(key,b'result:'+value.encode()+b':'+encode(result['result'])))
         self.assertEqual(post('call',body,**headers),403)
+        challenge = post('challenge',encode(dict(nonce=uuid4().hex)))['challenge']
+        body = encode(dict(version=1,requestId='read',method='time_range',
+                           args=dict(start='2026-12-16',stop='2026-12-17',zone='UTC')))
+        result = post('call', body, **{'X-Challenge':challenge,
+                      'X-Signature':mac(key,b'call:'+challenge.encode()+b':'+body)})
+        self.assertEqual(result['result']['data']['contract'],2)
+
         def signed_write():
             value=post('challenge',encode(dict(nonce=uuid4().hex)))['challenge']
             body=encode(dict(version=1,requestId='2',operationId=uuid4().hex,

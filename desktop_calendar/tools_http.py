@@ -164,7 +164,7 @@ class Endpoint:
         except (ValueError,TypeError,KeyError,AttributeError) as exc:
             code = str(exc)
             allowed = {'denied','unsupported_version','stale_cursor','conflict','operation_conflict',
-                       'not_found','busy','grant_full'}
+                       'not_found','busy','grant_full','result_too_large'}
             result = dict(status='error',error=dict(code=code if code in allowed else 'invalid_arguments'))
         except Exception:
             result = dict(status='unknown')

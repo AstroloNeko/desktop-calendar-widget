@@ -11,7 +11,8 @@ from desktop_calendar import quick_memos
 from desktop_calendar.reminders.reminder_rules import stored_event_rule
 from event_input import build_event_candidate
 
-SCOPES = dict(events_list='events.read', events_get='events.read', ddl_list='events.read',
+SCOPES = dict(time_capabilities='events.read', time_range='events.read',
+              events_list='events.read', events_get='events.read', ddl_list='events.read',
               categories_list='categories.read', events_create='events.create',
               events_update='events.update', events_complete='events.complete', memos_create='memos.create')
 FIELDS = {'title', 'date', 'time', 'category_id', 'event_type'}
@@ -157,6 +158,17 @@ class Tools:
     def read(self, method, a, client):
         store = self.r._store
         revision = self.revision()
+
+        if method == 'time_capabilities':
+            check(not a)
+            return dict(transport=1, readContracts=[1,2], writeContracts=[1],
+                        rangeDays=31, endExclusive=True)
+        if method == 'time_range':
+            from .open_time import time_range
+            snapshot = store.repository.read_calendar_snapshot()
+            from dataclasses import asdict
+            check(asdict(snapshot['revision']) == self.r.cursor()['revision'], 'stale_cursor')
+            return time_range(snapshot, revision, client, a)
 
         def row(e):
             check(e is not None, 'not_found')

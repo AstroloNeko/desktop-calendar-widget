@@ -20,6 +20,10 @@ FIELDS = dict(title=TEXT, date=TEXT, time=dict(type=['string','null']),
               category_id=dict(type=['string','null']), event_type=dict(enum=['general','urgent','ddl']))
 TARGET = dict(id=TEXT, expectedRevision=TEXT, operationId=OP)
 TOOLS = {
+    'time_capabilities': ('查询时间读写契约版本及范围上限', shape({})),
+    'time_range': ('只读日程与冲突。start 含当天，stop 不含当天，YYYY-MM-DD，最多 31 天。'
+                   'zone 为 IANA 时区。逐页读取，incomplete 时不可断言空闲。', shape(
+        dict(start=TEXT,stop=TEXT,zone=TEXT,**PAGE),'start','stop','zone')),
     'events_list': ('查询日程，起止日期 YYYY-MM-DD', DATES),
     'ddl_list': ('查询指定日期范围的截止事项', DATES),
     'events_get': ('读取单条日程及修订号', shape(dict(id=TEXT),'id')),
