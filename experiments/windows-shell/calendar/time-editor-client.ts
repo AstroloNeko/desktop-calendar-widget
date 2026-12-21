@@ -3,23 +3,24 @@ import {equal,type Cursor} from './model'
 export type Clock={local:string;zone:string;fold?:0|1}
 type Status='busy'|'free'
 export type Placement=
-  |{kind:'date';startDate:string;endDate:string}
+  |{kind:'date';startDate:string;endDate:string;startAt?:Clock}
+  |{kind:'point';at:Clock}
   |{kind:'allDay';startDate:string;endDate:string;availability:Status}
   |{kind:'timed';start:Clock;end:Clock;availability:Status}
-export type Deadline=({mode:'fixed';date:string}|{mode:'linked_end'}) &
+export type Deadline=({mode:'fixed';date:string}|{mode:'linked_end';source?:'blockEnd'}) &
   {time?:string;zone?:string;fold?:0|1}
-export type Draft={title:string;placement:Placement;deadline:Deadline|{mode:'none'};estimateMinutes:number|null}
+export type Draft={title:string;priority:'general'|'urgent';placement:Placement;deadline:Deadline|{mode:'none'};estimateMinutes:number|null}
 export interface EditorAPI {
   read(p:{cursor:Cursor;eventId:string}):Promise<{cursor:Cursor;eventId:string;draft:Draft}>
   save(p:{cursor:Cursor;eventId:string|null;operation:string;draft:Draft}):
     Promise<{cursor:Cursor;eventId:string;committedRevision:number;changed:boolean;replayed:boolean}>
 }
-export function initialDraft(day:string,zone:string):Draft{
-  return {title:'',placement:{kind:'timed',start:{local:day+'T09:00',zone},
-    end:{local:day+'T10:00',zone},availability:'busy'},deadline:{mode:'none'},estimateMinutes:null}
+export function initialDraft(day:string,_zone:string):Draft{
+  return {title:'',priority:'general',placement:{kind:'date',startDate:day,endDate:day},deadline:{mode:'none'},estimateMinutes:null}
 }
 
 const reasons:Record<string,string>={
+  invalid_start_marker:'请核对开始时间与首日。',invalid_local:'请检查时刻，精确到分钟。',
   invalid_range:'结束必须晚于开始，跨午夜请将结束日期移到次日。',
   invalid_date:'请检查日期范围（1900–2200 年）。',invalid_estimate:'预计耗时请填写正整数。',
   invalid_title:'请填写事项标题。',missing_date_span:'精确时段请使用固定截止日期。',

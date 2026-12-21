@@ -3,8 +3,8 @@ import type {Cursor} from './model'
 import {submit,type Clock,type Draft,type Placement,type EditorAPI} from './time-editor-client'
 import './time-editor.css'
 
-function Zone({zone,change}:{zone:string;change:(s:string)=>void}){
-  return <label>时区<input required list="te-zones" value={zone} onChange={e=>change(e.target.value)}/></label>
+function Zone({zone,change,label='时区'}:{zone:string;label?:string;change:(s:string)=>void}){
+  return <label>{label}<input required list="te-zones" value={zone} onChange={e=>change(e.target.value)}/></label>
 }
 function Fold({fold,change}:{fold?:number;change:(value:string)=>void}){
   return <label>重复时刻<select value={fold??''} onChange={e=>change(e.target.value)}>
@@ -14,49 +14,57 @@ function Fold({fold,change}:{fold?:number;change:(value:string)=>void}){
 function occurrence(value:string):{fold?:0|1}{
   return value===''?{}:{fold:value==='1'?1:0}
 }
-function ClockRow({label,value,change}:{label:string;value:Clock;change:(c:Clock)=>void}){
-  const {local,zone,fold}=value
-  return <div className="te-clock">
-    <label>{label}<input required type="datetime-local" value={local} onChange={e=>change({local:e.target.value,zone})}/></label>
-    <Zone zone={zone} change={zone=>change({local,zone})}/>
-    <Fold fold={fold} change={s=>change({local,zone,...occurrence(s)})}/>
-  </div>
-}
-
 type Props={api:EditorAPI;cursor:Cursor;eventId:string|null;initial:Draft;zone:string
   close:()=>void;saved:(cursor:Cursor,eventId:string)=>void}
 export function TimeEditor({api,cursor,eventId,initial,zone,close,saved}:Props){
   const [title,name]=useState(initial.title)
-  const [p,place]=useState(initial.placement)
+  const [priority,setPriority]=useState(initial.priority)
+  const p=initial.placement
+  const start=p.kind==='timed'?p.start:p.kind==='point'?p.at:p.kind==='date'?p.startAt:undefined
+  const end=p.kind==='timed'?p.end:undefined
+  const [first,setFirst]=useState('startDate' in p?p.startDate:start!.local.slice(0,10))
+  const [last,setLast]=useState('endDate' in p?p.endDate:(end??start)!.local.slice(0,10))
+  const [a,setA]=useState(start?.local.slice(11)??'')
+  const [b,setB]=useState(end?.local.slice(11)??'')
+  const [az,setAz]=useState(start?.zone??zone)
+  const [bz,setBz]=useState(end?.zone??zone)
+  const [af,setAf]=useState(String(start?.fold??''))
+  const [bf,setBf]=useState(String(end?.fold??''))
+  const [all,setAll]=useState(p.kind==='allDay')
+  const [availability,setAvailability]=useState('availability' in p?p.availability:'busy')
   const [estimate,minutes]=useState(String(initial.estimateMinutes??''))
   const d=initial.deadline
-  const [mode,deadline]=useState(d.mode)
-  const [fixed,date]=useState(d.mode==='fixed'?d.date:'')
+  const [ddl,setDdl]=useState(d.mode!=='none')
+  const [fixed,keepFixed]=useState(d.mode==='fixed')
   const [clock,time]=useState(d.mode==='none'?'':d.time??'')
+  const [custom,setCustom]=useState(d.mode==='linked_end'&&!!d.time)
   const [tz,setZone]=useState(d.mode==='none'?zone:d.zone??zone)
   const [fold,setFold]=useState(d.mode==='none'?'':String(d.fold??''))
+  const timed=!all&&!!a&&!!b
+  const point=!all&&!!a&&!b&&first===last
+  const invalid=!all&&!!b&&!a
+  const cutoff=custom?clock:point?a:''
   const [message,report]=useState('')
   const [busy,pending]=useState(false)
   const [locked,lock]=useState(false)
   const sending=useRef(false)
-  const first=p.kind==='timed'?p.start.local.slice(0,10):p.startDate
-  const last=p.kind==='timed'?p.end.local.slice(0,10):p.endDate
-  function switchKind(kind:Placement['kind']){
-    if(kind===p.kind)return
-    if(kind==='timed'){
-      if(mode==='linked_end')return
-      place({kind,start:{local:first+'T09:00',zone},end:{local:last+'T10:00',zone},availability:'busy'})
-    }else if(kind==='date')place({kind,startDate:first,endDate:last})
-    else place({kind,startDate:first,endDate:last,availability:'free'})
+  function values():Draft{
+    const at:Clock={local:first+'T'+a,zone:az,...occurrence(af)}
+    const placement:Placement=all?{kind:'allDay',startDate:first,endDate:last,availability}:
+      timed?{kind:'timed',start:at,end:{local:last+'T'+b,zone:bz,...occurrence(bf)},availability}:
+      point?{kind:'point',at}:{kind:'date',startDate:first,endDate:last,...(a?{startAt:at}:{})}
+    const stamp=cutoff?{time:cutoff,zone:custom?tz:az,...occurrence(custom?fold:af)}:{}
+    const deadline:Draft['deadline']=!ddl?{mode:'none'}:fixed&&d.mode==='fixed'?d:
+      timed?{mode:'linked_end',source:'blockEnd'}:
+      point?{mode:'fixed',date:first,...stamp}:{mode:'linked_end',...stamp}
+    return {title,priority,placement,deadline,estimateMinutes:estimate?Number(estimate):null}
   }
   async function save(){
     if(sending.current||locked)return
     sending.current=true
     pending(true)
     report('')
-    const stamp=clock?{time:clock,zone:tz,...occurrence(fold)}:{}
-    const draft:Draft={title,placement:p,estimateMinutes:estimate?Number(estimate):null,
-      deadline:mode==='none'?{mode}:mode==='fixed'?{mode,date:fixed,...stamp}:{mode,...stamp}}
+    const draft=values()
     const reply=await submit(api,cursor,eventId,draft,crypto.randomUUID())
     if(reply.result){saved(reply.result.cursor,reply.result.eventId);return}
     report(reply.message);lock(reply.locked);pending(false);sending.current=false
@@ -68,37 +76,62 @@ export function TimeEditor({api,cursor,eventId,initial,zone,close,saved}:Props){
       .filter((v,i,a)=>a.indexOf(v)===i).map(v=><option key={v} value={v}/>)}</datalist>
     <fieldset disabled={busy||locked}>
       <label>事项标题<input required autoFocus maxLength={500} value={title} onChange={e=>name(e.target.value)}/></label>
-      <div className="te-kinds">{(['date','allDay','timed'] as const).map((kind,i)=>
-        <button type="button" key={kind} aria-pressed={p.kind===kind} disabled={kind==='timed'&&mode==='linked_end'}
-          onClick={()=>switchKind(kind)}>{['普通日期','全天','精确时段'][i]}</button>)}</div>
-      {p.kind==='timed'?<>
-        <ClockRow label="开始" value={p.start} change={start=>place({...p,start})}/>
-        <ClockRow label="结束" value={p.end} change={end=>place({...p,end})}/>
-      </>:<div className="te-pair">
-        <label>开始日期<input type="date" required value={first} onChange={e=>place({...p,startDate:e.target.value})}/></label>
-        <label>结束日期（含）<input type="date" required value={last} onChange={e=>place({...p,endDate:e.target.value})}/></label>
+      <div className="te-options">
+        <div className="te-kinds">{(['general','urgent'] as const).map(k=>
+          <button key={k} type="button" aria-pressed={priority===k} onClick={()=>setPriority(k)}>
+            {k==='general'?'普通':'紧急'}</button>)}</div>
+        <label><input name="all" type="checkbox" checked={all} onChange={e=>setAll(e.target.checked)}/>全天安排</label>
+        <label><input name="ddl" type="checkbox" checked={ddl} onChange={e=>setDdl(e.target.checked)}/>◆ DDL</label>
+      </div>
+      <div className="te-pair">
+        <label>开始日期<input type="date" required value={first} onChange={e=>{
+          const next=e.target.value
+          if(first===last){setLast(next);setBf('');setFold('')}
+          setFirst(next);setAf('')
+        }}/></label>
+        <label>{timed?'结束日期':'结束日期（含）'}<input type="date" required value={last}
+          onChange={e=>{setLast(e.target.value);setBf('');setFold('')}}/></label>
+      </div>
+      {!all&&<div className="te-pair">
+        <label>开始时间（可选）<input name="start" type="time" value={a} onChange={e=>{setA(e.target.value);setAf('')}}/></label>
+        <label>结束时间（可选）<input name="end" type="time" value={b} onChange={e=>{setB(e.target.value);setBf('')}}/></label>
       </div>}
+      <small>{invalid?'请补充开始时间。只想设置截止时刻可勾选 DDL。':all?'全天安排':
+        timed?(first===last?'精确时段':'跨日连续时段，包含夜间'):
+        point?'时间点，不占用时段':a?'首日标记开始时间，中间自由安排':'日期事项，不占用时段'}</small>
+      {!all&&a&&<details open={az!==zone||!!af||timed&&(bz!==zone||!!bf)||/重复|夏令时|时区/.test(message)}>
+        <summary>时区与夏令时 · {az}{timed&&az!==bz?' → '+bz:''}</summary>
+        <div className="te-pair"><Zone label="开始时区" zone={az} change={v=>{setAz(v);setAf('')}}/>
+          <Fold fold={occurrence(af).fold} change={setAf}/></div>
+        {timed&&<div className="te-pair"><Zone label="结束时区" zone={bz} change={v=>{setBz(v);setBf('')}}/>
+          <Fold fold={occurrence(bf).fold} change={setBf}/></div>}
+      </details>}
       <div className="te-pair">
         <label>预计耗时（分钟）<input type="number" min={1} max={2147483647} placeholder="可选" value={estimate} onChange={e=>minutes(e.target.value)}/></label>
-        {p.kind!=='date'?<label>忙闲状态<select value={p.availability}
-          onChange={e=>place({...p,availability:e.target.value==='busy'?'busy':'free'})}>
-          <option value="busy">忙碌</option><option value="free">空闲</option></select></label>:<small>普通日期事项不占用时间</small>}
+        {(all||timed)&&<label>忙闲状态<select value={availability}
+          onChange={e=>setAvailability(e.target.value==='busy'?'busy':'free')}>
+          <option value="busy">忙碌</option><option value="free">空闲</option></select></label>}
       </div>
-      <div className="te-pair">
-        <label>截止方式<select value={mode} onChange={e=>deadline(e.target.value as typeof mode)}>
-          <option value="none">无截止</option><option value="fixed">固定日期</option>
-          {p.kind!=='timed'&&<option value="linked_end">关联末日</option>}
-        </select></label>
-        {mode==='fixed'&&<label>截止日期<input type="date" required value={fixed} onChange={e=>{date(e.target.value);setFold('')}}/></label>}
-        {mode==='linked_end'&&<small>随结束日期调整。改为精确时段前，请先更换截止方式。</small>}
-      </div>
-      {mode!=='none'&&<div className="te-clock">
-        <label>截止时刻（可选）<input type="time" value={clock} onChange={e=>{time(e.target.value);setFold('')}}/></label>
-        {clock&&<><Zone zone={tz} change={s=>{setZone(s);setFold('')}}/><Fold fold={occurrence(fold).fold} change={setFold}/></>}
-      </div>}
+      {ddl&&<section className="te-deadline">
+        {fixed&&d.mode==='fixed'?<>
+          <strong>独立截止 · {d.date} {d.time??'24:00'} {d.zone}</strong>
+          <small>保留原截止，不随安排移动。</small>
+          <button type="button" onClick={()=>{keepFixed(false);time('');setFold('');setZone(zone)}}>重新设置截止</button>
+        </>:timed?<strong>随结束时间截止 · {last} {b} {bz}</strong>:<>
+          <strong>{point?'当日截止':'关联末日'} · {last} {cutoff||'24:00'} {cutoff?(custom?tz:az):''}</strong>
+          <label className="te-toggle"><input type="checkbox" checked={custom} onChange={e=>{
+            setCustom(e.target.checked)
+            if(e.target.checked&&!clock){time(point?a:'');setZone(point?az:zone);setFold(point?af:'')}
+          }}/>指定截止时刻</label>
+          {custom&&<div className="te-clock">
+            <label>截止时间<input required name="cutoff" type="time" value={clock} onChange={e=>{time(e.target.value);setFold('')}}/></label>
+            <Zone zone={tz} change={s=>{setZone(s);setFold('')}}/><Fold fold={occurrence(fold).fold} change={setFold}/>
+          </div>}
+        </>}
+      </section>}
     </fieldset>
     {message&&<p role="alert">{message}</p>}
     <footer><button type="button" disabled={busy} onClick={close}>取消</button>
-      <button type="submit" disabled={busy||locked||!title.trim()}>{busy?'正在核对…':'保存'}</button></footer>
+      <button type="submit" disabled={busy||locked||invalid||!title.trim()}>{busy?'正在核对…':'保存'}</button></footer>
   </form>
 }

@@ -15,13 +15,20 @@
   color:var(--text-on-accent);background:var(--accent);border-color:var(--accent)
 }
 .te-editor .te-pair,.te-editor .te-clock,.te-editor .te-kinds {display:grid;gap:10px;align-items:end}
-.te-editor .te-kinds {grid-template-columns:repeat(3,1fr)}
+.te-editor .te-kinds {grid-template-columns:repeat(2,1fr);gap:4px}
+.te-editor .te-options {display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.te-editor .te-options label,.te-editor .te-toggle {display:flex;align-items:center;cursor:pointer}
+.te-editor input[type=checkbox] {width:16px;min-height:16px;margin:0;accent-color:var(--accent)}
+.te-editor .te-deadline {display:grid;gap:10px;padding:10px;background:var(--surface-card);border-radius:var(--radius-md);font-size:14px;overflow-wrap:anywhere}
+.te-editor .te-deadline .te-clock {grid-template-columns:1fr 1.3fr 94px}
+.te-editor summary {cursor:pointer;color:var(--text-secondary);font-size:13px}
+.te-editor details .te-pair {margin-top:8px}
 .te-editor .te-pair {grid-template-columns:1fr 1fr}
 .te-editor .te-clock {grid-template-columns:minmax(216px,1.4fr) minmax(135px,1fr) 94px}
 .te-editor footer {display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--border-subtle);padding-top:14px}
 .te-editor [role=alert] {margin:0;color:var(--danger-solid);overflow-wrap:anywhere}
 @media(max-width:560px){
-  .te-editor .te-clock {grid-template-columns:1fr 100px}
+  .te-editor .te-clock,.te-editor .te-deadline .te-clock {grid-template-columns:1fr 100px}
   .te-editor .te-clock label:first-child {grid-column:1/-1}
   .te-editor button {padding-inline:6px}
 }

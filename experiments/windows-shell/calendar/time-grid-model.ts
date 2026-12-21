@@ -65,7 +65,9 @@ export function columns(data:RangeData,filters:(string|null)[]|null,focus:string
     }
     for(const p of day.points){
       const e=entries.get(key(p))
-      if(e)marker(e,elapsed(p.at.instant,day.origin),p.at.clock,'point')
+      // A point and its coincident deadline share one visible diamond.
+      if(e&&(!e.deadline||typeof e.deadline==='string'||e.deadline.instant!==p.at.instant))
+        marker(e,elapsed(p.at.instant,day.origin),p.at.clock,'point')
     }
     for(const r of day.deadlines){
       const e=entries.get(key(r))

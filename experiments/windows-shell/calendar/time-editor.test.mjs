@@ -40,6 +40,13 @@ test('correctable validation errors distinguish start, end and deadline',()=>{
   assert.match(correction(Error('end_ambiguous_time')),/结束/)
   assert.match(correction(Error('ambiguous_time')),/截止/)
 })
+test('new item starts untimed and unoccupied, existing fixed cutoff remains explicit',()=>{
+  assert.deepEqual(draft.placement,{kind:'date',startDate:'2027-01-01',endDate:'2027-01-01'})
+  const initial={...draft,deadline:{mode:'fixed',date:'2027-01-05'}}
+  const html=renderToStaticMarkup(createElement(TimeEditor,{initial,zone:'Asia/Shanghai'}))
+  assert.match(html,/独立截止/)
+  assert.match(html,/2027-01-05 24:00/)
+})
 test('date-linked deadline has no editable date cache',()=>{
   const initial={...draft,placement:{kind:'date',startDate:'2027-01-01',endDate:'2027-01-04'},
     deadline:{mode:'linked_end',time:'17:30',zone:'Asia/Shanghai'}}

@@ -40,7 +40,7 @@ def resolve(timing, rule):
         source = timing.deadline
     elif kind == 'start' and timing.anchor:
         a = timing.anchor
-        source = a.workdays[0] if a.workdays else a.start
+        source = a.workdays[0] if a.workdays else (a.start_marker or a.start)
     else:
         source = None
     _check(source is not None, 'missing_reminder_anchor')

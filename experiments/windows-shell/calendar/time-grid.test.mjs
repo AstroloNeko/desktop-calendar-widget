@@ -31,6 +31,16 @@ test('TE4 mixed fixture preserves midnight and distinct point markers',()=>{
   assert.ok(columns(data,[],'').every(d=>!d.cards.length&&!d.rail.length))
   assert.equal(columns(data,[],'task')[0].cards.length,1)
 })
+test('one marker for coincident point and deadline, two for distinct instants',()=>{
+  const ref={eventId:'p',occurrenceId:null}
+  const at={instant:data.days[0].origin,clock:'00:00'}
+  const day={...data.days[0],anchors:[],points:[{...ref,at}],deadlines:[ref],slices:[]}
+  const entry={...data.events[0],...ref,deadline:at}
+  const cards=()=>columns({...data,events:[entry],days:[day]},null,'')[0].cards
+  assert.deepEqual(cards().map(c=>c.kind),['ddl'])
+  entry.deadline={instant:new Date(Date.parse(at.instant)+3600000).toISOString(),clock:'01:00'}
+  assert.equal(cards().length,2)
+})
 test('overlap groups reuse lanes, adjacent groups reset and tiny cards stay inside',()=>{
   const cards=[[0,60],[10,40],[20,80],[40,70],[80,100],[1439,1440]].map(([start,end],id)=>({id:String(id),start,end}))
   const groups=layout(cards,1440)

@@ -28,7 +28,8 @@ def decode_item(value, policy):
         anchor = Anchor('date', days[0], days[-1]+timedelta(days=1), workdays=days)
         ddl = policy.event_has_deadline(event)
         timing = Timing(anchor, days[-1] if ddl else None, None, (), 'linked_end' if ddl else 'none')
-        return Item(event.id, timing, completed=event.done), event
+        return Item(event.id, timing, completed=event.done,
+                    legacy_deadline_clock=event.due_at.time() if ddl and event.has_time else None), event
     timing = decode_timing(value.timing, is_workday=policy.is_workday)
     return Item(value.fields['id'], timing, completed=value.fields['done']), None
 
@@ -122,7 +123,7 @@ def project(snapshot, params, cursor, *, page_budget=8):
             anchors=[_ref(i) for i in day.items if _anchored(i, day.day)],
             ticks=[clock(origin+timedelta(minutes=n)) for n in range(0,int(day.minutes),60)],
             items=[_ref(i) for i in day.items], deadlines=[_ref(i) for i in day.deadlines],
-            points=[dict(**_ref(i), at=_mark(i.timing.anchor.start, zone)) for i in day.points],
+            points=[dict(**_ref(i), at=_mark(i.timing.anchor.start_marker or i.timing.anchor.start, zone)) for i in day.points],
             slices=[dict(**_target(s.target), **_span(s.span), availability=s.availability,
                          startClock=clock(s.span.start), endClock=clock(s.span.end),
                          startMinute=s.start_minute, endMinute=s.end_minute) for s in day.slices]))

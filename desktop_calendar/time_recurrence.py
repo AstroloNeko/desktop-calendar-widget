@@ -99,7 +99,7 @@ def expand(template, rule, from_date, to_exclusive, *, exceptions=None, budget=5
     t = template.timing
     _check(template.occurrence_id is None and t.deadline is None and
            ((len(t.blocks) == 1 and not t.anchor) or
-            (not t.blocks and t.anchor and not t.anchor.workdays)), 'unsupported_template')
+            (not t.blocks and t.anchor and not t.anchor.start_marker and not t.anchor.workdays)), 'unsupported_template')
     if t.blocks:
         block, = t.blocks
         _check(block.start.zone == block.end.zone, 'mixed_series_zones')

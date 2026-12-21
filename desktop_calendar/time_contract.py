@@ -132,6 +132,7 @@ class Anchor:
     end_exclusive: date | None = None
     availability: str = 'free'
     workdays: tuple[date, ...] = ()
+    start_marker: Moment | None = None
 
     @property
     def busy(self):
@@ -169,7 +170,7 @@ def _anchor(obj, is_workday):
             day += DAY
         return Anchor(kind, start, day, workdays=tuple(days))
     _check(kind in ('date', 'allDay'), 'invalid_anchor')
-    optional = ('busy', 'availability') if kind == 'allDay' else ()
+    optional = ('busy', 'availability') if kind == 'allDay' else ('startAt',)
     if 'endDate' in obj:
         _shape(obj, ('kind', 'startDate', 'endDate'), optional)
         end = _day(obj['endDate']) + DAY
@@ -178,7 +179,10 @@ def _anchor(obj, is_workday):
         end = _day(obj['endDateExclusive'], exclusive=True)
     start = _day(obj['startDate'])
     _check(start < end, 'invalid_range')
-    return Anchor(kind, start, end, _availability(obj, 'free'))
+    marker = _moment(obj['startAt']) if 'startAt' in obj else None
+    if marker:
+        _check(marker.local.date() == start and end > start + DAY, 'invalid_start_marker')
+    return Anchor(kind, start, end, _availability(obj, 'free'), start_marker=marker)
 
 
 @dataclass(frozen=True)
@@ -188,6 +192,7 @@ class Timing:
     estimate_minutes: int | None
     blocks: tuple[Block, ...]
     deadline_mode: str
+    follows_block: bool = False
 
     @property
     def deadline_date(self):
@@ -234,7 +239,10 @@ def decode_timing(value, *, is_workday=None):
     _shape(value, ('contract', 'anchor', 'deadline', 'estimateMinutes', 'blocks'))
     _check(type(value['contract']) is int and value['contract'] == CONTRACT, 'unsupported_version')
     anchor = _anchor(value['anchor'], is_workday)
-    mode, deadline = _deadline(value['deadline'], anchor)
+    # Explicit discriminator keeps independent fixed cutoffs independent even at equal instants.
+    follows = value['deadline'] == {'mode':'linked_end', 'source':'blockEnd'}
+    if not follows:
+        mode, deadline = _deadline(value['deadline'], anchor)
     estimate = value['estimateMinutes']
     _check(estimate is None or type(estimate) is int and 0 < estimate <= 2147483647, 'invalid_estimate')
     _check(type(value['blocks']) is list, 'invalid_blocks')
@@ -249,8 +257,11 @@ def decode_timing(value, *, is_workday=None):
         start, end = _moment(item['start']), _moment(item['end'])
         _check(start.instant < end.instant, 'invalid_range')
         blocks.append(Block(key, start, end, _availability(item, 'busy')))
+    if follows:
+        _check(anchor is None and len(blocks) == 1, 'missing_single_block')
+        mode, deadline = 'linked_end', blocks[0].end
     _check(anchor or deadline or blocks, 'missing_placement')
-    return Timing(anchor, deadline, estimate, tuple(blocks), mode)
+    return Timing(anchor, deadline, estimate, tuple(blocks), mode, follows)
 
 
 @dataclass(frozen=True)

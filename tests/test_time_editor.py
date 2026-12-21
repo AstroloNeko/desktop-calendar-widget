@@ -7,7 +7,7 @@ from desktop_calendar.time_contract import decode_timing
 
 
 def timed(start='2027-01-01T23:40', end='2027-01-02T00:17', zone='Asia/Shanghai'):
-    return dict(title='Test', placement=dict(kind='timed', availability='busy',
+    return dict(title='Test', priority='general', placement=dict(kind='timed', availability='busy',
                 start=dict(local=start, zone=zone), end=dict(local=end, zone=zone)),
                 deadline=dict(mode='fixed', date='2027-01-02', time='18:05',zone='Asia/Shanghai'),
                 estimateMinutes=42)
@@ -46,6 +46,64 @@ class EditorTests(unittest.TestCase):
         with self.runtime() as rt:
             self.assertEqual(rt.repo.get_event(key),second)
             self.assertEqual(rt.request('timeReceipt',dict(operation='move'))['committedRevision'],saved['committedRevision'])
+
+    def test_legacy_deadline_clock_and_delivery_identity(self):
+        from datetime import datetime
+        from calendar_core import Event, Store
+        from desktop_calendar.time_projection import DayPolicy, decode_item
+        from desktop_calendar.time_service import overdue
+        from desktop_calendar.reminders.time_plans import plan
+        policy = DayPolicy({})
+        policy.event_ends_at = Store.event_ends_at.__get__(policy)
+        config = fixture.normalize_config(dict(enabled=True, ddl_days=0, time='09:15'))
+        for explicit in (False, True):
+            event = Event('legacy','Test','2027-01-01T23:59',has_time=explicit,
+                          end_as_ddl=True,duration_days=2,reminder=10)
+            item, _ = decode_item(event,policy)
+            before = fixture._plan_for_event(policy,event,config)
+            after = plan(item,event,policy,dict(config=config,ledger={},notified=[]),'Asia/Shanghai')
+            self.assertEqual(after.key,before.key)
+            self.assertEqual(before.when.isoformat(), '2027-01-02T'+('23:49:00' if explicit else '09:15:00'))
+            now = datetime.fromisoformat('2027-01-02T23:59:30+08:00')
+            self.assertTrue(Store.is_event_overdue(policy,event,now.replace(tzinfo=None)))
+            self.assertEqual(overdue(item,now,'Asia/Shanghai'), explicit)
+            self.assertTrue(overdue(item,datetime.fromisoformat('2027-01-03T00:00+08:00'),'Asia/Shanghai'))
+
+    def test_block_deadline_follows_only_explicit_link(self):
+        with self.runtime() as rt:
+            data = dict(timed(),priority='urgent',deadline=dict(mode='linked_end',source='blockEnd'))
+            key = self.save(rt,data)['eventId']
+            data['placement']['end']['local'] = '2027-01-02T00:00'
+            self.save(rt,data,'move',key)
+            record = rt.repo.get_event(key)
+            self.assertEqual(record.fields['event_type'],'urgent')
+            t = decode_timing(record.timing)
+            self.assertEqual(t.deadline,t.blocks[0].end)
+            self.assertEqual(str(t.deadline_date),'2027-01-02')
+            data['deadline']['time']='14:00'
+            with self.assertRaises(ValueError):
+                self.save(rt,data,'forge',key)
+            self.assertIsNone(rt.repo.receipt('forge'))
+        with self.runtime() as rt:
+            self.assertEqual(rt.repo.get_event(key),record)
+
+    def test_point_and_span_marker_are_free(self):
+        with self.runtime() as rt:
+            at = dict(local='2027-01-01T09:30',zone='Asia/Shanghai')
+            data = dict(timed(),placement=dict(kind='point',at=at),deadline=dict(mode='none'))
+            key = self.save(rt,data)['eventId']
+            self.assertEqual(fixture.query(rt)['days'][0]['points'][0]['at']['clock'],'09:30')
+            data.update(placement=dict(kind='date',startDate='2027-01-01',endDate='2027-01-03',startAt=at),
+                        deadline=dict(mode='linked_end'))
+            self.save(rt,data,'span',key)
+            days = fixture.query(rt)['days']
+            self.assertEqual(days[0]['points'][0]['eventId'],key)
+            self.assertTrue(all(any(r['eventId']==key for r in day['anchors']) for day in days))
+            self.assertFalse(any(day['slices'] for day in days))
+            self.assertEqual(days[-1]['deadlines'][0]['eventId'],key)
+            at['local']='2027-01-02T09:30'
+            with self.assertRaisesRegex(ValueError,'invalid_start_marker'):
+                self.save(rt,data,'badmarker',key)
 
     def test_half_open_read_roundtrip(self):
         with self.runtime() as rt:

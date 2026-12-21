@@ -18,7 +18,7 @@ def _bounds(values, policy, zone):
         if value is None:
             continue
         t = decode_item(value, policy)[0].timing
-        for moment in (t.deadline, t.anchor.start if t.anchor else None):
+        for moment in (t.deadline, t.anchor.start_marker if t.anchor else None, t.anchor.start if t.anchor else None):
             if moment:
                 days.append(moment.instant.astimezone(zone).date() if isinstance(moment,Moment) else moment)
         if t.anchor and t.anchor.end_exclusive:

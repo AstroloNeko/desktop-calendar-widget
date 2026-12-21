@@ -2,6 +2,10 @@
 
 当前正式版为 [v0.17.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.17.0)，上一正式版为 v0.16.1。
 
+## v0.18 · TE-6A.1 · 统一事项试用
+
+TE-6A 检查点 6975f7e。[统一编辑器](docs/architecture/te6a-time-editor.md) 已在隔离合成档案验证，待人工体验。普通/紧急与 DDL 分离，支持日期、单点、跨日首日标时、连续时段、全天和日末截止。保留历史提醒键与独立截止，未切换正式库。AGY 简报独立预备，未接线。未进入 TE-6B。
+
 ## v0.18 · TE-6A · 精确时段编辑器
 
 TE-5 已验收，检查点 `45a2783`。[TE-6A 接入决策及验证](docs/architecture/te6a-time-editor.md) 已完成隔离编辑、提交与回读，待人工验收。入口 [editor.bat](tools/te6/editor.bat)。49 项 Python、58 项 Node、双前端构建与两种尺寸离屏验证通过。正式客户端仍沿用旧 Store，未切库、未开放正式时间写入，未进入 TE-6B。

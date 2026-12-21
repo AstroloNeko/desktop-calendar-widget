@@ -55,6 +55,7 @@ class Item:
     timing: Timing
     occurrence_id: str | None = None
     completed: bool = False
+    legacy_deadline_clock: time | None = None
 
     @property
     def key(self):
@@ -113,7 +114,10 @@ def overdue(item, now, calendar_zone):
         return False
     if isinstance(deadline, Moment):
         return _utc(now) > deadline.instant
-    return _utc(now).astimezone(_zone(calendar_zone)).date() > deadline
+    local = _utc(now).astimezone(_zone(calendar_zone))
+    if item.legacy_deadline_clock is not None:
+        return local.replace(tzinfo=None) > datetime.combine(deadline, item.legacy_deadline_clock)
+    return local.date() > deadline
 
 
 def past_deadline(timing, calendar_zone):
@@ -207,7 +211,8 @@ def calculate(items, from_date, to_exclusive, zone, *, working=(), complete,
                 _check(left <= block.start.instant < block.end.instant <= right,
                        'preview_outside_window')
                 blocks.append(block)
-            timing = replace(timing, blocks=tuple(blocks))
+            timing = replace(timing, blocks=tuple(blocks),
+                             deadline=blocks[0].end if timing.follows_block else timing.deadline)
             item = replace(item, timing=timing)
         visible = set()
         if timing.deadline:
@@ -216,6 +221,11 @@ def calculate(items, from_date, to_exclusive, zone, *, working=(), complete,
                 deadlines[d].append(item)
                 visible.add(d)
         anchor = timing.anchor
+        if anchor and anchor.start_marker:
+            d = _on(anchor.start_marker, zone)
+            if d in points:
+                points[d].append(item)
+                visible.add(d)
         if anchor and anchor.kind == 'point':
             d = _on(anchor.start, zone)
             if d in points:

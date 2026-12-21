@@ -18,8 +18,12 @@ def draft(record):
         span = decode_timing(t).anchor
         placement = dict(kind=anchor['kind'], startDate=span.start.isoformat(),
                          endDate=span.last_day.isoformat())
+        if 'startAt' in anchor:
+            placement['startAt'] = anchor['startAt']
         if anchor['kind'] == 'allDay':
             placement['availability'] = span.availability
+    elif anchor and not blocks and anchor.get('kind') == 'point':
+        placement = anchor
     elif not anchor and len(blocks) == 1:
         b = blocks[0]
         placement = dict(kind='timed', start=b['start'], end=b['end'], availability=b['availability'])
@@ -28,7 +32,7 @@ def draft(record):
     _check(placement.get('availability','free') in ('free','busy'), 'unsupported_availability')
     deadline = t['deadline'] or {'mode':'none'}
     _check('mode' in deadline, 'unsupported_deadline')
-    return deepcopy(dict(title=record.fields['title'], placement=placement,
+    return deepcopy(dict(title=record.fields['title'], priority=record.fields['event_type'], placement=placement,
                          deadline=deadline, estimateMinutes=t['estimateMinutes']))
 
 
@@ -43,10 +47,12 @@ def prepare(old, data, policy):
     previous = draft(old) if old else None
     if old:
         _check(old.fields['snooze_until'] is None, 'snooze_review_required')
-    _shape(data, ('title','placement','deadline','estimateMinutes'))
+    _shape(data, ('title','placement','deadline','estimateMinutes'), ('priority',))
+    priority = data.get('priority', old.fields['event_type'] if old else 'general')
+    _check(priority in ('general','urgent'), 'invalid_priority')
     title, place, deadline = data['title'], data['placement'], data['deadline']
     _check(type(title) is str and title.strip() and len(title)<=500 and '\0' not in title, 'invalid_title')
-    _check(type(place) is dict and place.get('kind') in ('date','allDay','timed'), 'invalid_placement')
+    _check(type(place) is dict and place.get('kind') in ('date','allDay','timed','point'), 'invalid_placement')
     _check(place.get('availability','free') in ('busy','free'), 'unsupported_availability')
     _check(type(deadline) is dict and 'mode' in deadline, 'invalid_deadline')
     anchor, blocks = None, []
@@ -57,9 +63,18 @@ def prepare(old, data, policy):
         prior = old.timing['blocks'] if old else []
         blocks.append(dict(blockId=prior[0]['blockId'] if prior else uuid4().hex,
                            start=place['start'],end=place['end'],availability=place['availability']))
+    elif place['kind']=='point':
+        _shape(place, ('kind','at'))
+        check_clock(place['at'],'start')
+        anchor = place
     else:
         required = ('kind','startDate','endDate')
-        _shape(place, required if place['kind']=='date' else (*required,'availability'))
+        if place['kind']=='date':
+            _shape(place, required, ('startAt',))
+            if 'startAt' in place:
+                check_clock(place['startAt'],'start')
+        else:
+            _shape(place, (*required,'availability'))
         anchor = place
     # A title-only edit must not rewrite the stored half-open or shorthand form.
     if previous and previous['placement']==place:
@@ -68,7 +83,7 @@ def prepare(old, data, policy):
                   estimateMinutes=data['estimateMinutes'])
     decode_timing(timing, is_workday=policy.is_workday)
     if old:
-        return Aggregate({**old.fields,'title':title},timing,old.rule)
+        return Aggregate({**old.fields,'title':title,'event_type':priority},timing,old.rule)
     # No inferred reminder or fabricated legacy due time is stored.
-    fields = asdict(Event(uuid4().hex,title,'',reminder=None))
+    fields = asdict(Event(uuid4().hex,title,'',event_type=priority,reminder=None))
     return Aggregate({k:fields[k] for k in COMMON},timing,dict(mode='off'))
