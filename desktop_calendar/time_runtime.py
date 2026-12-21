@@ -9,6 +9,7 @@ from calendar_executor import SerialExecutor
 from desktop_storage_startup import open_time_storage
 from .time_contract import _check, _shape, _zone, Moment
 from .time_projection import DayPolicy, decode_item, project
+from .time_views import ViewCache
 from .reminders.time_plans import plan, due
 
 
@@ -39,15 +40,20 @@ class TimeRuntime:
             finally:
                 owner.stop()
 
-    def __init__(self, repository, *, zone, notify, submit=None):
+    def __init__(self, repository, *, zone, notify, submit=None, brief_backend=None, brief_qq=None):
         self.zone = _zone(zone)
         self.zone_id = zone
         self.repo = repository
         self.repo.calendar_zone = zone
         self.notify = notify
         self.submit = submit
+        self.briefs = None
+        if brief_backend is not None:
+            from .reminders.time_summary import BriefOwner
+            self.briefs = BriefOwner(self,brief_backend,brief_qq)
         self.sequence = 0
         self.snapshot = None
+        self.views = ViewCache()
         self.plans = {}
         self.review = set()
         self.executor = SerialExecutor(None, capacity=32)
@@ -61,6 +67,7 @@ class TimeRuntime:
         self.executor.stop(timeout=None)
 
     def _refresh(self, ids=None, previous=None, revision=None):
+        self.views.invalidate(ids)
         if ids is None:
             snap = self.repo.read_calendar_snapshot(scheduling=True)
             policy = DayPolicy(snap['date_states'])
@@ -125,10 +132,21 @@ class TimeRuntime:
         if method == 'timeRange':
             return deepcopy(project(self.snapshot, params, cursor))
         if method == 'timeViews':
-            from .time_views import month_views
-            _shape(params, ('cursor','date','mode'))
+            _shape(params, ('cursor','date','mode'), ('page',))
             _check(params['cursor']==cursor, 'stale_cursor')
-            return month_views(self.snapshot, cursor, params['date'], params['mode'], self.zone_id)
+            return self.views.read(self.snapshot, cursor, params['date'], params['mode'], self.zone_id,
+                                   params.get('page',0))
+        if method == 'timeSearch':
+            _shape(params, ('cursor','text','page'))
+            _check(params['cursor']==cursor, 'stale_cursor')
+            return self.views.search(self.snapshot, cursor, self.zone_id, params['text'], params['page'])
+        if method == 'timeBrief':
+            from .reminders.time_summary import preview
+            _shape(params, ('cursor','date','slot'))
+            _check(params['cursor']==cursor, 'stale_cursor')
+            config = self.snapshot['config']
+            return dict(cursor=cursor, **preview(self.snapshot,params['date'],params['slot'],self.zone_id,
+                                                config.get('brief'),config.get('private',False) is not False))
         if method == 'timeGridDraft':
             from .time_editor import grid_draft
             _shape(params, ('cursor','target','start','end'))
@@ -246,6 +264,8 @@ class TimeRuntime:
         if self.snapshot is None:
             self._refresh()
         snap = self.snapshot
+        if self.briefs and not snap['series']:
+            self.briefs.delivery.tick(now.astimezone(self.zone).replace(tzinfo=None))
         if self.submit is None or snap['config'].get('windows', True) is not True:
             return ()
         at = now.astimezone(timezone.utc).isoformat()

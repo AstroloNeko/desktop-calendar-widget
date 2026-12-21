@@ -41,7 +41,8 @@ class Bridge extends EventEmitter {
     const entryArgs = this.bundledBackend ? [] : ['-I', '-B', path.join(__dirname, 'backend.py')]
     const args = this.product ? ['--desktop-stdio'] : [...entryArgs, '--profile', this.profile,...(this.agentFixture?['--agent-fixture']:[])]
     const child = this.launch(this.bundledBackend || this.python, args,
-      { windowsHide: true, stdio: ['pipe','pipe','pipe'] })
+      { windowsHide: true, stdio: ['pipe','pipe','pipe'],
+        env: {...process.env, DESKTOP_CALENDAR_BRIEF_ZONE: Intl.DateTimeFormat().resolvedOptions().timeZone} })
     this.child = child
     this.closed = new Promise(resolve => child.once('close', resolve))
     // ID zero belongs to the packaged startup gate only. User consent and a

@@ -188,6 +188,14 @@ test('memo IPC restricted to Global main frame, exact requests and five named me
   await invoke('timeRange',range)
   Object.assign(range.cursor.revision,{epoch:id,handle:id})
   await invoke('timeRange',range)
+  for(const [method,args] of [['timeViews',{date:range.fromDate,mode:'flow'}],['timeSearch',{text:'sample'}]]){
+    const request={...args,page:0,zone:range.zone,cursor:range.cursor}
+    assert.equal(typeof worlds.bridge[method],'function')
+    await assert.rejects(invoke(method,request,compact),/unauthorized_frame/)
+    await assert.rejects(invoke(method,{...request,page:-1}),/invalid_page/)
+    await invoke(method,request)
+    assert.ok(calls.includes(method))
+  }
   range.cursor.revision.handle='bad'
   await assert.rejects(invoke('timeRange',range),/invalid_cursor/)
   assert.equal(calls.filter(m=>m==='timeRange').length,2)

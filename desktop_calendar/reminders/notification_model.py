@@ -143,6 +143,7 @@ class Notice:
     brief_slot: str = "morning"
     progress: BriefProgress | None = None
     brief_date: date | None = None
+    time_brief: object | None = None
 
     @property
     def tag(self):
@@ -159,6 +160,9 @@ class Notice:
         return {"event": "日程提醒", "ddl": "DDL 提醒", "test": "测试通知"}[self.kind]
 
     def windows_summary(self):
+        if self.time_brief is not None:
+            from .time_brief import render_windows_summary
+            return render_windows_summary(self.time_brief)
         if self.kind != "brief" or not any("group" in item for item in self.items):
             return self.summary()
         selected, _counts = select_brief_items(self.items)

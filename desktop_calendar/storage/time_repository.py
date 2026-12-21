@@ -217,6 +217,21 @@ class TimeRepository:
         if state != self._ledger(db):
             self._write_ledger(db, state)
 
+    def record_briefs(self, batches, *, expected_revision, expected_ledger):
+        """Merge only brief batches. An event claim may not advance the calendar revision."""
+        with self._transaction(write=True) as db:
+            _match(self._token(db)==expected_revision, 'stale_revision')
+            state = self._ledger(db)
+            _match(state==expected_ledger, 'delivery_changed')
+            current = state.setdefault('batches', {})
+            for key, batch in batches.items():
+                _match(batch['kind']=='brief' and current.get(key,batch)['kind']=='brief', 'wrong_batch')
+                current[key] = deepcopy(batch)
+            self._write_ledger(db,state)
+            self._guard()
+            db.commit()
+            return state
+
     def record_trigger(self, key, at, *, expected_revision, expected_ledger, accepted=False):
         """Durably claim as unknown before handing off. Never retry an uncertain send."""
         with self._transaction(write=True) as db:

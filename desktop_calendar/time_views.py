@@ -1,6 +1,8 @@
 """Bounded, display-only views of one isolated time session."""
 from calendar import Calendar, monthrange
 from collections import defaultdict
+from copy import deepcopy
+from datetime import timedelta
 import json
 
 from calendar_core import EVENT_TYPE_RANK, Store, normalize_date_status
@@ -9,7 +11,7 @@ from timeline_model import TimelineItem, TimelineMonth, _segments_for, timeline_
 from .bridge_projection import day_state, dot_ids, CalendarProjection
 from .bridge_workspace import encode_item, encode_week
 from .time_contract import DAY, Moment, _check, _day, _zone
-from .time_projection import DayPolicy, calculate_range
+from .time_projection import DayPolicy, calculate_range, decode_item
 from .time_service import _boundary, _on
 
 
@@ -45,7 +47,6 @@ def _rows(days, sources, zone):
             src = sources[item.event_id]
             anchor = item.timing.anchor
             if item.key not in rows:
-                _check(len(rows)<128, 'view_page_required')
                 before = any(b.start.instant < left < b.end.instant for b in item.timing.blocks)
                 after = any(b.start.instant < right < b.end.instant for b in item.timing.blocks)
                 if anchor and anchor.end_exclusive:
@@ -109,7 +110,7 @@ def _timeline(row, dates, categories):
         created_at='', notes='', category_id=row['category'], category_name=categories.get(row['category']))
 
 
-def month_views(snapshot, cursor, day, mode, zone):
+def _period(day, mode):
     date = _day(day)
     _check(mode in ('compact','flow','timeline'), 'invalid_view')
     first = date.replace(day=1)
@@ -117,17 +118,19 @@ def month_views(snapshot, cursor, day, mode, zone):
     if mode=='compact':
         first = Calendar().monthdatescalendar(date.year,date.month)[0][0]
         length = 42
-    result, sources, warnings = calculate_range(snapshot, str(first), str(first+length*DAY), zone)
-    dates = [d.day for d in result.days]
-    rows = _rows(result.days, sources, _zone(zone))
+    return [first+i*DAY for i in range(length)]
+
+
+def _display(snapshot, cursor, mode, dates, rows, issues, warnings, previous=None, touched=None):
+    date = dates[0]
     policy = DayPolicy(snapshot['date_states'])
     states = [day_state(policy,d) for d in dates]
     for state in states:
         state['custom'] = normalize_date_status(state['custom'])
     active = [r for r in rows if not r['done']]
     data = dict(cursor=cursor, days=list(map(str,dates)), total=len(rows), unfinished=len(active),
-                deadlines=sum(r['deadline']>=0 for r in active), incomplete=result.incomplete,
-                warnings=warnings, issues=list(result.issues), entries=rows)
+                deadlines=sum(r['deadline']>=0 for r in active), incomplete=bool(issues),
+                warnings=warnings, issues=list(issues), entries=rows)
     if mode=='compact':
         cells = [[] for _ in dates]
         for row in rows:
@@ -149,6 +152,104 @@ def month_views(snapshot, cursor, day, mode, zone):
                          for d,s in zip(dates,states)}
     if mode=='timeline':
         return dict(data, rows=[encode_item(item) for item in items])
-    model = TimelineMonth(date.year,date.month,first,dates[-1],(),items)
-    return dict(data, weeks=[dict(encode_week(w),version=cursor['seq'])
-                             for w in build_calendar_flow_layout(model).weeks])
+    model = TimelineMonth(date.year,date.month,date,dates[-1],(),items)
+    weeks = {w['index']:w for w in previous or ()}
+    if touched is None or touched:
+        for w in build_calendar_flow_layout(model,week_indexes=touched).weeks:
+            weeks[w.index] = dict(encode_week(w),version=cursor['seq'])
+    return dict(data, weeks=[weeks[i] for i in sorted(weeks)])
+
+
+def _fields(record):
+    return record.fields if hasattr(record,'fields') else vars(record)
+
+
+class ViewCache:
+    """One visible range per serial owner. No recomputation while hidden."""
+    def __init__(self):
+        self.data = None
+        self.changed = set()
+        self.index = None
+
+    def search(self, snapshot, cursor, zone, text, page):
+        _check(type(text) is str and 0<len(text.strip())<=200 and type(page) is int and
+               0<=page<=1000000, 'invalid_search')
+        if self.index is None or self.search_key != (cursor, zone):
+            self.index = _search_index(snapshot, zone)
+            self.search_key = (cursor, zone)
+        start = page*32
+        hits = [r.document for r in self.index.query(text,limit=start+33) if r.document]
+        return dict(cursor=deepcopy(cursor), more=len(hits)>start+32, rows=[
+            dict(eventId=d.event_id,title=d.title,date=str(d.start),done=d.completed,
+                 series=d.event_id in snapshot.get('series',{})) for d in hits[start:start+32]])
+
+    def invalidate(self, ids=None):
+        self.index = None
+        if ids is None:
+            self.data = None
+            self.changed.clear()
+        elif self.data:
+            self.changed.update(ids)
+
+    def read(self, snapshot, cursor, day, mode, zone, page=0):
+        _check(type(page) is int and 0<=page<=1000000, 'invalid_page')
+        dates = _period(day, mode)
+        key = (mode, dates[0], zone, cursor['session'], cursor['epoch'])
+        old = self.data if self.data and self.key==key else None
+        if not old or old['cursor']!=cursor:
+            partial = (old and self.changed and not snapshot.get('series') and not old['incomplete']
+                       and not old['warnings'])
+            records = snapshot['events']
+            if partial:
+                records = [v for v in records if _fields(v)['id'] in self.changed]
+            result, sources, warnings = calculate_range(dict(snapshot,events=records),
+                str(dates[0]), str(dates[-1]+DAY), zone)
+            rows = _rows(result.days, sources, _zone(zone))
+            touched = None
+            if partial:
+                previous = [r for r in old['entries'] if 'eventId' in r]
+                offsets = {i for r in previous+rows if r['eventId'] in self.changed for i in r['days']}
+                touched = {(i+dates[0].weekday())//7 for i in offsets}
+                rows.extend(r for r in previous if r['eventId'] not in self.changed)
+                order = {_fields(v)['id']:i for i,v in enumerate(snapshot['events'])}
+                rows.sort(key=lambda r:(r['days'][0],order[r['eventId']]))
+                rows = [dict(r,order=i) for i,r in enumerate(rows)]
+            self.data = _display(snapshot, cursor, mode, dates, rows, result.issues, warnings,
+                                 old.get('weeks') if partial else None, touched)
+            self.key = key
+            self.changed.clear()
+        start = page*64
+        data = self.data
+        result = dict(data, entries=data['entries'][start:start+64],
+                      next=page+1 if start+64<len(data['entries']) else None)
+        if 'rows' in data:
+            result['rows'] = data['rows'][start:start+64]
+        if page:
+            for field in ('weeks','dayStates','dots','dayLabels','warnings','issues'):
+                result.pop(field,None)
+        return deepcopy(result)
+
+
+def _search_index(snapshot, zone):
+    from event_search import EventSearchIndex, SearchDocument
+    policy = DayPolicy(snapshot['date_states'])
+    categories = {c.id:c.name for c in snapshot['categories']}
+    tz = _zone(zone)
+    docs = []
+    for record in snapshot['events']:
+        fields = _fields(record)
+        item, _ = decode_item(record, policy)
+        t = item.timing
+        days = []
+        if t.anchor:
+            days.append(_on(t.anchor.start,tz))
+            if t.anchor.last_day:
+                days.append(t.anchor.last_day)
+        for block in t.blocks:
+            days.extend((_on(block.start,tz),(block.end.instant-timedelta(microseconds=1)).astimezone(tz).date()))
+        deadline = _on(t.deadline,tz) if t.deadline else None
+        if deadline:
+            days.append(deadline)
+        docs.append(SearchDocument(item.event_id,fields['title'],fields['notes'],
+            categories.get(fields['category_id'],'未分类'),fields['color'],min(days),max(days),deadline,item.completed))
+    return EventSearchIndex(tuple(docs))

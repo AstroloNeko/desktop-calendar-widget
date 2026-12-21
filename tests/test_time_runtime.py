@@ -270,12 +270,34 @@ class RuntimeTests(unittest.TestCase):
             self.assertIsNone(rt.repo.get_event('task'))
 
     def test_legacy_bridge(self):
+        import os
+        from unittest.mock import Mock
+        self.enterContext(patch.dict(os.environ,DESKTOP_CALENDAR_BRIEF_ZONE='Asia/Shanghai'))
         rt = BridgeRuntime(self.root,self.changes.append,provider=ScriptedProvider([]),
+                           notification_backend=Mock(events=None),
                            protector=EphemeralProtection())
         self.addCleanup(rt.stop)
         r = query(rt)
         self.assertEqual(len(r['events']),1)
         self.assertFalse(r['busy'])
+        base = dict(cursor=r['cursor'],zone='Asia/Shanghai',page=0)
+        for mode in ('compact','flow','timeline'):
+            data = rt.request('timeViews',dict(base,mode=mode,date='2027-01-01'))
+            self.assertEqual(data['entries'][0]['eventId'],'old')
+        self.assertEqual(rt.request('timeSearch',dict(base,text='secret'))['rows'][0]['eventId'],'old')
+        preview = rt.request('briefPreview',dict(slot='morning',payload=json.dumps(
+            dict(brief={},private=True,zone='Asia/Shanghai'))))
+        self.assertEqual(preview['titles'],[])
+        self.assertTrue(preview['private'])
+        from desktop_calendar.reminders.notification_model import brief_settings
+        with patch('desktop_calendar.reminders.time_summary._wall') as wall:
+            at = datetime(2027,1,1,8)
+            wall.return_value.instant = at.astimezone()
+            from desktop_calendar.reminders.time_brief import to_preview_dict
+            brief = rt._call(lambda: to_preview_dict(
+                rt._reminders.delivery.time_brief(at,brief_settings({}),'morning',True)))
+            self.assertTrue(brief['private'])
+            self.assertNotIn('Legacy',str(brief))
 
     def test_wire_roundtrip(self):
         path = Path(__file__).resolve().parents[1]/'experiments/windows-shell/backend.py'

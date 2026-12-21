@@ -23,6 +23,8 @@ if(process.argv.some(arg=>['--compact-client','--global-client','--settings-clie
 }
 if(process.argv.includes('--global-client')){
   api.timeRange=params=>ipcRenderer.invoke('bridge-timeRange',params)
+  api.timeViews=params=>ipcRenderer.invoke('bridge-timeViews',params)
+  api.timeSearch=params=>ipcRenderer.invoke('bridge-timeSearch',params)
   const memos={onExternalCreate:callback=>{
     const listener=()=>callback()
     ipcRenderer.on('memo-change',listener)

@@ -178,6 +178,9 @@ module.exports=async (win,narrow)=>{
   await wait("!!document.querySelector('.axis .axis-segment') && "+once)
   await click('[data-view=compact]')
   await wait("document.querySelectorAll('.te-days .day').length===42")
+  await click('[data-brief=morning]')
+  await wait("!!document.querySelector('.te-read [data-summary]')")
+  await click('[data-brief=morning]')
   await run("fill('.te-read input','图书馆还书')")
   await wait("document.querySelectorAll('.te-read aside button').length===1")
   await click('.te-read aside button')
@@ -198,5 +201,5 @@ module.exports=async (win,narrow)=>{
     assert.equal(await run("document.querySelector('.te-read').textContent.includes('TE7 Quick')"),false)
   }
   await click('[data-close]')
-  console.log('PASS: six weeks, scoped search, flow, timeline and unchanged history')
+  console.log('PASS: six weeks, archive search, brief preview, flow, timeline and unchanged history')
 }

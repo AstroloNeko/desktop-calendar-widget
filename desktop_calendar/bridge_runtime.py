@@ -30,6 +30,8 @@ class BridgeRuntime(HeadlessRuntime):
         self.render_view = CalendarProjection()
         self.workspace = WorkspaceProjection()
         self.search_index = None
+        from .time_views import ViewCache
+        self.time_views = ViewCache()
         self.last_event_change = None
         self.notify = notify
         self._observing = False
@@ -44,6 +46,13 @@ class BridgeRuntime(HeadlessRuntime):
         self.delivery_tests = {}
         self._operation = None
         super().__init__(None, session_factory=lambda: open_desktop_storage(startup), queue_capacity=32, **options)
+
+        import os
+        zone = os.environ.get('DESKTOP_CALENDAR_BRIEF_ZONE')
+        if zone and self._reminders:
+            from .reminders.time_summary import desktop_summary
+            self._reminders.delivery.time_brief = lambda at, prefs, slot, private: desktop_summary(
+                self._store, at, slot, zone, prefs, private)
 
     def attach_delivery(self, qq, submissions):
         self.notice_submissions = submissions
@@ -243,6 +252,7 @@ class BridgeRuntime(HeadlessRuntime):
                     changes = getattr(self._hint, 'changes', (self._hint,))
                     self.last_event_change = changes[0] if len(changes) == 1 and hasattr(changes[0], 'event_id') else None
                     ids = [c.event_id for c in changes if hasattr(c, 'event_id')]
+                    self.time_views.invalidate(ids if ids and len(ids)==len(changes) else None)
                     dates = getattr(self._hint, 'affected_dates', ())
                     self.notify(dict(cursor=self.cursor(), type='presentation' if self._presentation else 'events' if ids else 'invalidate',
                                      ids=ids[:100], visibleInvalidated=True, operation=self._operation,
@@ -271,12 +281,20 @@ class BridgeRuntime(HeadlessRuntime):
         return self._call(lambda: self._request(method, params))
 
     def _request(self, method, p):
-        if method == 'timeRange':
+        if method in ('timeRange','timeViews','timeSearch'):
             from .time_projection import project
             snapshot = self._store.repository.read_calendar_snapshot()
             cursor = self.cursor()
             if asdict(snapshot['revision']) != cursor['revision']:
                 raise ValueError('stale_cursor')
+            if method!='timeRange':
+                from .time_contract import _check, _shape
+                _shape(p, ('cursor','zone','page','text') if method=='timeSearch'
+                       else ('cursor','zone','page','date','mode'))
+                _check(p['cursor']==cursor,'stale_cursor')
+                if method=='timeSearch':
+                    return self.time_views.search(snapshot,cursor,p['zone'],p['text'],p['page'])
+                return self.time_views.read(snapshot,cursor,p['date'],p['mode'],p['zone'],p['page'])
             return project(snapshot, p, cursor)
         if method in quick_memos.METHODS:
             import sqlite3
@@ -391,9 +409,17 @@ class BridgeRuntime(HeadlessRuntime):
             draft = json.loads(p['payload'])
             config = brief_settings(draft['brief'])
             private = self._reminders.config()['private'] or draft['private'] is not False
+            if method=='briefPreview' and 'zone' in draft:
+                from .reminders.time_summary import preview
+                from .time_contract import _zone
+                zone = draft['zone']
+                day = datetime.now(_zone(zone)).date().isoformat()
+                return preview(self._store, day, p['slot'], zone, config, private)
             hour,minute = map(int,config[BRIEF_CLOCKS.get(p['slot'],'time')].split(':'))
             at = datetime.now().replace(hour=hour,minute=minute,second=0,microsecond=0)
-            items,progress = ((),None) if p['slot']=='test' else brief_content(self._store,at,config,slot=p['slot'])
+            builder = self._reminders.delivery.time_brief
+            summary = builder(at, config, p['slot'], private) if builder and p['slot']!='test' else None
+            items,progress = ((),None) if p['slot']=='test' or summary else brief_content(self._store,at,config,slot=p['slot'])
             if method=='testDelivery':
                 from desktop_calendar.reminders.notification_model import Notice
                 if p['version']!=bridge_settings.snapshot(self)['version'] or p['channel'] not in ('windows','qq'):
@@ -407,7 +433,7 @@ class BridgeRuntime(HeadlessRuntime):
                     () if is_channel_test else (tuple({} for _ in items) if private else items),
                     manual_test=not is_channel_test,brief_slot='morning' if is_channel_test else p['slot'],
                     progress=None if (private or is_channel_test) else progress,
-                    brief_date=None if is_channel_test else at.date())
+                    brief_date=None if is_channel_test else at.date(), time_brief=summary)
                 if p['channel']=='qq':
                     qq=self._reminders.delivery.qq
                     binding=qq.binding() if qq else None
@@ -442,9 +468,12 @@ class BridgeRuntime(HeadlessRuntime):
                 from event_search import EventSearchIndex
                 if self.search_index is None:
                     self.search_index = EventSearchIndex.from_store(self._store)
-                rows = self.search_index.query(p['text'].strip(),limit=20)
-                return dict(cursor=self.cursor(),more=False,rows=[dict(id=r.key,title=r.title,kind=r.kind,
-                    date=str(r.document.start if r.document else r.target_date or '')) for r in rows[:27]])
+                if not p['page'].isascii() or not p['page'].isdigit() or len(p['page'])>7:
+                    raise ValueError('invalid_page')
+                start = int(p['page'])*20
+                rows = self.search_index.query(p['text'].strip(),limit=start+21)
+                return dict(cursor=self.cursor(),more=len(rows)>start+20,rows=[dict(id=r.key,title=r.title,kind=r.kind,
+                    date=str(r.document.start if r.document else r.target_date or '')) for r in rows[start:start+20]])
             if group not in ('ddl','week') or not p['page'].isascii() or not p['page'].isdigit():
                 raise ValueError('列表页码无效')
             if group=='ddl':

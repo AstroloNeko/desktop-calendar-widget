@@ -187,6 +187,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
     workspaceSearch:['text'],
     workspace:['date','mode','page','filter'],workspaceState:[],setDisplay:['mode','cursor'],setSidebar:['width','open','cursor'],
     timeRange:['fromDate','toDateExclusive','zone','cursor'],
+    timeViews:['cursor','zone','date','mode','page'],timeSearch:['cursor','zone','text','page'],
     renderMonth:['date','page'], renderEvent:['date','id'], compactInfo:[],
     create:['date','title','operation','cursor'],
     undo:['operation','cursor'], receipt:['operation']}
@@ -231,7 +232,8 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
            !(trusted(compact,calendarUrl)||trusted(globalWindow,calendarUrl))))throw new Error('unauthorized_frame')
       }
       const memo=Object.hasOwn(memoShapes,method)
-      if((memo||method==='timeRange') && !trusted(globalWindow,calendarUrl))throw new Error('unauthorized_frame')
+      const timedRead=['timeRange','timeViews','timeSearch'].includes(method)
+      if((memo||timedRead) && !trusted(globalWindow,calendarUrl))throw new Error('unauthorized_frame')
       let keys=required
       if(method==='reminderStatus' && p && Object.hasOwn(p,'batch'))keys=[...required,'batch']
       if(method==='create' && p && typeof p==='object' && !Array.isArray(p)){
@@ -242,7 +244,9 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
           keys.some(k => !Object.hasOwn(p,k))) throw new Error('invalid_params')
       for (const k of keys) {
         if(method==='saveWeather'&&k==='choice'&&p[k]==='')continue
-        if(memo){
+        if(timedRead&&k==='page'){
+          if(!Number.isSafeInteger(p.page)||p.page<0||p.page>1000000)throw new Error('invalid_page')
+        }else if(memo){
           if(k==='expectedRevision'){
             if(!Number.isSafeInteger(p[k])||p[k]<0)throw new Error('invalid_params')
           }else if(k==='content'){
@@ -250,7 +254,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
           }else if(typeof p[k]!=='string'||!/^[0-9a-f]{32}$/.test(p[k]))throw new Error('invalid_params')
         }else if (k === 'cursor') {
           const c = p.cursor
-          const timed=method==='timeRange' && c?.revision && Object.keys(c.revision).length===4 &&
+          const timed=timedRead && c?.revision && Object.keys(c.revision).length===4 &&
             c.revision.handle===c.session && c.revision.epoch===c.epoch && c.epoch!==null
           if (!c || Object.keys(c).length !== 4 || !/^[a-f0-9]{32}$/.test(c.session) ||
               !Number.isSafeInteger(c.seq) || c.seq < 0 || !(c.epoch === null || /^[a-f0-9]{32}$/.test(c.epoch)) ||

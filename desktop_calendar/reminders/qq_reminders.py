@@ -41,6 +41,20 @@ class VerifiedBinding:
 
 
 def notice_payload(notice, binding, private):
+    if notice.time_brief is not None:
+        from .time_brief import build_qq_payload
+        from .time_plans import _wall
+        brief = notice.time_brief
+        if private and not brief.private:
+            raise ValueError("隐私策略已更新")
+        if notice.manual_test:
+            triggered = notice.when.astimezone()
+            expiry = triggered + (notice.expires - notice.when)
+        else:
+            triggered = brief.generated_at
+            expiry = _wall(notice.expires.date(),notice.expires.time(),brief.zone).instant
+        return build_qq_payload(brief,binding,notification_id=notice.key,triggered_at=triggered,
+                                expires_at=expiry,attempt=notice.attempt,manual_test=notice.manual_test)
     private = private or notice.kind == "test"
     if len(notice.items) > 500:
         raise ValueError("提醒批次超过主动通知协议上限")

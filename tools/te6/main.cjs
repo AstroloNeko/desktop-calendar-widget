@@ -32,7 +32,7 @@ app.whenReady().then(async()=>{
   ipcMain.handle('te6',async(e,method,p)=>{
     if(e.sender!==win.webContents||e.senderFrame!==e.sender.mainFrame||
        e.senderFrame?.url!==pathToFileURL(html).href||
-       !['subscribe','timeRange','timeViews','timeEditorRead','timeEditorSave','timeGridDraft','timeEditorPreview','timeUndo','timeRedo','timePatch','timeDelete'].includes(method))throw Error('invalid_frame')
+       !['subscribe','timeRange','timeViews','timeSearch','timeBrief','timeEditorRead','timeEditorSave','timeGridDraft','timeEditorPreview','timeUndo','timeRedo','timePatch','timeDelete'].includes(method))throw Error('invalid_frame')
     try{return {result:await bridge.request(method,p)}}
     catch(err){return {error:/^[a-z_]{1,64}$/.test(err.message)?err.message:'execution_uncertain'}}
   })

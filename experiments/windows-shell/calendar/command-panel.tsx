@@ -234,7 +234,7 @@ export function CommandPanel({cursor,activate,shortcut='Ctrl+K',renderTrigger}:{
                 placeholder="搜索事项标题、输入 YYYY-MM-DD 或选择快捷命令…"
                 maxLength={200}
                 value={text}
-                onChange={e=>{show(undefined);setText(e.target.value)}}
+                onChange={e=>{show(undefined);setPage(0);setText(e.target.value)}}
               />
               {text&&(
                 <button
@@ -304,7 +304,7 @@ export function CommandPanel({cursor,activate,shortcut='Ctrl+K',renderTrigger}:{
           <footer className="palette-footer">
             <output role="status" aria-live="polite" className="palette-output tabular-nums" data-error={error?'true':undefined}>{statusMessage}</output>
             <div className="palette-footer-right">
-              {group!=='search'&&(
+              {(group!=='search'||page>0||current?.more)&&(
                 <nav className="palette-pager" aria-label="结果分页">
                   <button
                     type="button"

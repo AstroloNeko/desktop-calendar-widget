@@ -16,6 +16,39 @@ class ViewTests(unittest.TestCase):
         self.assertNotIn('secret', json.dumps(result))
         return result
 
+    def test_paging_and_patch(self):
+        from unittest.mock import patch
+        from desktop_calendar.time_views import calculate_range, ViewCache
+        with self.runtime() as rt:
+            cur = rt.request('subscribe', {})['cursor']
+            changes = {str(i):fixture.native(str(i)) for i in range(132)}
+            for item in changes.values():
+                item.timing['blocks'][0]['busy'] = False
+            cur = rt.apply(changes,cursor=cur,operation='bulk')['cursor']
+            def pages(cursor):
+                return [rt.request('timeViews',dict(date='2027-01-01',mode='flow',cursor=cursor,page=i)) for i in range(3)]
+            first = pages(cur)
+            self.assertEqual([len(r['entries']) for r in first],[64,64,5])
+            self.assertEqual(len({v['eventId'] for r in first for v in r['entries']}),133)
+            self.assertEqual([r['next'] for r in first],[1,2,None])
+            self.assertNotIn('weeks',first[1])
+            found = rt.request('timeSearch',dict(cursor=cur,text='secret',page=0))
+            self.assertEqual(found['rows'][0]['eventId'],'old')
+            self.assertNotIn('secret',json.dumps(found))
+            self.assertEqual(len(rt.request('timeSearch',dict(cursor=cur,text='draft',page=4))['rows']),4)
+            new = rt.apply({'1':None},cursor=cur,operation='remove')['cursor']
+            with self.assertRaises(ValueError):
+                pages(cur)
+            with patch('desktop_calendar.time_views.calculate_range', wraps=calculate_range) as calc:
+                result = pages(new)
+                self.assertEqual(calc.call_count,1)
+                self.assertEqual(len(calc.call_args.args[0]['events']),0)
+            rebuilt = ViewCache().read(rt.snapshot,new,'2027-01-01','flow',rt.zone_id)
+            for view in (rebuilt,result[0]):
+                for week in view['weeks']:
+                    week.pop('version')
+            self.assertTrue(result[0]==rebuilt)
+
     def test_mixed(self):
         with self.runtime() as rt:
             fixture.RuntimeTests.add(self, rt, fixture.native())

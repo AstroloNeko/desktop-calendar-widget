@@ -37,6 +37,8 @@ class DeliveryQueue:
         self.qq_notices = {}
         self.replace_on_cancel = set()
         self.scope = ""
+        self.time_brief = None
+        self.brief_only = False
 
     def binding(self):
         return self.qq.binding() if self.qq is not None else None
@@ -178,7 +180,7 @@ class DeliveryQueue:
         if scope != self.scope:
             self.scope = scope
             e.invalidate()
-        if e.dirty:
+        if e.dirty and not self.brief_only:
             e._rebuild()
         state = e._state_view()
         mutable = False
@@ -193,7 +195,7 @@ class DeliveryQueue:
         changed = False
         due = defaultdict(list)
         dispatched = []
-        if scope and state["qq_cutover"].get("scope") != scope:
+        if scope and not self.brief_only and state["qq_cutover"].get("scope") != scope:
             ensure_mutable()
             state["qq_cutover"] = {"scope": scope, "at": now.isoformat()}
             changed = True
@@ -279,6 +281,8 @@ class DeliveryQueue:
         for identifier in tuple(state["batches"]):
             record = state["batches"].get(identifier)
             if not isinstance(record, dict):
+                continue
+            if self.brief_only and record.get("kind") != "brief":
                 continue
             for channel in tuple(record["channels"]):
                 record = state["batches"][identifier]
@@ -370,7 +374,17 @@ class DeliveryQueue:
                 private = config["private"]
                 has_content = False
                 progress = None
-                if is_brief:
+                summary = None
+                if is_brief and self.time_brief:
+                    summary = self.time_brief(read_time(record["when"],now),brief,slot,private)
+                if summary is not None:
+                    has_content = summary.has_content
+                    items = ()
+                    record, entry = mutable_batch()
+                    record["brief_items"] = [dict(eventId=i.event_id, occurrenceId=i.occurrence_id,
+                                                  section=i.section,date=i.date)
+                                             for group in summary.sections.values() for i in group]
+                elif is_brief:
                     local_items, progress = brief_content(e.store, read_time(record["when"], now), brief, slot=slot)
                     has_content = bool(local_items or progress and progress.total)
                     record, entry = mutable_batch()
@@ -389,7 +403,7 @@ class DeliveryQueue:
                 attempt = entry["attempts"] + 1
                 notice = Notice(identifier, record["kind"], read_time(record["when"], now), expiry, items,
                                 members[0][0] if len(members) == 1 and len(record["members"]) == 1 else "",
-                                attempt, record["scope"], brief_slot=slot, progress=progress)
+                                attempt, record["scope"], brief_slot=slot, progress=progress,time_brief=summary)
                 record, entry = mutable_batch()
                 entry.update(status="dispatching", attempts=attempt, at=now.isoformat(), reason="", tag=notice.tag)
                 if not is_brief:
@@ -479,6 +493,10 @@ class DeliveryQueue:
                 del self.qq_notices[task]
 
     def brief_changed(self, notice, prefs, private):
+        if self.time_brief:
+            summary = self.time_brief(notice.when, prefs, notice.brief_slot, private)
+            if summary is not None or notice.time_brief is not None:
+                return notice.time_brief != summary
         items, progress = brief_content(self.engine.store, notice.when, prefs, slot=notice.brief_slot)
         if private:
             return len(items) != len(notice.items)

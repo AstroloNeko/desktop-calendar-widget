@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {equal,type Cursor} from './model'
 import {Grid} from './time-grid'
-import {TimeViews,type ViewReader} from './time-views-lab'
+import {TimeViews,type ViewAPI} from './time-views-lab'
 import {monday,shift,type RangeData} from './time-grid-model'
 import {TimeEditor} from './time-editor'
 import {initialDraft,submit,type Draft,type EditorAPI} from './time-editor-client'
@@ -16,7 +16,9 @@ type Change={done:boolean}|{categoryId:string|null}
 type Command={cursor:Cursor;operation:string;eventId:string}
 type Category={id:string;name:string}
 type Lab={
-  timeViews:ViewReader
+  timeViews:ViewAPI['timeViews']
+  timeSearch:ViewAPI['timeSearch']
+  timeBrief:ViewAPI['timeBrief']
   timePatch(p:Command&{fields:Change}):ReturnType<HistoryCommand>
   timeDelete(p:Command&{confirm:true}):ReturnType<HistoryCommand>
   timeGridDraft(p:Proposal&{cursor:Cursor}):Promise<{cursor:Cursor;draft:Draft}>
@@ -215,7 +217,7 @@ function LabWindow(){
       </aside>
     </section>
     {views&&current&&<TimeViews initial={day} today={today} cursor={current.cursor}
-      read={lab.timeViews} close={()=>previewViews(false)}/>}
+      api={lab} close={()=>previewViews(false)}/>}
     {editing&&<dialog ref={el=>{if(el&&!el.open)el.showModal()}} onCancel={e=>e.preventDefault()}>
       <TimeEditor {...editing} zone={zone} api={api} close={()=>edit(undefined)}
         saved={(cursor,_,operation)=>{

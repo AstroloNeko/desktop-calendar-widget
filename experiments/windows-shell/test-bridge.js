@@ -47,6 +47,17 @@ test('timeRange uses the actual backend and pinned zone data on a fresh profile'
   const {cursor}=await bridge.start()
   const range=await bridge.request('timeRange',{cursor,zone:'Asia/Singapore',working:[],
     fromDate:'2026-12-21',toDateExclusive:'2026-12-28'})
+  const base={cursor,zone:'Asia/Singapore',page:0}
+  const compact=await bridge.request('timeViews',{...base,date:'2026-12-21',mode:'compact'})
+  assert.equal(compact.days.length,42)
+  assert.deepEqual(compact.cursor,cursor)
+  const search=await bridge.request('timeSearch',{...base,text:'synthetic'})
+  assert.deepEqual(search.cursor,cursor)
+  assert.deepEqual(search.rows,[])
+  const preview=await bridge.request('briefPreview',{slot:'morning',payload:JSON.stringify({
+    private:true,brief:{},zone:base.zone})})
+  assert.deepEqual(preview.titles,[])
+  assert.equal(preview.private,true)
   assert.equal(range.contract,2)
   assert.deepEqual(range.cursor,cursor)
   assert.equal(range.days.length,7)
