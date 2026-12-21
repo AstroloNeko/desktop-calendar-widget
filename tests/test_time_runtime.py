@@ -263,6 +263,21 @@ class RuntimeTests(unittest.TestCase):
 
 
 class TriggerTests(unittest.TestCase):
+    def test_grid_axis_and_anchors_follow_display_zone(self):
+        from desktop_calendar.time_projection import project
+        template = native()
+        for day,stop,hours in [('2027-03-14','2027-03-15',23),('2027-11-07','2027-11-08',25)]:
+            value = replace(template,timing=dict(contract=2,estimateMinutes=None,blocks=[],
+                anchor=dict(kind='allDay',startDate=day,endDate=day),
+                deadline=dict(local=day+'T08:45',zone='UTC')))
+            params = dict(cursor={},zone='America/New_York',fromDate=day,toDateExclusive=stop,working=[])
+            data = project(dict(events=[value],date_states={}),params,{})
+            axis, = data['days']
+            self.assertEqual(len(axis['ticks']),hours)
+            self.assertEqual(axis['ticks'][2],'03:00' if hours==23 else '01:00')
+            self.assertEqual(axis['anchors'],axis['deadlines'])
+            self.assertEqual(data['events'][0]['deadline']['clock'],'04:45' if hours==23 else '03:45')
+
     def test_absolute_and_fold(self):
         item = Item('x',decode_timing(native().timing))
         rule = dict(mode='zoned',anchor='absolute',

@@ -3,11 +3,13 @@ import {SelectionSlide} from './selection-slide'
 import {useCalendarMotion,useSurfaceTransition} from './content-motion'
 import {lazy,Suspense,useCallback,useEffect,useMemo,useReducer,useRef,useState,type CSSProperties,type PointerEvent as ReactPointerEvent} from 'react'
 import {useManagement} from './management'
-import {Day,Agenda} from './calendar-components'
+import {Agenda} from './calendar-components'
 import {iso,today} from './dates'
 import {View,equal,sameEra,type Row} from './model'
 import {Flow,Timeline} from './schedule'
-import {categoryFilter,type Item,type Mode,type Schedule,type Settings,type WorkspaceAPI} from './workspace-model'
+import {TimeGrid} from './time-grid'
+import {shift} from './time-grid-model'
+import {categoryFilter,globalViews,globalView,flowLabels,type Item,type ViewMode,type Schedule,type Settings,type WorkspaceAPI} from './workspace-model'
 import {useCalendarKeys} from './shortcuts'
 import {CommandPanel} from './command-panel'
 import {SettingsEntry} from './settings-entry'
@@ -42,7 +44,7 @@ import {getSharedMemoController} from './memo-client'
 import {QuickMemoPanel} from './memo-panel'
 import {WeatherCapsule} from './weather-capsule'
 
-const names:Record<Mode,string>={calendar:'月历',flow:'月度排期',timeline:'时间轴'}
+const names:Record<ViewMode,string>={week:'日 / 周',flow:'月度排期',timeline:'时间轴'}
 const WEEKDAY_SHORT=['周日','周一','周二','周三','周四','周五','周六']
 const empty:Row[]=[]
 const api=window.bridge as WorkspaceAPI
@@ -66,7 +68,9 @@ export default function Workspace(){
   const [date,setDate]=useState(()=>sessionStorage.getItem('global.date')||api.fixtureDate||today())
   const [month,setMonth]=useState(()=>sessionStorage.getItem('global.month')||date.slice(0,7))
   const [settings,configure]=useState<Settings|null>(null)
-  const [mode,setMode]=useState<Mode>('timeline')
+  const [mode,setMode]=useState<ViewMode>('timeline')
+  const [single,setSingle]=useState(false)
+  const timeMode=mode==='week'
   const [page,setPage]=useState(0),[filters,filter]=useState<(string|null)[]|null>(null)
   const [focus,locate]=useState('')
   const [response,setResponse]=useState<{key:string;data:Schedule;tick:number}|null>(null)
@@ -103,7 +107,7 @@ export default function Workspace(){
     if(!session)return
     let active=true
     api.workspaceState().then(s=>{if(active){
-      configure(s);setMode(Object.hasOwn(names,s.mode)?s.mode:'timeline');setWidth(clampSidebarWidth(s.width));open(s.opened)
+      configure(s);setMode(old=>old==='week'?old:globalView(s.mode));setWidth(clampSidebarWidth(s.width));open(s.opened)
     }}).catch(e=>{if(active)msg(String(e))})
     return ()=>{active=false}
   },[session,retry,view.settingsVersion])
@@ -136,25 +140,18 @@ export default function Workspace(){
   },[memoController])
   const categoryKey=JSON.stringify(filters)
   const visible=useMemo(()=>categoryFilter(filters,focus),[filters,focus])
-  const filteredDeadline=useMemo(()=>{
-    const cache=new WeakMap<Row[],boolean>()
-    return (cell:Row[],index:number)=>{
-      if(!cache.has(cell))cache.set(cell,cell.some(r=>r.deadline===index))
-      return cache.get(cell)!
-    }
-  },[])
   const tick=view.domainTick
-  const canEdit=!view.pending&&(mode==='calendar'||response?.tick===tick)
+  const canEdit=!view.pending&&(timeMode||response?.tick===tick)
   const management=useManagement(canEdit?m?.cursor:undefined,date,msg,JSON.stringify([month,mode,page,filters]))
   const connected=Boolean(m)
   const queryKey=JSON.stringify([session,month,mode,categoryKey,page,focus])
   const schedule=connected && response?.key===queryKey?response.data:null
-  const displayed=m&&view.date.slice(0,7)===month&&(mode==='calendar'||schedule)
+  const displayed=m&&view.date.slice(0,7)===month&&(timeMode||schedule)
   useCalendarMotion(management.root,displayed?month:'',date,mode,page)
   const transition=useSurfaceTransition(mode,!!displayed,month)
   useEffect(()=>{
     let active=true
-    if(!connected||!settings||mode==='calendar')return
+    if(!connected||!settings||mode==='week')return
     api.workspace({date:month+'-01',mode,filter:categoryKey,page:String(page),...(focus?{focus}:{})}).then(data=>{
       if(!active || !view.month || view.domainTick!==tick)return
       const current=view.month.cursor
@@ -181,16 +178,20 @@ export default function Workspace(){
   const navigate=(day:string)=>transition({month:day.slice(0,7)},()=>{
     choose(day);locate('');setMonth(day.slice(0,7));sessionStorage.setItem('global.month',day.slice(0,7));setPage(0)
   })
-  const move=(n:number)=>{const d=new Date(month+'-01T12:00:00');d.setMonth(d.getMonth()+n);navigate(iso(d))}
+  const move=(n:number)=>{
+    if(timeMode){navigate(shift(date,n*(single?1:7)));return}
+    const d=new Date(month+'-01T12:00:00');d.setMonth(d.getMonth()+n);navigate(iso(d))
+  }
+  const unit=timeMode?(single?'日':'周'):'月'
   useEffect(()=>window.calendarSettings?.onNotification?.(action=>{
     if(action.kind==='event'){
       navigate(action.date);select(action.id);locate(action.id);open(true);showChat(false)
     }
   }),[])
-  const changeMode=(next:Mode)=>{
+  const changeMode=(next:ViewMode)=>{
     if(mode===next||!m)return
     transition(next,()=>{setMode(next);setPage(0);select('');msg('')})
-    void api.setDisplay({mode:next,cursor:m.cursor}).catch(e=>msg(String(e)))
+    if(next!=='week')void api.setDisplay({mode:next,cursor:m.cursor}).catch(e=>msg(String(e)))
   }
   const saveSidebar=(size:number,show:boolean)=>{
     if(m)void api.setSidebar({width:String(size),open:show?'yes':'no',cursor:m.cursor}).catch(e=>msg(String(e)))
@@ -251,6 +252,9 @@ export default function Workspace(){
   },[date])
   const frosted=useMaterial()==='frosted'
   const {prefs,theme,colorMode}=useResolvedAppearance(settings?.theme)
+  const flow=useMemo(()=>mode==='flow'&&schedule&&m
+    ? {...schedule,dayLabels:flowLabels(schedule.dayLabels,m,prefs?.show_holidays??true)}
+    : null,[mode,schedule,m,prefs?.show_holidays])
   useEffect(()=>{if(prefs)pin(Boolean(prefs.global_pinned))},[prefs?.global_pinned])
   useCalendarKeys(prefs,date,navigate,move,()=>management.open('event'),management.runHistory)
   useEffect(()=>{
@@ -403,17 +407,17 @@ export default function Workspace(){
             onChange={e=>e.target.value&&navigate(e.target.value+'-01')}
           />
         </div>
-        <div className="nav-cluster" role="group" aria-label="月份导航">
-          <button type="button" className="nav-icon-btn" aria-label="上月" title="上个月" onClick={()=>move(-1)}><ChevronLeftIcon size={14}/></button>
+        <div className="nav-cluster" role="group" aria-label={timeMode?'时间导航':'月份导航'}>
+          <button type="button" className="nav-icon-btn" aria-label={'上'+unit} title={'上'+unit} onClick={()=>move(-1)}><ChevronLeftIcon size={14}/></button>
           <button type="button" className="nav-today-btn" title="回到今天" onClick={()=>navigate(today())}>今</button>
-          <button type="button" className="nav-icon-btn" aria-label="下月" title="下个月" onClick={()=>move(1)}><ChevronRightIcon size={14}/></button>
+          <button type="button" className="nav-icon-btn" aria-label={'下'+unit} title={'下'+unit} onClick={()=>move(1)}><ChevronRightIcon size={14}/></button>
         </div>
         <WeatherCapsule variant="global"/>
       </div>
 
       <div className="header-center">
         <div className="view-switch" role="group" aria-label="视图切换">
-          {(['calendar','flow','timeline'] as Mode[]).map(k=><button
+          {globalViews.map(k=><button
             type="button"
             key={k}
             className="view-tab"
@@ -421,7 +425,7 @@ export default function Workspace(){
             aria-pressed={mode===k}
             onClick={()=>changeMode(k)}
           >
-            {k==='calendar'?<CalendarGridIcon size={13}/>:k==='flow'?<FlowLayoutIcon size={13}/>:<TimelineBarsIcon size={13}/>}
+            {k==='week'?<CalendarGridIcon size={13}/>:k==='flow'?<FlowLayoutIcon size={13}/>:<TimelineBarsIcon size={13}/>}
             {names[k]}
           </button>)}
           <SelectionSlide value={mode}/>
@@ -523,27 +527,10 @@ export default function Workspace(){
 
       <div className="work-main">
         <section className="work-center">
-          {mode==='calendar'&&<div className="grid">
-            {['周一','周二','周三','周四','周五','周六','周日'].map((x,idx)=><label key={x} data-weekend={idx>=5?'true':undefined}>{x}</label>)}
-            {m?.dates.map((d,n)=>{
-              const cell=visible(m.cells[n])
-              return <Day
-                key={d}
-                date={d}
-                dayIndex={n}
-                state={m.dayStates[n]}
-                showHolidays={prefs?.show_holidays}
-                selected={date===d}
-                current={d===currentDay}
-                outside={!d.startsWith(month)}
-                rows={cell}
-                deadline={filters?filteredDeadline(cell,n):m.deadlines[n]}
-                onSelect={choose}
-              />
-            })}
-          </div>}
-          {mode!=='calendar'&&!schedule&&<div className="work-loading"><p>{view.error||message||'正在读取排期…'}</p></div>}
-          {mode==='flow'&&schedule?.weeks&&<Flow data={schedule} month={month} today={currentDay} selected={selected} date={date} choose={choose} pick={pick}/>}
+          {timeMode&&m&&<TimeGrid api={api} cursor={m.cursor} date={date} today={currentDay} single={single}
+            filters={filters} focus={focus} select={(day,only)=>{setSingle(only);if(day!==date)navigate(day)}}/>}
+          {!timeMode&&!schedule&&<div className="work-loading"><p>{view.error||message||'正在读取排期…'}</p></div>}
+          {flow?.weeks&&<Flow data={flow} month={month} today={currentDay} selected={selected} date={date} choose={choose} pick={pick}/>}
           {mode==='timeline'&&schedule?.rows&&<>
             <Timeline data={schedule} today={currentDay} selected={selected} date={date} choose={choose} pick={pick}/>
             <footer className="axis-pager">
@@ -569,10 +556,10 @@ export default function Workspace(){
                     <span className="status-msg">{view.error||message}</span>
                     <button type="button" className="btn-quiet-sm" onClick={()=>{msg('');again()}}>刷新 / 重连</button>
                   </div>
-                : <span className="status-tip">Ctrl+单击多选 · Shift+单击连选 · Esc 取消 · 双击编辑 · 右键菜单</span>}
+                : <span className="status-tip">{timeMode?'只读时间表 · 点击日期切换日周':'Ctrl+单击多选 · Shift+单击连选 · Esc 取消 · 双击编辑 · 右键菜单'}</span>}
           </div>
           <span className="work-stats tabular-nums">
-            {mode!=='calendar'
+            {!timeMode
               ? (schedule
                 ? `本月 ${schedule.total} 项工作 · ${schedule.unfinished} 项未完成 · ${schedule.deadlines} 个 DDL`
                 : (view.error||message?`${shortCnDate(date)} · ${weekdayCn(date)}`:'正在读取排期…'))

@@ -186,6 +186,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   const shapes = {connect:[], health:[],
     workspaceSearch:['text'],
     workspace:['date','mode','page','filter'],workspaceState:[],setDisplay:['mode','cursor'],setSidebar:['width','open','cursor'],
+    timeRange:['fromDate','toDateExclusive','zone','cursor'],
     renderMonth:['date','page'], renderEvent:['date','id'], compactInfo:[],
     create:['date','title','operation','cursor'],
     undo:['operation','cursor'], receipt:['operation']}
@@ -230,7 +231,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
            !(trusted(compact,calendarUrl)||trusted(globalWindow,calendarUrl))))throw new Error('unauthorized_frame')
       }
       const memo=Object.hasOwn(memoShapes,method)
-      if(memo && !trusted(globalWindow,calendarUrl))throw new Error('unauthorized_frame')
+      if((memo||method==='timeRange') && !trusted(globalWindow,calendarUrl))throw new Error('unauthorized_frame')
       let keys=required
       if(method==='reminderStatus' && p && Object.hasOwn(p,'batch'))keys=[...required,'batch']
       if(method==='create' && p && typeof p==='object' && !Array.isArray(p)){
@@ -249,9 +250,11 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
           }else if(typeof p[k]!=='string'||!/^[0-9a-f]{32}$/.test(p[k]))throw new Error('invalid_params')
         }else if (k === 'cursor') {
           const c = p.cursor
+          const timed=method==='timeRange' && c?.revision && Object.keys(c.revision).length===4 &&
+            c.revision.handle===c.session && c.revision.epoch===c.epoch && c.epoch!==null
           if (!c || Object.keys(c).length !== 4 || !/^[a-f0-9]{32}$/.test(c.session) ||
               !Number.isSafeInteger(c.seq) || c.seq < 0 || !(c.epoch === null || /^[a-f0-9]{32}$/.test(c.epoch)) ||
-              !c.revision || Object.keys(c.revision).length !== 2 || typeof c.revision.session !== 'string' ||
+              !c.revision || (!timed && Object.keys(c.revision).length !== 2) || typeof c.revision.session !== 'string' ||
               c.revision.session.length > 128 || !Number.isSafeInteger(c.revision.generation)) throw new Error('invalid_cursor')
         } else if (typeof p[k] !== 'string' || (!p[k].trim()&&!(method==='commandSearch'&&k==='text')) || p[k].length > (k==='message'?4000:k==='payload'?65536:k==='filter'?8192:200)) throw new Error('invalid_params')
       }
@@ -261,6 +264,12 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
         if(method==='weatherSearch'&&(!p.query.trim()||[...p.query].length>64))throw new Error('invalid_params')
       }
       if(maintaining)throw new Error('档案操作进行中')
+      if(method==='timeRange'){
+        const days=(Date.parse(p.toDateExclusive)-Date.parse(p.fromDate))/86400000
+        if(![p.fromDate,p.toDateExclusive].every(d=>/^\d{4}-\d\d-\d\d$/.test(d))||
+           !(days>=1&&days<=7))throw new Error('invalid_range')
+        return bridge.request(method,{...p,working:[]})
+      }
       if(method==='productUpdate'){
         if(settingsBusy)throw new Error('已有设置操作进行中')
         return shellSettings.startUpdate()

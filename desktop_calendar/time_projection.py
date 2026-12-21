@@ -2,8 +2,8 @@
 from datetime import timedelta
 
 from calendar_core import Event, Store
-from .time_contract import Anchor, Moment, Timing, _check, _moment, _shape, decode_timing
-from .time_service import Item, Span, calculate
+from .time_contract import Anchor, Moment, Timing, _check, _moment, _shape, _zone, decode_timing
+from .time_service import Item, Span, calculate, _boundary
 from .time_recurrence import expand
 
 
@@ -45,10 +45,18 @@ def _ref(item):
     return dict(eventId=item.event_id, occurrenceId=item.occurrence_id)
 
 
-def _mark(value):
+def _anchored(item, day):
+    anchor = item.timing.anchor
+    if not anchor or anchor.kind == 'point':
+        return False
+    return day in anchor.workdays if anchor.workdays else anchor.start <= day < anchor.end_exclusive
+
+
+def _mark(value, display_zone):
     if isinstance(value, Moment):
         return dict(instant=value.instant.isoformat(), zone=value.zone, fold=value.local.fold,
-                    local=value.local.isoformat(timespec='minutes'))
+                    local=value.local.isoformat(timespec='minutes'),
+                    clock=value.instant.astimezone(display_zone).strftime('%H:%M'))
     return value.isoformat() if value else None
 
 
@@ -69,6 +77,8 @@ def project(snapshot, params, cursor, *, page_budget=8):
         item, legacy = decode_item(value, policy)
         fields = vars(legacy) if legacy else value.fields
         sources[item.event_id] = dict(title=fields['title'], color=fields['color'],
+                                     floatingDate=(item.timing.deadline_date or item.timing.anchor.start).isoformat()
+                                     if legacy and legacy.has_time else None,
                                      categoryId=fields['category_id'], eventType=fields['event_type'],
                                      legacy=bool(legacy), floatingTime=(
                                          legacy.due_at.time().isoformat(timespec='minutes')
@@ -92,20 +102,29 @@ def project(snapshot, params, cursor, *, page_budget=8):
             break
     result = calculate(items, first, stop, params['zone'], working=windows, complete=complete)
     records, days = {}, []
+    zone = _zone(params['zone'])
     for day in result.days:
+        # The renderer uses elapsed coordinates, including both folds. Never
+        # infer a midnight from a browser's potentially different zone database.
+        origin = _boundary(day.day, zone)
+        def clock(instant):
+            return instant.astimezone(zone).strftime('%H:%M')
         for item in day.items:
             if item.key not in records:
                 records[item.key] = dict(**_ref(item), **sources[item.event_id], done=item.completed,
                     estimateMinutes=item.timing.estimate_minutes,
                     anchorKind=item.timing.anchor.kind if item.timing.anchor else None,
                     anchorAvailability=item.timing.anchor.availability if item.timing.anchor else None,
-                    blocks=[dict(blockId=b.block_id, start=_mark(b.start), end=_mark(b.end),
+                    blocks=[dict(blockId=b.block_id, start=_mark(b.start, zone), end=_mark(b.end, zone),
                                  availability=b.availability) for b in item.timing.blocks],
-                    deadlineMode=item.timing.deadline_mode, deadline=_mark(item.timing.deadline))
-        days.append(dict(date=day.day.isoformat(), minutes=day.minutes,
+                    deadlineMode=item.timing.deadline_mode, deadline=_mark(item.timing.deadline, zone))
+        days.append(dict(date=day.day.isoformat(), minutes=day.minutes, origin=origin.isoformat(),
+            anchors=[_ref(i) for i in day.items if _anchored(i, day.day)],
+            ticks=[clock(origin+timedelta(minutes=n)) for n in range(0,int(day.minutes),60)],
             items=[_ref(i) for i in day.items], deadlines=[_ref(i) for i in day.deadlines],
-            points=[dict(**_ref(i), at=_mark(i.timing.anchor.start)) for i in day.points],
+            points=[dict(**_ref(i), at=_mark(i.timing.anchor.start, zone)) for i in day.points],
             slices=[dict(**_target(s.target), **_span(s.span), availability=s.availability,
+                         startClock=clock(s.span.start), endClock=clock(s.span.end),
                          startMinute=s.start_minute, endMinute=s.end_minute) for s in day.slices]))
     return dict(contract=2, cursor=cursor, zone=params['zone'], days=days, events=list(records.values()),
                 incomplete=result.incomplete, issues=list(result.issues), warnings=warnings,

@@ -1,6 +1,15 @@
 const { spawn } = require('node:child_process')
 const { EventEmitter } = require('node:events')
 const path = require('node:path')
+const { existsSync } = require('node:fs')
+
+// Only the source calendar backend needs the pinned IANA data. Keep the
+// native probe on its own interpreter so its parent PID check stays valid.
+function labPython() {
+  if (process.env.SHELL_LAB_PYTHON) return process.env.SHELL_LAB_PYTHON
+  const local = path.resolve(__dirname, '../../build/v011-rc-env/Scripts/python.exe')
+  return existsSync(local) ? local : 'python.exe'
+}
 
 const limit = 1024 * 1024
 const writes = new Set(['testDelivery','setDayStatus','cancelSnooze','clearProvider','saveAppearance','saveProvider','saveRemote','saveReminders','remoteBind','retryRemoteSave','remoteUnbind','storageApply','backupTo','agentNew','agentSend','agentSelect','agentConfirm','agentCancel','agentClear','create', 'edit', 'delete', 'undo','redo','saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule'])
@@ -9,12 +18,12 @@ for (const method of ['memoCreate','memoUpdate','memoDelete','saveWeather',
   'toolsGrant','toolsRevoke','toolsAgent','toolsDecision']) writes.add(method)
 
 class Bridge extends EventEmitter {
-  constructor(profile, { python = process.env.SHELL_LAB_PYTHON || 'python.exe', timeout = 10000,
+  constructor(profile, { python, timeout = 10000,
     launch = spawn, agentFixture=false, bundledBackend, product=false, confirmUpgrade } = {}) {
     super()
     this.agentFixture=agentFixture
     this.profile = profile
-    this.python = python
+    this.python = python || (bundledBackend ? undefined : labPython())
     this.bundledBackend = bundledBackend
     this.product = product
     this.confirmUpgrade = confirmUpgrade

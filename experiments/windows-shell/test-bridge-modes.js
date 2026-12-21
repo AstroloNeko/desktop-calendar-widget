@@ -178,6 +178,19 @@ test('memo IPC restricted to Global main frame, exact requests and five named me
   await invoke('memoDelete',{...base,id,expectedRevision:1})
   await invoke('memoReceipt',base)
   assert.deepEqual(calls.sort(),['memoCreate','memoDelete','memoReceipt','memoState','memoUpdate'])
+  assert.equal(typeof worlds.bridge.timeRange,'function')
+  const range={fromDate:'2027-01-04',toDateExclusive:'2027-01-11',zone:'Asia/Shanghai',
+    cursor:{session:id,epoch:id,seq:0,revision:{session:'calendar',generation:1}}}
+  await assert.rejects(invoke('timeRange',range,compact),/unauthorized_frame/)
+  await assert.rejects(invoke('timeRange',range,owner,{url}),/unauthorized_frame/)
+  await assert.rejects(invoke('timeRange',{...range,working:[]}),/invalid_params/)
+  await assert.rejects(invoke('timeRange',{...range,toDateExclusive:'2027-01-12'}),/invalid_range/)
+  await invoke('timeRange',range)
+  Object.assign(range.cursor.revision,{epoch:id,handle:id})
+  await invoke('timeRange',range)
+  range.cursor.revision.handle='bad'
+  await assert.rejects(invoke('timeRange',range),/invalid_cursor/)
+  assert.equal(calls.filter(m=>m==='timeRange').length,2)
 })
 
 test('file operations require native consent, reviewed identity and a single apply',async()=>{

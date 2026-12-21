@@ -22,6 +22,7 @@ if(process.argv.some(arg=>['--compact-client','--global-client','--settings-clie
   contextBridge.exposeInMainWorld('calendarWeather',weather)
 }
 if(process.argv.includes('--global-client')){
+  api.timeRange=params=>ipcRenderer.invoke('bridge-timeRange',params)
   const memos={onExternalCreate:callback=>{
     const listener=()=>callback()
     ipcRenderer.on('memo-change',listener)

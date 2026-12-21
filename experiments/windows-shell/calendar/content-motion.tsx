@@ -1,10 +1,11 @@
 import {Component,createRef,useLayoutEffect,useRef,type ReactNode,type RefObject} from 'react'
 import {flushSync} from 'react-dom'
 import {motionMs} from './motion'
-import type {Mode} from './workspace-model'
+import type {ViewMode} from './workspace-model'
 import type {Row} from './model'
 
-const order={calendar:0,flow:1,timeline:2}
+type Mode=ViewMode|'calendar'
+const order={calendar:0,week:1,flow:2,timeline:3}
 const canMove=()=>!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // Finite compositor work only. Never keep an outgoing view, focus target or

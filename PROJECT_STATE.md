@@ -1,5 +1,9 @@
 # Desktop Calendar 项目状态
 
+## v0.18 · TE-5 · Global 只读日周网格
+
+TE-4 已验收，检查点 `3e34275`。[TE-5 方案与验证](docs/architecture/te5-time-grid.md) Global 收敛为「日 / 周、月度排期、时间轴」。旧月历偏好读取为月度排期，Compact 保留六周。40 项 Python、48 项 Node 定向测试与前端双构建通过，已做隔离合成离屏验证。TE-5 人工验收通过，Schema 2 仍限隔离。
+
 ## v0.18 · TE-4 · Runtime、Bridge 与提醒
 
 TE-3 已验收，检查点 `9fe7d1e`。[TE-4 隔离接入与边界](docs/architecture/te4-time-runtime.md) 定向回归 211 项通过，附 [timeRange 合成样例](tests/fixtures/te4-time-range.json)。Schema 2 仍限隔离档案，系列只读，提醒用替身，正式客户端未切换。待评审，未进入 TE-5。
@@ -167,7 +171,7 @@ M3.5 工程与最终人工验收通过，发布结论 GO。沿用 [de9008b 冻�
 
 原 v1.0 三大支柱改为连续独立发布，以降低风险并提前收集反馈。每版独立开发、验收、构建 RC 和正式发布，立项时分别确定里程碑、技术选型、分工与验收标准。
 
-- **v0.18.0 Time Evolution** 首发精确时段管理。Global 周视图是否替换月历、是否需要单独日视图留待 TE-5 评估。
+- **v0.18.0 Time Evolution** 首发精确时段管理。Global 用日周网格替换月历入口，单日聚焦与周视图共享入口。
 - **v0.19.0 Connectivity** 首发 Google Calendar 双向闭环。复用账户、共享及跨设备能力，降低自建成本。Outlook 与 Tasks / To Do 后置，先验收专属日历，再扩展至已有及共享日历。
 - **v1.0.0 Intelligence** 新增智能排期，整合前两版能力。国际化、ICS、引导、设置、文档、无障碍、稳定性与品牌等为成熟度候选，国际化与 ICS 可按依赖提前。
 

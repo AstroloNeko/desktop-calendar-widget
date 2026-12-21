@@ -42,6 +42,18 @@ async function fixture(t) {
   }
 }
 
+test('timeRange uses the actual backend and pinned zone data on a fresh profile',async t=>{
+  const bridge=(await fixture(t))({agentFixture:true})
+  const {cursor}=await bridge.start()
+  const range=await bridge.request('timeRange',{cursor,zone:'Asia/Singapore',working:[],
+    fromDate:'2026-12-21',toDateExclusive:'2026-12-28'})
+  assert.equal(range.contract,2)
+  assert.deepEqual(range.cursor,cursor)
+  assert.equal(range.days.length,7)
+  assert.equal(range.days[0].date,'2026-12-21')
+  assert.equal(range.days[6].date,'2026-12-27')
+})
+
 test('weather stdio is opt-in, accepts only server choices and notifies independently',async t=>{
   const bridge=(await fixture(t))({agentFixture:true})
   await bridge.start()

@@ -151,9 +151,9 @@ async function one(count){
         const sample=await evaluate(`(()=>{
           const names=document.getAnimations().map(a=>a.animationName)
           return [names.filter(n=>n==='page-enter').length,names.filter(n=>n==='page-leave').length,
-            getComputedStyle(document.documentElement).getPropertyValue('--page-offset').trim(),document.querySelectorAll('.day').length]
+            getComputedStyle(document.documentElement).getPropertyValue('--page-offset').trim(),document.querySelectorAll('${compact?'.day':'.flow-date'}').length]
         })()`)
-        assert.deepEqual(sample,[2,2,dir==='next'?'100%':'-100%',42])
+        assert.deepEqual(sample,[2,2,dir==='next'?'100%':'-100%',compact||dir==='prev'?42:35])
         await until('!document.documentElement.dataset.scene',2000)
         assert.equal(await evaluate("getComputedStyle(document.querySelector('h1')).animationName"),'none')
         assert.equal((await heading())===original,dir==='prev')
@@ -336,7 +336,7 @@ async function one(count){
         }
         const side=()=>evaluate("document.querySelector('.side-toggle-btn').click()")
         await until('!document.documentElement.dataset.scene',2000)
-        await press('月历')
+        await press('时间轴')
         await until("document.getAnimations().some(a=>a.animationName==='page-leave')",2000)
         const timing=await evaluate(`(()=>{
           const page=document.getAnimations().find(a=>a.animationName==='page-enter')
@@ -349,7 +349,6 @@ async function one(count){
         await press('月度排期')
         assert.ok(await evaluate("parseFloat(document.documentElement.style.getPropertyValue('--page-delay'))<0"))
         await until("!!document.querySelector('.flow-block')&&!document.documentElement.dataset.scene",3000)
-        await scene(()=>press('月历'),'page-leave')
         await checkMonthSlide()
         const titleBox=()=>evaluate(`(()=>{
           const h=document.querySelector('.month-trigger-btn h1'),s=getComputedStyle(h)
@@ -412,17 +411,18 @@ async function one(count){
       await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:x-32,y,button:'left',clickCount:1})
       await pause(150);await frame();assert.equal(bridge.wire.requests,snapshot+1)
       assert.ok(await evaluate("Number(document.querySelector('.splitter').ariaValueNow)>280"))
-      await press('月历');await until("document.querySelectorAll('.day').length===42");await pause(150)
+      await until("document.querySelectorAll('.flow-date').length===42");await pause(150)
       const before=bridge.wire.requests
-      await evaluate("window.originalCells=[...document.querySelectorAll('.day')];window.changedCells=0;window.cellObserver=new MutationObserver(rs=>{changedCells+=rs.length});cellObserver.observe(document.querySelector('.grid'),{subtree:true,attributes:true,attributeFilter:['aria-pressed']});true")
+      // The first day click also deselects the previously sampled event bar.
+      await evaluate("window.originalCells=[...document.querySelectorAll('.flow-date')];window.changedCells=0;window.cellObserver=new MutationObserver(rs=>{changedCells+=rs.length});originalCells.forEach(el=>cellObserver.observe(el,{attributes:true,attributeFilter:['aria-pressed']}));true")
       const initialDay=await evaluate("originalCells.findIndex(el=>el.getAttribute('aria-pressed')==='true')")
       for(let i=1;i<=10;i++){await evaluate("originalCells["+((initialDay+i)%42)+"].click()");await frame()}
       assert.equal(bridge.wire.requests,before)
-      assert.ok(await evaluate("cellObserver.disconnect();originalCells.every((el,i)=>el===document.querySelectorAll('.day')[i]) && changedCells===20"))
+      assert.ok(await evaluate("cellObserver.disconnect();originalCells.every((el,i)=>el===document.querySelectorAll('.flow-date')[i]) && changedCells===20"))
       const pid=bridge.child.pid
       for(let i=0;i<3;i++){
         await evaluate('toggleVisible(false)');await until('listenerCount()===0')
-        await evaluate('toggleVisible(true)');await until("document.querySelectorAll('.day').length===42 && listenerCount()===1")
+        await evaluate('toggleVisible(true)');await until("document.querySelectorAll('.flow-date').length===42 && listenerCount()===1")
       }
       assert.equal(bridge.child.pid,pid)
       times.sort((a,b)=>a-b)
