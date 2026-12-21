@@ -70,7 +70,12 @@ def project(snapshot, params, cursor, *, page_budget=8):
     for window in params['working']:
         _shape(window, ('start','end'))
         windows.append(Span(_moment(window['start']).instant, _moment(window['end']).instant))
-    first, stop = params['fromDate'], params['toDateExclusive']
+    result, sources, warnings = calculate_range(snapshot, params['fromDate'], params['toDateExclusive'],
+                                                params['zone'], windows, page_budget)
+    return _grid(result, sources, warnings, cursor, params)
+
+
+def calculate_range(snapshot, first, stop, zone, windows=(), page_budget=8):
     policy = DayPolicy(snapshot['date_states'])
     sources, items, warnings = {}, [], []
     complete = True
@@ -101,7 +106,10 @@ def project(snapshot, params, cursor, *, page_budget=8):
                 break
         if page_budget <= 0 and not complete:
             break
-    result = calculate(items, first, stop, params['zone'], working=windows, complete=complete)
+    return calculate(items, first, stop, zone, working=windows, complete=complete), sources, warnings
+
+
+def _grid(result, sources, warnings, cursor, params):
     records, days = {}, []
     zone = _zone(params['zone'])
     for day in result.days:

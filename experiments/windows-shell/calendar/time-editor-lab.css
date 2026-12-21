@@ -1,3 +1,16 @@
+.te-lab dialog.te-views {width:96vw;height:94vh;display:flex;flex-direction:column;padding:12px}
+.te-views header button[aria-pressed=true],.te-days button[aria-pressed=true] {background:var(--accent);color:white}
+.te-read {display:flex;flex:1;min-height:0;overflow:auto}
+.te-read :is(.flow,.axis) {min-width:620px;flex:1}
+.te-read aside {flex:0 0 200px;overflow:auto;padding:8px}
+.te-read aside :is(button,input) {display:block;width:100%;padding:10px;text-align:left;overflow-wrap:anywhere}
+.te-read aside button,.te-days button {background:var(--surface-card);border:1px solid var(--border-control);border-radius:8px;color:inherit}
+.te-read aside small {display:block;color:var(--text-secondary)}
+.te-days {display:grid;flex:1;min-width:360px;grid-template-columns:repeat(7,1fr);grid-template-rows:auto repeat(6,1fr);gap:4px;text-align:center}
+.te-days .outside {opacity:.55}
+.te-days .day-meta {display:block}
+.te-days .day-dot {display:inline-block;width:5px;height:5px;margin:1px;background:var(--item-color);border-radius:50%}
+.te-days [data-deadline=true] {border-color:var(--urgent-fg)}
 body {margin:0;background:var(--bg-window);color:var(--text-primary);font:14px "Microsoft YaHei UI",sans-serif}
 .te-lab {height:100vh;display:flex;flex-direction:column}
 .te-lab header,.te-board {display:flex;gap:10px;padding:14px}
@@ -5,6 +18,7 @@ body {margin:0;background:var(--bg-window);color:var(--text-primary);font:14px "
 .te-lab header span {margin-right:auto;color:var(--text-secondary)}
 .te-board {flex:1;min-height:0}
 .te-board aside {width:19%;overflow:auto;padding:16px;background:var(--surface-panel);border-radius:var(--radius-md)}
+.te-board aside form input {width:100%;box-sizing:border-box;padding:6px}
 .te-board aside button {display:block;width:100%;margin-block:6px;text-align:left;overflow-wrap:anywhere}
 .te-entry {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
 .te-entry summary {cursor:pointer;list-style:none;padding:5px}

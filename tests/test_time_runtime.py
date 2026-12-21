@@ -248,6 +248,10 @@ class RuntimeTests(unittest.TestCase):
             rows = [v for v in r['events'] if v['eventId']=='task']
             self.assertEqual([v['occurrenceId'] for v in rows],[first.occurrence_id,third.occurrence_id])
             self.assertTrue(rows[1]['done'])
+            view = rt.request('timeViews', dict(cursor=r['cursor'], date='2027-01-01', mode='compact'))
+            entries = [v for v in view['entries'] if v.get('eventId')=='task']
+            self.assertEqual({v['occurrenceId'] for v in entries},{first.occurrence_id,third.occurrence_id})
+            self.assertEqual(len({v['id'] for v in entries}),2)
             with self.assertRaisesRegex(ValueError,'series_codec_required'):
                 self.add(rt)
             self.assertFalse(rt.reminder_tick(self.now))

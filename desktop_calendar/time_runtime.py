@@ -124,6 +124,11 @@ class TimeRuntime:
                         reminderReview=len(self.review))
         if method == 'timeRange':
             return deepcopy(project(self.snapshot, params, cursor))
+        if method == 'timeViews':
+            from .time_views import month_views
+            _shape(params, ('cursor','date','mode'))
+            _check(params['cursor']==cursor, 'stale_cursor')
+            return month_views(self.snapshot, cursor, params['date'], params['mode'], self.zone_id)
         if method == 'timeGridDraft':
             from .time_editor import grid_draft
             _shape(params, ('cursor','target','start','end'))

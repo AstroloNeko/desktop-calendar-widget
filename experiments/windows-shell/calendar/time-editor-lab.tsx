@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {equal,type Cursor} from './model'
 import {Grid} from './time-grid'
+import {TimeViews,type ViewReader} from './time-views-lab'
 import {monday,shift,type RangeData} from './time-grid-model'
 import {TimeEditor} from './time-editor'
 import {initialDraft,submit,type Draft,type EditorAPI} from './time-editor-client'
@@ -15,6 +16,7 @@ type Change={done:boolean}|{categoryId:string|null}
 type Command={cursor:Cursor;operation:string;eventId:string}
 type Category={id:string;name:string}
 type Lab={
+  timeViews:ViewReader
   timePatch(p:Command&{fields:Change}):ReturnType<HistoryCommand>
   timeDelete(p:Command&{confirm:true}):ReturnType<HistoryCommand>
   timeGridDraft(p:Proposal&{cursor:Cursor}):Promise<{cursor:Cursor;draft:Draft}>
@@ -31,6 +33,9 @@ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(new Date())
 function LabWindow(){
   const [day,select]=useState(monday(today))
   const [single,focus]=useState(false)
+  const [views,previewViews]=useState(false)
+  const [quick,typeQuick]=useState('')
+  const [uncertain,lockQuick]=useState('')
   const [range,display]=useState<RangeData>()
   const [categories,list]=useState<Category[]>([])
   const [removing,confirmRemoval]=useState('')
@@ -44,7 +49,7 @@ function LabWindow(){
   const first=monday(day)
   const current=range?.days[0]?.date===first?range:undefined
   useEffect(()=>{
-    if(!current||!board.current||pending||editing)return
+    if(!current||!board.current||pending||editing||views)return
     let live=true
     const cursor=current.cursor
     const dispose=gestures(board.current,current,async (proposal,drop)=>{
@@ -90,7 +95,7 @@ function LabWindow(){
       }catch{if(live)report('无法调整该时段，请重新核对。')}
     })
     return ()=>{live=false;dispose()}
-  },[current,day,single,pending,editing])
+  },[current,day,single,pending,editing,views])
   async function change(eventId:string,fields:Change|null){
     if(!current||pending||dropping.current||editing||(!fields&&removing!==eventId))return
     const cursor=current.cursor,operation=crypto.randomUUID(),command={eventId,cursor,operation}
@@ -140,6 +145,24 @@ function LabWindow(){
       .then(data=>{if(live)display(data)}).catch(()=>{if(live)report('读取失败，请重新打开隔离窗口。')})
     return ()=>{live=false}
   },[first,version])
+  async function quickAdd(){
+    if(!current||pending||editing||views||uncertain||dropping.current||!quick.trim())return
+    const cursor=current.cursor,operation=crypto.randomUUID()
+    dropping.current=true
+    wait(true)
+    try{
+      const reply=await submit(api,cursor,null,{...initialDraft(day,zone),title:quick.trim()},operation)
+      if(!reply.result){
+        report(reply.message)
+        if(reply.locked){lockQuick(reply.message);display(undefined);refresh(v=>v+1)}
+        return
+      }
+      setHistory({cursor:reply.result.cursor,target:operation,redo:false})
+      typeQuick('')
+      report('已快录并回读，可撤销')
+      display(undefined);refresh(v=>v+1)
+    }finally{dropping.current=false;wait(false)}
+  }
   async function open(eventId:string|null){
     if(!current||pending||dropping.current)return
     report('')
@@ -154,6 +177,7 @@ function LabWindow(){
   }
   return <main className="te-lab">
     <header><strong>时间编辑器</strong><span>本周示例 · 斜纹表示全天忙碌 · 退出即清空 · 不发送提醒</span>
+      <button data-views disabled={!current||pending} onClick={()=>previewViews(true)}>多视图核对</button>
       <button disabled={pending} onClick={()=>select(shift(day,-7))}>上周</button>
       <input disabled={pending} aria-label="定位日期" type="date" value={day} onChange={e=>{if(e.target.value)select(e.target.value)}}/>
       <button disabled={pending} onClick={()=>select(shift(day,7))}>下周</button>
@@ -166,6 +190,12 @@ function LabWindow(){
       {current&&<Grid interactive data={current} date={day} today={today} single={single} filters={null} focus=""
         select={(d,s)=>{if(!pending){select(d);focus(s)}}}/>}
       <aside><strong>本周事项</strong><p role="status">{message}</p>
+        <form onSubmit={e=>{e.preventDefault();void quickAdd()}}>
+          <input aria-label="快录标题" maxLength={500} value={quick} placeholder={'快录到 '+day.slice(5)}
+            disabled={pending||!!uncertain} onChange={e=>typeQuick(e.target.value)}/>
+          <button data-quick disabled={!current||pending||!!uncertain||!quick.trim()}>快录到 {day.slice(5)}</button>
+          {uncertain&&<small role="alert">{uncertain}</small>}
+        </form>
         {current?.events.map(e=><div key={e.eventId} className="te-entry">
           <button data-edit disabled={pending} onClick={()=>open(e.eventId)}>{e.done?'✓ ':''}{e.title}</button>
           <details name="actions" onToggle={()=>confirmRemoval('')}>
@@ -184,6 +214,8 @@ function LabWindow(){
         </div>)}
       </aside>
     </section>
+    {views&&current&&<TimeViews initial={day} today={today} cursor={current.cursor}
+      read={lab.timeViews} close={()=>previewViews(false)}/>}
     {editing&&<dialog ref={el=>{if(el&&!el.open)el.showModal()}} onCancel={e=>e.preventDefault()}>
       <TimeEditor {...editing} zone={zone} api={api} close={()=>edit(undefined)}
         saved={(cursor,_,operation)=>{
