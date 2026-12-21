@@ -8,7 +8,17 @@ const server=await createServer({root:import.meta.dirname,server:{middlewareMode
   optimizeDeps:{noDiscovery:true,include:[]},appType:'custom'})
 const {submit,initialDraft,correction}=await server.ssrLoadModule('/time-editor-client.ts')
 const {TimeEditor}=await server.ssrLoadModule('/time-editor.tsx')
+const {propose}=await server.ssrLoadModule('/time-gesture.ts')
 await server.close()
+
+test('grid uses displacement, supports reverse creation and never inverts a block',()=>{
+  const m=60000,old={start:7*m,end:84*m}
+  assert.deepEqual(propose('move',old,0,15*m),{start:22*m,end:99*m})
+  assert.deepEqual(propose('create',old,75*m,15*m),{start:15*m,end:75*m})
+  assert.deepEqual(propose('start',old,0,15*m),{start:22*m,end:84*m})
+  assert.deepEqual(propose('end',old,15*m,0),{start:7*m,end:69*m})
+  assert.equal(propose('end',old,90*m,0),null)
+})
 const token=n=>({session:'s',epoch:'e',seq:n,revision:{session:'r',generation:n}})
 const draft=initialDraft('2027-01-01','Asia/Shanghai')
 const saved={cursor:token(1),changed:true,replayed:false,committedRevision:1,eventId:'item'}

@@ -11,6 +11,8 @@ export type Deadline=({mode:'fixed';date:string}|{mode:'linked_end';source?:'blo
   {time?:string;zone?:string;fold?:0|1}
 export type Draft={title:string;priority:'general'|'urgent';placement:Placement;deadline:Deadline|{mode:'none'};estimateMinutes:number|null}
 export interface EditorAPI {
+  preview?(p:{cursor:Cursor;eventId:string|null;draft:Draft}):Promise<{
+    cursor:Cursor;incomplete:boolean;conflicts:string[];count?:number;late:boolean}>
   read(p:{cursor:Cursor;eventId:string}):Promise<{cursor:Cursor;eventId:string;draft:Draft}>
   save(p:{cursor:Cursor;eventId:string|null;operation:string;draft:Draft}):
     Promise<{cursor:Cursor;eventId:string;committedRevision:number;changed:boolean;replayed:boolean}>

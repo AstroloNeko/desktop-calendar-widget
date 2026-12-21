@@ -1,6 +1,6 @@
-import {useRef,useState} from 'react'
-import type {Cursor} from './model'
-import {submit,type Clock,type Draft,type Placement,type EditorAPI} from './time-editor-client'
+import {useEffect,useRef,useState} from 'react'
+import {equal,type Cursor} from './model'
+import {correction,submit,type Clock,type Draft,type Placement,type EditorAPI} from './time-editor-client'
 import './time-editor.css'
 
 function Zone({zone,change,label='时区'}:{zone:string;label?:string;change:(s:string)=>void}){
@@ -15,7 +15,7 @@ function occurrence(value:string):{fold?:0|1}{
   return value===''?{}:{fold:value==='1'?1:0}
 }
 type Props={api:EditorAPI;cursor:Cursor;eventId:string|null;initial:Draft;zone:string
-  close:()=>void;saved:(cursor:Cursor,eventId:string)=>void}
+  close:()=>void;saved:(cursor:Cursor,eventId:string,operation:string|null)=>void}
 export function TimeEditor({api,cursor,eventId,initial,zone,close,saved}:Props){
   const [title,name]=useState(initial.title)
   const [priority,setPriority]=useState(initial.priority)
@@ -60,14 +60,31 @@ export function TimeEditor({api,cursor,eventId,initial,zone,close,saved}:Props){
       point?{mode:'fixed',date:first,...stamp}:{mode:'linked_end',...stamp}
     return {title,priority,placement,deadline,estimateMinutes:estimate?Number(estimate):null}
   }
+  const [notice,show]=useState('')
+  const timing=JSON.stringify({...values(),title:'',priority:'general'})
+  useEffect(()=>{
+    show('')
+    if(!api.preview||invalid||busy||locked)return
+    let live=true
+    const timer=setTimeout(async()=>{
+      try{
+        const r=await api.preview!({cursor,eventId,draft:JSON.parse(timing)})
+        if(!live||!equal(cursor,r.cursor))return
+        show([r.late?'超出原定截止时间。':'',r.incomplete?'未能完整核对冲突。':'',
+          r.conflicts.length?'与「'+r.conflicts.join('」「')+'」'+((r.count??0)>5?'等 '+r.count+' 项':'')+'重叠，可继续保存。':''].join(''))
+      }catch(err){if(live)show(correction(err)??'暂时无法核对冲突。')}
+    },180)
+    return ()=>{live=false;clearTimeout(timer)}
+  },[timing,cursor,eventId,invalid,busy,locked,api])
   async function save(){
     if(sending.current||locked)return
     sending.current=true
     pending(true)
     report('')
     const draft=values()
-    const reply=await submit(api,cursor,eventId,draft,crypto.randomUUID())
-    if(reply.result){saved(reply.result.cursor,reply.result.eventId);return}
+    const operation=crypto.randomUUID()
+    const reply=await submit(api,cursor,eventId,draft,operation)
+    if(reply.result){saved(reply.result.cursor,reply.result.eventId,reply.result.cursor.seq===cursor.seq?null:operation);return}
     report(reply.message);lock(reply.locked);pending(false);sending.current=false
   }
   return <form className="te-editor" onSubmit={e=>{e.preventDefault();void save()}}
@@ -130,6 +147,7 @@ export function TimeEditor({api,cursor,eventId,initial,zone,close,saved}:Props){
         </>}
       </section>}
     </fieldset>
+    {notice&&<small className="te-notice" role="status">{notice}</small>}
     {message&&<p role="alert">{message}</p>}
     <footer><button type="button" disabled={busy} onClick={close}>取消</button>
       <button type="submit" disabled={busy||locked||invalid||!title.trim()}>{busy?'正在核对…':'保存'}</button></footer>

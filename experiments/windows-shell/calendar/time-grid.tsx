@@ -28,7 +28,7 @@ function Now({origin,minutes}:{origin:string;minutes:number}){
   return minute>=0&&minute<minutes?<span className="tg-now" aria-label="当前时间" style={{top:minute+'px'}}/>:null
 }
 
-export function Grid({data,date,today,single,select,filters,focus}:Props & {data:RangeData}){
+export function Grid({data,date,today,single,select,filters,focus,interactive}:Props & {data:RangeData;interactive?:boolean}){
   const days=useMemo(()=>columns(data,filters,focus),[data,filters,focus])
   const visible=useMemo(()=>single?days.filter(d=>d.day.date===date):days,[single,days,date])
   const viewport=useRef<HTMLDivElement>(null)
@@ -100,16 +100,19 @@ export function Grid({data,date,today,single,select,filters,focus}:Props & {data
         <div className="tg-axis" style={{height}}>{Array.from({length:Math.ceil(height/60)},(_,i)=>
           <span key={i} style={{top:i*60}}>{single?visible[0]?.day.ticks[i]:hour(i)}</span>)}</div>
         {visible.map(({day,cards,rail})=><div key={day.date} className="tg-track"
-          data-selected={day.date===date} style={{height:day.minutes}}>
+          data-date={interactive?day.date:undefined} data-selected={day.date===date} style={{height:day.minutes}}>
           {rail.some(r=>r.busy)&&<div className="tg-stripes" aria-label="全天忙碌" style={style(rail.find(r=>r.busy)!.entry.color)}/>}
           {!single&&day.ticks.map((tick,i)=>tick!==hour(i)&&<small className="tg-offset" key={i} style={{top:i*60}}>{tick}</small>)}
           {cards.map(c=>{
             const e=c.entry
             const hint=(e.eventType==='urgent'?'紧急 · ':'')+c.label+' '+(c.kind==='ddl'?'截止 ':c.free?'空闲 ':'')+e.title
-            return <article key={c.id} title={hint} aria-label={hint} data-kind={c.kind}
+            const movable=interactive&&c.kind==='block'&&!e.occurrenceId&&!e.anchorKind&&e.blocks.length===1
+            return <article data-event={movable?e.eventId:undefined} tabIndex={movable?0:undefined} key={c.id} title={hint} aria-label={hint} data-kind={c.kind}
               data-done={e.done} data-free={c.free} data-short={c.bottom-c.start<62} data-tall={c.bottom-c.start>=42} className="tg-card"
               style={{...style(e.color),top:c.start,height:c.bottom-c.start-1,
                 left:c.lane/c.lanes*100+'%',width:'calc('+100/c.lanes+'% - 3px)'}}>
+              {movable&&!c.before&&<span data-grip="start"/>}
+              {movable&&!c.after&&<span data-grip="end"/>}
               <time>{c.kind==='ddl'?'◆ ':''}{c.lanes>1&&!single?c.label.split('–')[0]:c.label}</time> <b>{e.eventType==='urgent'&&<span className="tg-urgent">!</span>}{e.title}</b>
             </article>
           })}

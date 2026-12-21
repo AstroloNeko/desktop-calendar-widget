@@ -9,3 +9,16 @@ body {margin:0;background:var(--bg-window);color:var(--text-primary);font:14px "
 .te-board aside button,.te-lab header :is(button,input) {padding:8px;color:inherit;background:var(--surface-card);border:1px solid var(--border-control);border-radius:var(--radius-md);cursor:pointer}
 .te-lab dialog {box-sizing:border-box;width:min(610px,96vw);max-height:95vh;padding:22px;border:1px solid var(--border-window);border-radius:16px;background:var(--surface-panel)}
 .te-lab dialog::backdrop {background:rgba(20,26,42,.28)}
+
+.te-help {padding:6px 16px;color:var(--text-secondary);font-size:12px}
+.te-board .tg-track {touch-action:none;user-select:none;cursor:crosshair;-webkit-app-region:no-drag}
+.te-board .tg-card[data-event] {cursor:grab}
+.te-board .tg-card:focus-visible {outline:2px solid var(--accent);z-index:1}
+.te-board [data-grip] {position:absolute;left:0;right:0;height:6px;cursor:ns-resize}
+.te-board [data-grip=start] {top:0}
+.te-board [data-grip=end] {bottom:0}
+.te-board .tg-card:hover [data-grip]::after {content:'';display:block;margin:2px auto;width:24px;height:2px;background:var(--slot)}
+.te-preview {position:absolute;inset-inline:2px;box-sizing:border-box;pointer-events:none;z-index:1;
+  border:1px solid var(--accent);border-radius:var(--radius-sm);padding-inline:5px;
+  background:color-mix(in srgb,var(--accent) 17%,var(--surface-card));color:var(--accent-text);font-weight:600}
+.te-editor .te-notice {padding:8px;color:var(--urgent-fg);background:var(--urgent-bg);overflow-wrap:anywhere}

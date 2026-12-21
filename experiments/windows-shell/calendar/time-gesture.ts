@@ -1,0 +1,121 @@
+import type {RangeData} from './time-grid-model'
+
+type Bounds={start:number;end:number}
+type Action='move'|'start'|'end'|'create'
+type Target={eventId:string;blockId:string;scope:'event';occurrenceId:null}
+export type Proposal=Bounds & {target:Target|null}
+const minute=60000,step=15*minute
+
+// Snap the displacement, not the stored endpoints. A 09:07 item keeps its seven minutes.
+export function propose(action:Action,old:Bounds,from:number,to:number):Bounds|null{
+  if(action==='create'){
+    const start=Math.min(from,to)
+    return {start,end:Math.max(start+step,from,to)}
+  }
+  const delta=to-from
+  const start=old.start+(action==='end'?0:delta)
+  const end=old.end+(action==='start'?0:delta)
+  return end>start?{start,end}:null
+}
+
+export function gestures(host:HTMLElement,data:RangeData,submit:(p:Proposal,drop?:boolean)=>void){
+  const tracks=Array.from(host.querySelectorAll<HTMLElement>('.tg-track')).map(el=>{
+    const day=data.days.find(d=>d.date===el.dataset.date)!
+    const start=Date.parse(day.origin)
+    return {el,start,end:start+day.minutes*minute}
+  })
+  const signal=new AbortController()
+  const options={signal:signal.signal}
+  let cancel:(()=>void)|undefined
+  function source(card:HTMLElement){
+    const entry=data.events.find(e=>e.eventId===card.dataset.event&&!e.occurrenceId)
+    if(!entry||entry.blocks.length!==1||entry.anchorKind)return
+    const block=entry.blocks[0]
+    const target:Target={eventId:entry.eventId,blockId:block.blockId,scope:'event',occurrenceId:null}
+    return {target,start:Date.parse(block.start.instant),end:Date.parse(block.end.instant)}
+  }
+  host.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){cancel?.();return}
+    if(cancel||e.repeat||!(e.target instanceof HTMLElement)||!e.target.dataset.event)return
+    const old=source(e.target)
+    if(!old)return
+    if(e.key==='Enter'){e.preventDefault();submit(old);return}
+    if(!['ArrowUp','ArrowDown'].includes(e.key)||e.ctrlKey||e.metaKey)return
+    e.preventDefault()
+    const next=propose(e.shiftKey?'end':e.altKey?'start':'move',old,0,e.key==='ArrowUp'?-step:step)
+    if(next)submit({...next,target:old.target})
+  },options)
+  host.addEventListener('pointerdown',e=>{
+    if(cancel||e.button!==0||!e.isPrimary||!(e.target instanceof HTMLElement))return
+    const track=e.target.closest<HTMLElement>('.tg-track')
+    if(!track)return
+    const card=e.target.closest<HTMLElement>('.tg-card')
+    const old=card?source(card):undefined
+    if(card&&!old)return
+    const grip=e.target.dataset.grip
+    const action:Action=!card?'create':grip==='start'||grip==='end'?grip:'move'
+    const point=(ev:PointerEvent)=>{
+      const hit=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('.tg-track')
+      const col=tracks.find(t=>t.el===hit)
+      if(!col)return
+      const rect=col.el.getBoundingClientRect()
+      const raw=col.start+(ev.clientY-rect.top)/rect.height*(col.end-col.start)
+      return Math.min(col.end,col.start+Math.round((raw-col.start)/step)*step)
+    }
+    const origin=point(e)
+    if(origin===undefined)return
+    const from=origin
+    e.preventDefault()
+    track.setPointerCapture(e.pointerId)
+    const abort=new AbortController()
+    const opts={signal:abort.signal}
+    const ghosts=tracks.map(({el})=>{
+      const box=document.createElement('div')
+      box.className='te-preview'
+      box.hidden=true
+      el.append(box)
+      return box
+    })
+    const format=new Intl.DateTimeFormat('zh-CN',{timeZone:data.zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+    let moved=false
+    let previous:number|undefined
+    let next:Bounds|null=null
+    function update(ev:PointerEvent){
+      if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)>4)moved=true
+      const to=point(ev)
+      if(previous===to)return next
+      previous=to
+      next=to===undefined?null:propose(action,old??{start:from,end:from},from,to)
+      tracks.forEach(({start,end},i)=>{
+        const box=ghosts[i]
+        box.hidden=!next||next.end<=start||next.start>=end
+        if(!next||box.hidden)return
+        box.style.top=(Math.max(start,next.start)-start)/minute+'px'
+        box.style.height=(Math.min(end,next.end)-Math.max(start,next.start))/minute+'px'
+        box.textContent=format.format(next.start)+' – '+format.format(next.end)
+      })
+      return next
+    }
+    cancel=()=>{
+      abort.abort()
+      ghosts.forEach(el=>el.remove())
+      cancel=undefined
+      if(track.hasPointerCapture(e.pointerId))track.releasePointerCapture(e.pointerId)
+    }
+    window.addEventListener('blur',cancel,opts)
+    window.addEventListener('keydown',k=>{if(k.key==='Escape')cancel?.()},opts)
+    track.addEventListener('lostpointercapture',cancel,opts)
+    track.addEventListener('pointercancel',cancel,opts)
+    track.addEventListener('pointermove',ev=>{if(ev.pointerId===e.pointerId)update(ev)},opts)
+    track.addEventListener('pointerup',ev=>{
+      if(ev.pointerId!==e.pointerId)return
+      const next=update(ev)
+      cancel?.()
+      if(!next)return
+      if(!moved){if(old)submit(old);return}
+      if(moved&&old&&old.start===next.start&&old.end===next.end)return
+      submit({...next,target:old?.target??null},!!old)
+    },opts)
+  },options)
+  return ()=>{cancel?.();signal.abort()}
+}

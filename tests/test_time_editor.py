@@ -105,6 +105,60 @@ class EditorTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'invalid_start_marker'):
                 self.save(rt,data,'badmarker',key)
 
+    def test_grid_preview_move_overlap_and_history(self):
+        from datetime import datetime
+        def stamp(clock):
+            return int(datetime.fromisoformat('2027-01-02T'+clock+'+08:00').timestamp()*1000)
+        with self.runtime() as rt:
+            key=self.save(rt,timed())['eventId']
+            before=rt.repo.get_event(key)
+            other=timed('2027-01-02T10:30','2027-01-02T11:00')
+            self.save(rt,dict(other,title='Overlap'),'other')
+            cursor=rt.request('subscribe',{})['cursor']
+            target=dict(eventId=key,blockId=before.timing['blocks'][0]['blockId'],
+                        occurrenceId=None,scope='event')
+            args=dict(cursor=cursor,target=target,start=stamp('10:00'),end=stamp('10:37'))
+            for bad in (dict(target,blockId='bad'),dict(target,occurrenceId='bad')):
+                with self.assertRaises(ValueError):
+                    rt.request('timeGridDraft',dict(args,target=bad))
+            draft=rt.request('timeGridDraft',args)['draft']
+            self.assertEqual(draft['deadline'],timed()['deadline'])
+            check=dict(cursor=cursor,eventId=key,draft=draft)
+            self.assertEqual(rt.request('timeEditorPreview',check)['conflicts'],['Overlap'])
+            adjacent=rt.request('timeGridDraft',dict(args,end=stamp('10:30')))['draft']
+            self.assertEqual(rt.request('timeEditorPreview',dict(check,draft=adjacent))['conflicts'],[])
+            self.assertEqual(rt.request('subscribe',{})['cursor'],cursor)
+            self.assertEqual(rt.repo.get_event(key),before)
+            self.assertEqual(len(self.changes),2)
+            saved=self.save(rt,draft,'drag',key)
+            with self.assertRaisesRegex(ValueError,'stale_cursor'):
+                rt.request('timeGridDraft',args)
+            after=rt.repo.get_event(key)
+            self.assertEqual(after.timing['blocks'][0]['blockId'],target['blockId'])
+            undo=rt.request('timeUndo',dict(cursor=saved['cursor'],target='drag',operation='undoDrag'))
+            self.assertEqual(rt.repo.get_event(key),before)
+            rt.request('timeRedo',dict(cursor=undo['cursor'],target='drag',operation='redoDrag'))
+            self.assertEqual(rt.repo.get_event(key),after)
+
+    def test_grid_new_and_dst_fold(self):
+        from datetime import datetime
+        with self.runtime() as rt:
+            data=timed('2027-11-07T00:30','2027-11-07T03:00','America/New_York')
+            saved=self.save(rt,data)
+            key=saved['eventId']
+            target=dict(eventId=key,blockId=rt.repo.get_event(key).timing['blocks'][0]['blockId'],
+                        occurrenceId=None,scope='event')
+            ms=int(datetime.fromisoformat('2027-11-07T05:30+00:00').timestamp()*1000)
+            args=dict(cursor=saved['cursor'],target=target,start=ms,end=ms+3600000)
+            draft=rt.request('timeGridDraft',args)['draft']
+            self.assertEqual([draft['placement'][side]['fold'] for side in ('start','end')],[0,1])
+            new=rt.request('timeGridDraft',dict(args,target=None))['draft']
+            self.assertEqual(new['placement']['start']['zone'],'Asia/Shanghai')
+            self.assertFalse(new['title'])
+            for start in (ms+1,ms+3600000,True):
+                with self.assertRaises(ValueError):
+                    rt.request('timeGridDraft',dict(args,start=start))
+
     def test_half_open_read_roundtrip(self):
         with self.runtime() as rt:
             old=fixture.native()

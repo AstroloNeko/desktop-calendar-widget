@@ -122,17 +122,27 @@ class TimeRuntime:
                         reminderReview=len(self.review))
         if method == 'timeRange':
             return deepcopy(project(self.snapshot, params, cursor))
-        if method in ('timeEditorRead', 'timeEditorSave'):
+        if method == 'timeGridDraft':
+            from .time_editor import grid_draft
+            _shape(params, ('cursor','target','start','end'))
+            _check(params['cursor']==cursor, 'stale_cursor')
+            _check(not self.snapshot['series'], 'series_read_only')
+            return dict(cursor=cursor, draft=grid_draft(self.records, params, self.zone_id))
+        if method in ('timeEditorRead', 'timeEditorSave', 'timeEditorPreview'):
             from .time_editor import draft, prepare
             saving = method == 'timeEditorSave'
             fields = ('cursor','eventId')
-            _shape(params, (*fields,'draft','operation') if saving else fields)
+            checking = method == 'timeEditorPreview'
+            _shape(params, (*fields,'draft','operation') if saving else (*fields,'draft') if checking else fields)
             _check(params['cursor']==cursor, 'stale_cursor')
             _check(not self.snapshot['series'], 'series_read_only')
             key = params['eventId']
-            _check((saving and key is None) or (type(key) is str and key in self.records),
+            _check(((saving or checking) and key is None) or (type(key) is str and key in self.records),
                    'missing_event')
             old = self.records.get(key)
+            if checking:
+                from .time_editor import preview
+                return dict(cursor=cursor, **preview(self.records, old, params['draft'], self.policy, self.zone_id))
             if not saving:
                 return dict(cursor=cursor, eventId=key, draft=draft(old))
             value = prepare(old, params['draft'], self.policy)

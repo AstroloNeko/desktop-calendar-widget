@@ -2,10 +2,11 @@
 from copy import deepcopy
 from dataclasses import asdict
 from uuid import uuid4
+from datetime import datetime, timedelta, timezone
 
 from calendar_core import Event
 from .storage.time_records import Aggregate, COMMON
-from .time_contract import _check, _shape, decode_timing, _moment, TimeContractError
+from .time_contract import _check, _shape, decode_timing, _moment, _zone, decode_block_target, TimeContractError
 
 
 def draft(record):
@@ -87,3 +88,68 @@ def prepare(old, data, policy):
     # No inferred reminder or fabricated legacy due time is stored.
     fields = asdict(Event(uuid4().hex,title,'',event_type=priority,reminder=None))
     return Aggregate({k:fields[k] for k in COMMON},timing,dict(mode='off'))
+
+
+def grid_draft(records, params, zone):
+    """Resolve the whole block, never a clipped midnight slice. No writes or receipts."""
+    target = params['target']
+    if target is None:
+        data = dict(title='', priority='general', deadline=dict(mode='none'), estimateMinutes=None,
+                    placement=dict(kind='timed', availability='busy'))
+        original = None
+    else:
+        ref = decode_block_target(target, recurring=False)
+        record = records.get(ref.event_id)
+        _check(record is not None, 'missing_event')
+        data = draft(record)
+        _check(data['placement']['kind'] == 'timed' and
+               record.timing['blocks'][0]['blockId'] == ref.block_id, 'wrong_target')
+        original = decode_timing(record.timing).blocks[0]
+    placement = data['placement']
+    for side in ('start','end'):
+        ms = params[side]
+        _check(type(ms) is int and abs(ms) < 10**13 and ms % 60000 == 0, 'invalid_instant')
+        instant = datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(milliseconds=ms)
+        if original and instant == getattr(original, side).instant:
+            continue  # preserve the original optional fold exactly
+        name = placement[side]['zone'] if original else zone
+        wall = instant.astimezone(_zone(name))
+        _check(wall.second == 0, 'invalid_instant')
+        placement[side] = dict(local=wall.replace(tzinfo=None).isoformat(timespec='minutes'), zone=name)
+        if wall.fold or wall.utcoffset() != wall.replace(fold=1).utcoffset():
+            placement[side]['fold'] = wall.fold
+        _check(_moment(placement[side]).instant == instant, 'invalid_instant')
+    _check(params['start'] < params['end'], 'invalid_range')
+    return data
+
+
+def preview(records, old, data, policy, zone):
+    """Check only candidate conflicts in one bounded window, excluding its previous state."""
+    from .time_projection import decode_item
+    from .time_service import calculate, past_deadline
+
+    _check(type(data) is dict and 'title' in data, 'invalid_fields')
+    candidate = prepare(old, {**data, 'title':'preview'}, policy)
+    item, _ = decode_item(candidate, policy)
+    t = item.timing
+    late = bool(past_deadline(t, zone))
+    if t.blocks:
+        block, = t.blocks
+        first, last = [m.instant.astimezone(_zone(zone)).date() for m in (block.start, block.end)]
+    elif t.anchor.busy:
+        first, last = t.anchor.start, t.anchor.last_day
+    else:
+        return dict(incomplete=False, conflicts=[], late=late)
+    if (last-first).days >= 366:
+        return dict(incomplete=True, conflicts=[], late=late)
+    others = [decode_item(row, policy)[0] for key, row in records.items() if key != item.event_id]
+    result = calculate([item, *others], first.isoformat(), (last+timedelta(days=1)).isoformat(),
+                       zone, complete=True)
+    ids = set()
+    for pair in result.conflicts or ():
+        if pair.first.event_id == item.event_id:
+            ids.add(pair.second.event_id)
+        if pair.second.event_id == item.event_id:
+            ids.add(pair.first.event_id)
+    return dict(incomplete=result.incomplete, late=late,
+                conflicts=[records[k].fields['title'] for k in sorted(ids)[:5]], count=len(ids))
