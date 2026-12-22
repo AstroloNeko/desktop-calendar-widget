@@ -235,4 +235,6 @@ py -3 tools/run_tests.py -p test_ui_theme.py -k legacy_theme
 
 ## License
 
-[MIT](LICENSE)
+核心产品当前源码采用 [PolyForm Noncommercial License 1.0.0](LICENSE)，SPDX 标识为 `PolyForm-Noncommercial-1.0.0`。版权归 AstroloNeko 所有。版权所有者保留销售软件和另行提供商业许可的权利。
+
+已按 MIT 提供的历史版本及副本（包括原始 v0.17.0 发行版）继续享有 [原 MIT 许可](LICENSE-MIT-HISTORICAL)。[DeepSeek Harness 独立插件](integrations/deepseek-harness/LICENSE) 继续采用 MIT。发行包所含第三方组件遵循[各自的许可](THIRD_PARTY_NOTICES.md)。

@@ -62,7 +62,7 @@ foreach ($file in 'product-main.js','main.js','instance-guard.js','bridge.js','b
 }
 $version = & $pythonExe -c "from version import __version__; print(__version__)"
 if ($LASTEXITCODE) { throw 'Cannot read application version' }
-@{name='desktop-calendar';version=$version;main='product-main.js'} | ConvertTo-Json | Set-Content -Encoding ascii (Join-Path $app 'package.json')
+@{name='desktop-calendar';version=$version;main='product-main.js';license='PolyForm-Noncommercial-1.0.0'} | ConvertTo-Json | Set-Content -Encoding ascii (Join-Path $app 'package.json')
 Push-Location (Join-Path $shellDir 'calendar')
 try {
     & npm.cmd exec --offline -- tsc --noEmit
@@ -75,6 +75,13 @@ $common = @('-m','PyInstaller','--noconfirm','--onedir','--console','--paths',$p
 Invoke-PythonBuild -Arguments ($common + @('--name','CalendarWindowProbe','--distpath',(Join-Path $appDir 'resources/helpers'),(Join-Path $shellDir 'window_probe.py'))) -FailureMessage 'Window helper build failed'
 Invoke-PythonBuild -Arguments ($common + @('--name','CalendarRuntime','--exclude-module','agent_fixture','--distpath',(Join-Path $appDir '_internal'),'--add-data',"$projectDir/assets;assets",'--add-data',"$projectDir/CHANGELOG.md;.",'--add-data',"$projectDir/build/native-notifications/DesktopCalendarNotifications.dll;.",(Join-Path $shellDir 'product_backend.py'))) -FailureMessage 'Runtime build failed'
 
+$licenseDir = Join-Path $appDir 'third-party-licenses'
+Invoke-PythonBuild -Arguments @((Join-Path $projectDir 'tools/copy_release_licenses.py'),$licenseDir) -FailureMessage 'Unable to collect third-party licenses'
+$notices = @("LICENSE", "NOTICE", "LICENSE-MIT-HISTORICAL", "THIRD_PARTY_NOTICES.md")
+$embeddedNotices = @("--add-data", "$licenseDir\python;third-party-licenses/python")
+foreach ($notice in $notices) {
+    $embeddedNotices += @("--add-data", "$projectDir\$notice;.")
+}
 $updaterBuildArguments = @(
     "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed", "--onefile",
     "--name", "DesktopCalendarUpdater",
@@ -82,9 +89,8 @@ $updaterBuildArguments = @(
     "--manifest", $manifestPath,
     "--distpath", (Join-Path $buildDir "updater-dist"),
     "--workpath", (Join-Path $buildDir "updater"),
-    "--specpath", (Join-Path $buildDir "spec"),
-    "updater.py"
-)
+    "--specpath", (Join-Path $buildDir "spec")
+) + $embeddedNotices + @("updater.py")
 Invoke-PythonBuild -Arguments $updaterBuildArguments -FailureMessage "DesktopCalendarUpdater build failed"
 
 $repairBuildArguments = @(
@@ -95,15 +101,17 @@ $repairBuildArguments = @(
     "--add-data", "$projectDir\assets\calendar.ico;assets",
     "--distpath", (Join-Path $buildDir "repair-dist"),
     "--workpath", (Join-Path $buildDir "repair"),
-    "--specpath", (Join-Path $buildDir "spec"),
-    "repair_launcher.py"
-)
+    "--specpath", (Join-Path $buildDir "spec")
+) + $embeddedNotices + @("repair_launcher.py")
 Invoke-PythonBuild -Arguments $repairBuildArguments -FailureMessage "DesktopCalendarRepair build failed"
 
 Copy-Item (Join-Path $buildDir "updater-dist\DesktopCalendarUpdater.exe") $appDir -Force
 Copy-Item (Join-Path $buildDir "repair-dist\DesktopCalendarRepair.exe") $appDir -Force
 Copy-Item (Join-Path $projectDir "README.md") $appDir -Force
-Copy-Item (Join-Path $projectDir "LICENSE") $appDir -Force
+Rename-Item -LiteralPath (Join-Path $appDir "LICENSE") -NewName "LICENSE.electron"
+foreach ($notice in $notices) {
+    Copy-Item -LiteralPath (Join-Path $projectDir $notice) -Destination $appDir
+}
 # Program metadata for standalone Repair; never inferred from user data.
 $versionOutput = @(& $pythonExe -c "from version import __version__; print(__version__)")
 if ($LASTEXITCODE -ne 0) { throw "Unable to read build version" }

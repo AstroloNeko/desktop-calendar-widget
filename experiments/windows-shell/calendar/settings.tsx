@@ -1779,7 +1779,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                   <section className="bento-card">
                     <div className="bento-card-head">
                       <div className="bento-head-left">
-                        <h3>Desktop Calendar · v{v.productVersion}</h3>
+                        <h3>Desktop Calendar · v{v.productVersion}</h3><p>核心产品许可 · PolyForm-Noncommercial-1.0.0</p>
                         {updateCheck&&(
                           <span className="status-pill" data-tone={updateCheck.newer?'accent':'ok'}>
                             {updateCheck.newer?`发现新版本 ${updateCheck.tag}`:'已是最新版本'}

@@ -1,6 +1,7 @@
 {
   "name": "desktop-calendar-shell-lab",
   "version": "0.0.0",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "private": true,
   "main": "main.js",
   "scripts": {
