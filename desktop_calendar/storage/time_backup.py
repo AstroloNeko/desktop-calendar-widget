@@ -12,6 +12,23 @@ from .time_records import Context
 from .upgrade_snapshot import _exists
 
 
+def validate_contents(db):
+    """Validate the same transaction snapshot for auxiliary writes and backups."""
+    records = Context(db).read()
+    from .calendar_migration_validation import ValidationResult, _validate_document
+    from .sqlite_calendar_repository import SqliteCalendarRepository
+    auxiliary = SqliteCalendarRepository._document(None,db,include_events=False)
+    validation = ValidationResult()
+    _validate_document(dict(auxiliary,events=[]),validation)
+    c._require(validation.valid,'time_auxiliary_invalid')
+    for key,raw in db.execute('SELECT key,value_json FROM preferences'):
+        if key==quick_memos.KEY:
+            quick_memos.decode(raw)
+        else:
+            json.loads(raw)
+    return records, auxiliary
+
+
 def inspect_time(path, state=None):
     c._require(_exists(path) and path.stat().st_nlink==1,'time_backup_path')
     try:
@@ -36,18 +53,7 @@ def inspect_time(path, state=None):
             c._require(not any(db.execute('SELECT 1 FROM '+t+' LIMIT 1').fetchone()
                                for t in ('time_series','time_exceptions')),'series_codec_required')
             db.row_factory=sqlite3.Row
-            Context(db).read()
-            from .calendar_migration_validation import ValidationResult, _validate_document
-            from .sqlite_calendar_repository import SqliteCalendarRepository
-            auxiliary = SqliteCalendarRepository._document(None,db,include_events=False)
-            validation = ValidationResult()
-            _validate_document(dict(auxiliary,events=[]),validation)
-            c._require(validation.valid,'time_auxiliary_invalid')
-            for key,raw in db.execute('SELECT key,value_json FROM preferences'):
-                if key==quick_memos.KEY:
-                    quick_memos.decode(raw)
-                else:
-                    json.loads(raw)
+            validate_contents(db)
             return dict(schema=2,calendar_id=cid,revision=rev)
     except (sqlite3.Error,KeyError,ValueError,TypeError,IndexError) as exc:
         raise LifecycleError('time_backup_invalid') from exc

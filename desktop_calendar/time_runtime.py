@@ -131,6 +131,15 @@ class TimeRuntime:
             return dict(cursor=cursor, contract=2, readOnly=bool(self.snapshot['series']),
                         categories=[dict(id=c.id,name=c.name) for c in self.snapshot['categories']],
                         reminderReview=len(self.review))
+        if method == 'dayStatus':
+            from .time_contract import _day
+            _shape(params, ('date',))
+            return dict(status=self.policy.date_status(_day(params['date'])) or 'normal', cursor=cursor)
+        if method == 'setDayStatus':
+            _shape(params, ('date','end','status','cursor','operation'))
+            _check(not self.snapshot['series'], 'series_read_only')
+            return self._commit('set_day_status', params['operation'], params['cursor'],
+                                params['date'], params['end'], params['status'])
         if method == 'timeRange':
             return deepcopy(project(self.snapshot, params, cursor))
         if method == 'timeViews':
@@ -247,12 +256,17 @@ class TimeRuntime:
         if result.changed and not result.replayed:
             prior_snapshot, self.snapshot = self.snapshot, None
             self.sequence += 1
-            receipt = self.repo.receipt(operation)
-            ids = json.loads(receipt['affected_ids'])['events']
-            self._refresh(ids, prior_snapshot, result.revision)
-            first, last = _bounds([rows.get(k) for k in ids for rows in (previous, self.records)],
-                                  self.policy, self.zone)
-            self.notify(dict(type='events' if len(ids)<=100 else 'invalidate',
+            if action == 'set_day_status':
+                # A change can move a workday deadline beyond the edited range.
+                self._refresh()
+                ids, first, last = [], None, None
+            else:
+                receipt = self.repo.receipt(operation)
+                ids = json.loads(receipt['affected_ids'])['events']
+                self._refresh(ids, prior_snapshot, result.revision)
+                first, last = _bounds([rows.get(k) for k in ids for rows in (previous, self.records)],
+                                      self.policy, self.zone)
+            self.notify(dict(type='events' if 0<len(ids)<=100 else 'invalidate',
                              cursor=self._cursor(), operation=operation, ids=ids[:100],
                              first=first, last=last, zone=self.zone_id, visibleInvalidated=True))
         return dict(cursor=self._cursor(), changed=result.changed, replayed=result.replayed,

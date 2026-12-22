@@ -286,6 +286,42 @@ class TimeRepository:
                 and set(convert_ids)<=changes.keys())
         return self._execute('apply',operation_id,expected_revision,deepcopy(changes),sorted(convert_ids))
 
+    def set_day_status(self, start, end, status, *, expected_revision, operation_id):
+        from calendar_core import DATE_STATUSES
+        from ..time_contract import _day
+        require(_day(start) <= _day(end) and status in DATE_STATUSES, 'invalid_date_status')
+        return self._execute('day_status', operation_id, expected_revision, None, (start, end, status))
+
+    def _stage_days(self, db, start, end, status):
+        from datetime import date, timedelta
+        from ..time_projection import DayPolicy, decode_item
+        from ..reminders.time_plans import plan
+        from .time_backup import validate_contents
+        first, last = date.fromisoformat(start), date.fromisoformat(end)
+        days = dict(db.execute('SELECT day,state FROM date_states'))
+        for offset in range((last-first).days+1):
+            key = (first + timedelta(days=offset)).isoformat()
+            if status == 'normal':
+                days.pop(key, None)
+            else:
+                days[key] = status
+        if not SqliteCalendarRepository._sync_pairs(None, db, 'date_states', 'day', 'state',
+                                                    days, self._calendar):
+            return False
+        # Re-decode with the staged policy. A shifted deadline or a relative
+        # reminder may fall into a DST gap or fold even for a valid date range.
+        records, raw = validate_contents(db)
+        _match(raw['date_states'] == days, 'date_status_mismatch')
+        policy = DayPolicy(days)
+        snapshot = dict(ledger=self._ledger(db), config=Context(db).config,
+                        notified=set(raw['notified']))
+        for record in records.values():
+            item, legacy = decode_item(record.value, policy)
+            if legacy is not None and legacy.skip_non_working_days:
+                require(self.calendar_zone, 'missing_calendar_zone')
+                plan(item, legacy, policy, snapshot, self.calendar_zone)
+        return True
+
     def undo(self, *, expected_revision, operation_id, expected_operation):
         return self._execute('undo',operation_id,expected_revision,None,expected_operation)
 
@@ -339,7 +375,7 @@ class TimeRepository:
 
     def _execute(self, action, op, token, changes, target):
         require(type(op) is str and op.strip() and len(op)<=200,'invalid_operation')
-        if action!='apply':
+        if action in ('undo','redo'):
             require(type(target) is str and target.strip(),'invalid_history_target')
         _match(type(token) is TimeRevision and type(token.generation) is int
                and token==self._revision(token.generation),'wrong_session')
@@ -354,22 +390,29 @@ class TimeRepository:
                 historical = self._revision(previous['committed_revision'])
                 return RepositoryCommit(bool(previous['changed']),historical,op,True)
             _match(actual==token,'stale_revision')
-            ctx = Context(db)
-            before,after = self._prepare(db,ctx,action,changes,target,actual.generation)
-            if action=='apply' and target:
-                self._link_reminders(db, ctx, before, after, target)
-            generation = actual.generation + int(bool(after))
-            for key,item in after.items():
-                ctx.write(self._calendar,key,before[key],item,generation)
-            if after:
-                ctx.write_rules(self._calendar,after)
-                check = Context(db)
+            if action == 'day_status':
+                changed = self._stage_days(db, *target)
+                affected = dict(events=[], dateRange=list(target[:2]))
+            else:
+                ctx = Context(db)
+                before,after = self._prepare(db,ctx,action,changes,target,actual.generation)
+                if action=='apply' and target:
+                    self._link_reminders(db, ctx, before, after, target)
                 for key,item in after.items():
-                    _match(check.read(key).get(key)==item,'aggregate_mismatch')
+                    ctx.write(self._calendar,key,before[key],item,actual.generation+1)
+                if after:
+                    ctx.write_rules(self._calendar,after)
+                    check = Context(db)
+                    for key,item in after.items():
+                        _match(check.read(key).get(key)==item,'aggregate_mismatch')
+                changed = bool(after)
+                affected = dict(events=sorted(after))
+            generation = actual.generation + int(changed)
+            if changed:
                 db.execute('UPDATE calendars SET revision=? WHERE id=?',(generation,self._calendar))
             db.execute('''INSERT INTO operation_receipts(operation_id,request_hash,committed_revision,
                        changed,operation_type,affected_ids) VALUES(?,?,?,?,?,?)''',
-                       (op,intent,generation,int(bool(after)),self._scope+action,encoded(dict(events=sorted(after)))))
+                       (op,intent,generation,int(changed),self._scope+action,encoded(affected)))
             self._guard()
             try:
                 self._commit(db)
@@ -385,7 +428,7 @@ class TimeRepository:
                 except Exception as exc:
                     raise MutationUncertainError('receipt_review_required') from exc
                 self._uncertain = False
-            if after:
+            if changed and action != 'day_status':
                 if self._head!=actual.generation:
                     self._undo.clear()
                     self._redo.clear()
@@ -398,4 +441,4 @@ class TimeRepository:
                 else:
                     self._undo.append(self._redo.pop())
                 self._head = generation
-            return RepositoryCommit(bool(after),self._revision(generation),op)
+            return RepositoryCommit(changed,self._revision(generation),op)
