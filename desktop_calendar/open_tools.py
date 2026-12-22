@@ -1,5 +1,6 @@
 """Deterministic external tools. All grant checks and writes run on the calendar owner."""
 from datetime import date
+from dataclasses import asdict
 from hashlib import sha256
 import json
 import os
@@ -11,7 +12,8 @@ from desktop_calendar import quick_memos
 from desktop_calendar.reminders.reminder_rules import stored_event_rule
 from event_input import build_event_candidate
 
-SCOPES = dict(time_capabilities='events.read', time_range='events.read',
+TIME_WRITES = ('time_create','time_move')
+SCOPES = dict(time_create='events.create', time_move='events.update', time_capabilities='events.read', time_range='events.read',
               events_list='events.read', events_get='events.read', ddl_list='events.read',
               categories_list='categories.read', events_create='events.create',
               events_update='events.update', events_complete='events.complete', memos_create='memos.create')
@@ -78,13 +80,21 @@ def load_integration(folder, protection, epoch):
 
 
 class Tools:
-    def __init__(self, runtime, emit):
+    def __init__(self, runtime, emit, *, time_protection=None):
         self.r = runtime
         self.emit = emit
-        config = runtime._core.configuration
-        self.protection = config.protector
-        self.path = config.folder / 'integration.dpapi'
-        self.identity = [str(self.path.resolve()), runtime.cursor()['epoch']]
+        self.timed = time_protection is not None
+        if self.timed:
+            from .time_runtime import TimeRuntime
+            check(isinstance(runtime,TimeRuntime) and runtime.isolated_root is not None, 'denied')
+            folder = runtime.isolated_root / 'ai-assistant'
+            self.protection = time_protection
+        else:
+            config = runtime._core.configuration
+            folder = config.folder
+            self.protection = config.protector
+        self.path = folder / 'integration.dpapi'
+        self.identity = [str(self.path.resolve()), self.cursor()['epoch']]
         self.pending = {}
         self.enabled = True
         self.grants = {}
@@ -92,7 +102,7 @@ class Tools:
         self.broken = False
         try:
             self.agent, self.grants, self.retired = load_integration(
-                config.folder, self.protection, self.identity[1])
+                folder, self.protection, self.identity[1])
         except Exception:
             self.broken = True
             self.agent = False
@@ -112,9 +122,12 @@ class Tools:
             return dict(agent=self.agent, grants=[dict(id=k, kind=g['kind'], label=g['label'],
                         scopes=g['scopes']) for k,g in self.grants.items()])
         if command == 'toolsDecision':
-            return self.decide(p['ticket'], p['approve'])
+            return self.decide(p['ticket'], p['approve'], p.get('warningsAccepted',False))
         old = self.grants.copy(), self.agent
         if command == 'toolsGrant':
+            if self.timed:
+                check(isinstance(p['scopes'],list) and set(p['scopes']) <=
+                      {'events.read','events.create','events.update'})
             check(p['kind'] in ('cli','mcp') and re.fullmatch(r'[\w .-]{1,48}', p['label']))
             check(isinstance(p['scopes'], list) and p['scopes'] and set(p['scopes']) <= set(SCOPES.values()))
             if {'events.update','events.complete'}.intersection(p['scopes']):
@@ -152,23 +165,28 @@ class Tools:
                 return dict(id=key, revoked=True, cleanupRequired=True)
         return dict(id=key) if command=='toolsGrant' else dict(ok=True)
 
+    def cursor(self):
+        return self.r._cursor() if self.timed else self.r.cursor()
+
     def revision(self):
-        return sha256(encode(self.r.cursor())).hexdigest()
+        return sha256(encode(self.cursor())).hexdigest()
 
     def read(self, method, a, client):
-        store = self.r._store
         revision = self.revision()
 
         if method == 'time_capabilities':
             check(not a)
-            return dict(transport=1, readContracts=[1,2], writeContracts=[1],
+            return dict(transport=1, readContracts=[2] if self.timed else [1,2],
+                        writeContracts=([2] if not self.r.snapshot['series'] else []) if self.timed else [1],
                         rangeDays=31, endExclusive=True)
         if method == 'time_range':
             from .open_time import time_range
-            snapshot = store.repository.read_calendar_snapshot()
-            from dataclasses import asdict
-            check(asdict(snapshot['revision']) == self.r.cursor()['revision'], 'stale_cursor')
+            snapshot = self.r.snapshot if self.timed else self.r._store.repository.read_calendar_snapshot()
+            check(asdict(snapshot['revision']) == self.cursor()['revision'], 'stale_cursor')
             return time_range(snapshot, revision, client, a)
+
+        check(not self.timed,'unsupported_version')
+        store = self.r._store
 
         def row(e):
             check(e is not None, 'not_found')
@@ -211,6 +229,13 @@ class Tools:
                     nextCursor=f'{signature}.{offset+size}' if len(rows)>offset+size else None)
 
     def proof(self, rec):
+        if rec['method'] in TIME_WRITES:
+            if self.timed:
+                from .time_external import proof
+                return proof(self.r,rec)
+            return dict(status='unknown')
+        if self.timed:
+            return dict(status='unknown')
         if rec['method']=='memos_create':
             c = self.r.cursor()
             proof = self.r._request('memoReceipt',dict(session=c['session'],epoch=c['epoch'],operation=rec['key']))
@@ -259,6 +284,11 @@ class Tools:
             return self.status(client,op,rec,False)
         check(_fingerprint(op) not in self.retired, 'operation_conflict')
         check(len(g['records'])<4096,'grant_full')
+        if method in TIME_WRITES:
+            check(self.timed,'unsupported_version')
+            from .time_external import propose
+            return propose(self,client,op,method,a,digest)
+        check(not self.timed,'unsupported_version')
         if method=='memos_create':
             check(set(a)=={'content'})
             check(quick_memos._content(a['content']))
@@ -282,15 +312,7 @@ class Tools:
             if not new:
                 check(len(self.pending)<8,'busy')
                 review = self._review(current, candidate, method, op)
-        # Persist a non-reusable reservation before dispatch. A crash or an evicted
-        # memo receipt leaves unknown, never a fresh opportunity to run this ID.
-        rec = dict(method=method,hash=digest,key=secrets.token_hex(16))
-        g['records'][op] = rec
-        try:
-            self.save()
-        except Exception:
-            del g['records'][op]
-            raise
+        rec = self.reserve(g,op,method,digest)
         if method=='memos_create':
             c = self.r.cursor()
             self.r._request('memoCreate',dict(content=a['content'],session=c['session'],epoch=c['epoch'],
@@ -305,6 +327,18 @@ class Tools:
             kind=g['kind'],target=self.read('events_get',{'id':current.id},client),patch=values,
             summary=review,expiresAt=int((time.time()+120)*1000))))
         return dict(status='pending')
+
+    def reserve(self,g,op,method,digest,**extra):
+        # Persist a non-reusable reservation before dispatch. A crash or an evicted
+        # memo receipt leaves unknown, never a fresh opportunity to run this ID.
+        rec = dict(method=method,hash=digest,key=secrets.token_hex(16), **extra)
+        g['records'][op] = rec
+        try:
+            self.save()
+        except Exception:
+            del g['records'][op]
+            raise
+        return rec
 
     def _review(self, current, candidate, method, op):
         # Desktop-only projection. The ticket still owns the original patch and revision.
@@ -351,10 +385,10 @@ class Tools:
             return dict(status='expired')
         return dict(status='cancelled') if rec.get('cancelled') else self.proof(rec)
 
-    def decide(self,ticket,approve):
+    def decide(self,ticket,approve,warnings=False):
         self.expire()
         check(type(approve) is bool and self.enabled and ticket in self.pending,'expired')
-        client,op,_,_,target,values = self.pending.pop(ticket)
+        client,op,expires,revision,target,values = self.pending.pop(ticket)
         grant = self.grants[client]
         rec = grant['records'][op]
         check(SCOPES[rec['method']] in grant['scopes'],'denied')
@@ -362,6 +396,9 @@ class Tools:
             rec['cancelled']=True
             self.save()
             return dict(status='cancelled')
+        if rec['method'] in TIME_WRITES:
+            from .time_external import commit
+            return commit(self,rec,values,revision,expires,warnings)
         return self.commit(rec,target,values)
 
     def commit(self,rec,target,values):

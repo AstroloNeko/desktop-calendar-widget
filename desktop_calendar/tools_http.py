@@ -34,7 +34,7 @@ class Handler(BaseHTTPRequestHandler):
             check(len(raw)==int(length))
             client = self.headers.get('X-Client','')
             check(ID.fullmatch(client))
-            reply = endpoint.runtime._call(lambda:endpoint.route(self.path,client,self.headers,raw))
+            reply = endpoint.call(lambda:endpoint.route(self.path,client,self.headers,raw))
             data = encode(reply)
         except Exception:
             self.send_error(403)
@@ -69,12 +69,22 @@ class Listener(HTTPServer):
 
 
 class Endpoint:
-    def __init__(self,runtime,emit):
+    def __init__(self,runtime,emit,*,time_protection=None):
         self.runtime = runtime
-        self.tools = Tools(runtime,emit)
+        if time_protection is None:
+            self.call = runtime._call
+            self.tools = Tools(runtime,emit)
+            runtime._core.service.inference_enabled = lambda:self.tools.agent
+        else:
+            def call(fn):
+                def owned():
+                    runtime._ensure()
+                    return fn()
+                return runtime.executor(owned)
+            self.call = call
+            self.tools = call(lambda:Tools(runtime,emit,time_protection=time_protection))
         self.server = None
         self.challenges = {}
-        runtime._core.service.inference_enabled = lambda:self.tools.agent
         if self.tools.grants:
             try:
                 self.start()
@@ -127,7 +137,7 @@ class Endpoint:
         try:
             if command=='toolsGrant':
                 self.start()
-            result = self.runtime._call(lambda:self.tools.control(command,p))
+            result = self.call(lambda:self.tools.control(command,p))
             if command=='toolsState':
                 result['listening'] = self.server is not None
             return result

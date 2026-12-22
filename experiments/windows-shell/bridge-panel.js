@@ -115,7 +115,8 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   // Private Main -> backend decision. No renderer or external approval method.
   let reviewing=false, activeReview
   bridge.on('tool-review',async review=>{
-    const decide=approve=>bridge.request('toolsDecision',{ticket:review.ticket,approve}).catch(()=>{})
+    const decide=(approve,warningsAccepted=false)=>bridge.request('toolsDecision',{ticket:review.ticket,approve,
+      ...(review.summary?.contract===2?{warningsAccepted:approve && warningsAccepted}:{})}).catch(()=>{})
     if(reviewing)return decide(false)
     reviewing=true
     try {
@@ -126,7 +127,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
         if(maintaining || shellSettings?.isClosing?.())return decide(false)
         activeReview=require('./approval-window').openReview(BrowserWindow,review,shellSettings?.windowAppearance?.())
         const allow=await activeReview.result
-        await decide(allow===true && !maintaining && !shellSettings?.isClosing?.())
+        await decide(allow===true && !maintaining && !shellSettings?.isClosing?.(), activeReview.warningsAccepted)
         return
       }
       // Previous Runtime builds supplied only the target and raw patch.

@@ -10,7 +10,7 @@ import secrets
 
 from desktop_calendar.user_protection import UserProtection
 
-WRITES = {'events_create', 'events_update', 'events_complete', 'memos_create'}
+WRITES = {'time_create', 'time_move', 'events_create', 'events_update', 'events_complete', 'memos_create'}
 IDENTIFIER = re.compile('[0-9a-f]{32}')
 EXIT = {'invalid_arguments': 2, 'unsupported_version': 2, 'denied': 3, 'conflict': 4,
         'stale_cursor': 4, 'operation_conflict': 4, 'not_found': 4, 'expired': 4,

@@ -214,6 +214,12 @@ class OpenToolsTests(unittest.TestCase):
         self.assertEqual(len(self.r.request('memoState',{})['items']),33)
         self.assertFalse(self.changes)
 
+    def test_v1_refuses_time_write(self):
+        with self.assertRaisesRegex(ValueError,'unsupported_version'):
+            self.call('time_create',dict(title='no conversion'),uuid4().hex)
+        self.assertFalse(self.tools.pending)
+        self.assertFalse(self.changes)
+
     def test_time_contract_read_grant_and_cursor(self):
         args = dict(start='2026-12-16', stop='2026-12-17', zone='Asia/Shanghai', limit=1)
         self.create()

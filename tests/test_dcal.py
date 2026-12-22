@@ -19,6 +19,18 @@ class DcalTests(unittest.TestCase):
         self.assertEqual(set(dcal.TOOLS),set(SCOPES)|{'operations_get','operations_cancel'})
         self.assertEqual([t for t in dcal.TOOLS if t.startswith('memos')],['memos_create'])
 
+    def test_time_write_cli(self):
+        start = dict(local='2027-01-01T12:00',zone='UTC')
+        end = dict(local='2027-01-01T13:00',zone='UTC')
+        op = uuid4().hex
+        with patch('sys.stdout',Output()),patch.object(dcal,'call',return_value=dict(status='pending')) as invoke:
+            self.assertEqual(dcal.main(['--client','a','time','create','--title','block',
+                '--start',json.dumps(start),'--end',json.dumps(end),'--availability','busy',
+                '--deadline-at-end','true','--operation-id',op,'--json']),6)
+            invoke.assert_called_once_with('a','cli','time_create',dict(title='block',start=start,end=end,
+                availability='busy',deadlineAtEnd=True,operationId=op),False)
+            self.assertTrue({'time_create','time_move'} <= client.WRITES)
+
     def test_time_cli(self):
         with patch('sys.stdout',Output()),patch.object(dcal,'call',return_value=dict(status='ok')) as invoke:
             self.assertEqual(dcal.main(['--client','a','time','range','--start','2027-01-01',

@@ -5,9 +5,11 @@ const {pathToFileURL} = require('node:url')
 // calendar preload, page scripts or navigation. Python revalidates on commit.
 function openReview(BrowserWindow, review, appearance = {}) {
   const {client, kind, label, target, patch, summary, expiresAt} = review
+  const timed = summary?.contract === 2
   const remaining = expiresAt - Date.now()
   if (!Number.isSafeInteger(expiresAt) || remaining <= 0 ||
-      !['events.update','events.complete'].includes(summary.scope) ||
+      !(timed ? ['events.update','events.create'] : ['events.update','events.complete']).includes(summary.scope) ||
+      (timed && !Array.isArray(summary.warnings)) ||
       !summary.rows?.length || /[\u202a-\u202e\u2066-\u2069]/u.test(JSON.stringify(summary))) {
     throw Error('invalid_review')
   }
@@ -21,7 +23,7 @@ function openReview(BrowserWindow, review, appearance = {}) {
       sandbox:true, contextIsolation:true, nodeIntegration:false, devTools:false}
   })
   const wc = win.webContents
-  let settle, ready = false, closed = false
+  let settle, ready = false, closed = false, warningsAccepted = false
   const result = new Promise(resolve => {settle = resolve})
   function finish(allowed) {
     if (closed) return
@@ -47,7 +49,11 @@ function openReview(BrowserWindow, review, appearance = {}) {
       ready = true
       win.show()
     })
-    wc.ipc.once('review-choice', (e, allow) => finish(trusted(e) && allow === true))
+    wc.ipc.once('review-choice', (e, allow, acknowledged) => {
+      if (!trusted(e) || !ready || allow !== true) return cancel()
+      warningsAccepted = timed && summary.warnings.length > 0 && acknowledged === true
+      finish(!timed || !summary.warnings.length || warningsAccepted)
+    })
     win.loadFile(file).then(() => {
       if (closed) return
       if (wc.getURL() !== url) return cancel()
@@ -55,7 +61,7 @@ function openReview(BrowserWindow, review, appearance = {}) {
         theme:appearance.theme, colorMode:appearance.colorMode})
     }).catch(cancel)
   } catch { cancel() }
-  return {client,result,cancel,ticket:review.ticket}
+  return {client,result,cancel,ticket:review.ticket,get warningsAccepted(){return warningsAccepted}}
 }
 
 module.exports = {openReview}

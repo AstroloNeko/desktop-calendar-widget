@@ -85,7 +85,7 @@ def _valid_envelope(req):
             and isinstance(req.get('method'), str))
 
 
-def _time_frames(runtime, source, emit):
+def _time_frames(runtime, source, emit, tools=None):
     """Isolated v2 desktop frames. No access to producer control or storage paths."""
     hello = False
     while line := source.readline(LIMIT + 2):
@@ -107,6 +107,8 @@ def _time_frames(runtime, source, emit):
                 result = dict(version=1, **runtime.request('subscribe', {}))
             elif not hello:
                 raise ValueError('handshake_required')
+            elif tools is not None and method in ('toolsState','toolsGrant','toolsRevoke','toolsDecision'):
+                result = tools.desktop(method,params)
             elif method == 'shutdown' and not params:
                 emit(dict(id=rid,result={'stopped':True}))
                 return
@@ -120,7 +122,7 @@ def _time_frames(runtime, source, emit):
 
 
 def serve(directory, source, output, *, provider=None, notification_backend=None,
-          time_session=None):
+          time_session=None, time_protection=None):
     lock = Lock()
     subscribed = False
 
@@ -150,7 +152,10 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
         def changed(change):
             emit(dict(method='calendar.changed', params=change))
         with TimeRuntime.open(StartupOptions(Path(directory)), notify=changed, **time_session) as runtime:
-            return _time_frames(runtime, source, emit)
+            if time_protection is None:
+                return _time_frames(runtime, source, emit)
+            with closing(Endpoint(runtime,emit,time_protection=time_protection)) as tools:
+                return _time_frames(runtime, source, emit, tools)
 
     with (ChangeOutput(emit) as changes,
           BridgeRuntime(directory, notify, notification_backend=notification_backend or LabNotifications(), provider=provider) as runtime,

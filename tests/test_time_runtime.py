@@ -299,6 +299,23 @@ class RuntimeTests(unittest.TestCase):
             self.assertTrue(brief['private'])
             self.assertNotIn('Legacy',str(brief))
 
+    def test_wire_time_owner_control(self):
+        path = Path(__file__).resolve().parents[1]/'experiments/windows-shell/backend.py'
+        spec = importlib.util.spec_from_file_location('time_backend',path)
+        backend = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(backend)
+        output = io.BytesIO()
+        requests = [('hello',dict(version=1)), ('toolsGrant',dict(
+            label='TimeQA',kind='cli',scopes=['events.read'])), ('toolsState',{}), ('shutdown',{})]
+        source = io.BytesIO(b''.join((json.dumps(dict(jsonrpc='2.0',id=i,method=m,params=p))+'\n').encode()
+                                   for i,(m,p) in enumerate(requests,1)))
+        backend.serve(self.root,source,output,time_session=dict(confirm=lambda _:True,zone='Asia/Shanghai'),
+                      time_protection=EphemeralProtection())
+        rows = [json.loads(row)['result'] for row in output.getvalue().splitlines()]
+        self.assertTrue(rows[2]['listening'])
+        self.assertEqual(rows[2]['grants'][0]['id'],rows[1]['id'])
+        self.assertTrue(rows[3]['stopped'])
+
     def test_wire_roundtrip(self):
         path = Path(__file__).resolve().parents[1]/'experiments/windows-shell/backend.py'
         spec = importlib.util.spec_from_file_location('time_backend',path)

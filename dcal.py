@@ -19,7 +19,15 @@ DATES = shape(dict(start=TEXT, end=TEXT, done=dict(type='boolean'), **PAGE), 'st
 FIELDS = dict(title=TEXT, date=TEXT, time=dict(type=['string','null']),
               category_id=dict(type=['string','null']), event_type=dict(enum=['general','urgent','ddl']))
 TARGET = dict(id=TEXT, expectedRevision=TEXT, operationId=OP)
+MOMENT = shape(dict(local=dict(**TEXT,description='YYYY-MM-DDTHH:mm'), zone=TEXT,
+                    fold=dict(type='integer',enum=[0,1])), 'local','zone')
+SPAN = dict(start=MOMENT,end=MOMENT,operationId=OP)
 TOOLS = {
+    'time_create': ('申请新增单个时段，须桌面批准。起止均为带 IANA 时区的 JSON 对象。', shape(
+        dict(**SPAN,title=TEXT,availability=dict(enum=['busy','free']),deadlineAtEnd=dict(type='boolean')),
+        *SPAN,'title','availability')),
+    'time_move': ('申请移动单个时段，须桌面批准。仅限单块，保留固定截止。', shape(
+        dict(**SPAN,id=TEXT,blockId=TEXT,expectedRevision=TEXT),*SPAN,'id','blockId','expectedRevision')),
     'time_capabilities': ('查询时间读写契约版本及范围上限', shape({})),
     'time_range': ('只读日程与冲突。start 含当天，stop 不含当天，YYYY-MM-DD，最多 31 天。'
                    'zone 为 IANA 时区。逐页读取，incomplete 时不可断言空闲。', shape(
@@ -111,13 +119,15 @@ def main(argv):
         sub = groups[group].add_parser(verb,description=description,help=description,allow_abbrev=False)
         sub.set_defaults(method=name)
         for field,rule in spec['properties'].items():
-            option = {'operationId':'operation-id','expectedRevision':'expected-revision'}.get(field,field.replace('_','-'))
+            option = {'operationId':'operation-id','expectedRevision':'expected-revision','blockId':'block-id','deadlineAtEnd':'deadline-at-end'}.get(field,field.replace('_','-'))
             kw = dict(dest=field,required=field in spec['required'],default=argparse.SUPPRESS)
+            if rule.get('type')=='object' and field in ('start','end'):
+                kw.update(type=json.loads,help='JSON: {"local":"YYYY-MM-DDTHH:mm","zone":"Asia/Shanghai"}')
             if field=='patch':
                 kw.update(type=json.loads,help='变更字段 JSON 对象')
             if field=='limit':
                 kw.update(type=int)
-            if field=='done':
+            if field in ('done','deadlineAtEnd'):
                 kw.update(choices=['true','false'])
             if field=='operationId':
                 kw.update(help=OP['description'])
@@ -141,8 +151,9 @@ def main(argv):
             args['content']=data.decode('utf-8').rstrip('\r\n')
         except UnicodeError:
             parser.error('content')
-    if 'done' in args:
-        args['done']=args['done']=='true'
+    for key in ('done','deadlineAtEnd'):
+        if key in args:
+            args[key]=args[key]=='true'
     result = call(client,'cli',method,args,development)
     status=result['status']
     code=result.get('error',{}).get('code',status)

@@ -35,12 +35,14 @@ class TimeRuntime:
     def open(cls, options, confirm, **kwargs):
         with open_time_storage(options, confirm, series_reader=True) as repo:
             owner = cls(repo, **kwargs)
+            owner.isolated_root = options.isolated_directory
             try:
                 yield owner
             finally:
                 owner.stop()
 
     def __init__(self, repository, *, zone, notify, submit=None, brief_backend=None, brief_qq=None):
+        self.isolated_root = None
         self.zone = _zone(zone)
         self.zone_id = zone
         self.repo = repository

@@ -4,7 +4,7 @@ const {EventEmitter} = require('node:events')
 const {pathToFileURL} = require('node:url')
 const {openReview} = require('./approval-window')
 
-async function fixture() {
+async function fixture(extra={}) {
   let win
   class Window extends EventEmitter {
     constructor(options) {
@@ -25,7 +25,7 @@ async function fixture() {
   }
   const review = openReview(Window,{
     client:'demo',ticket:'private',expiresAt:Date.now()+120000,
-    summary:{scope:'events.update',rows:[{field:'标题',before:'a',after:'b'}]}
+    summary:{scope:'events.update',rows:[{field:'标题',before:'a',after:'b'}],...extra}
   })
   await Promise.resolve()
   const wc = win.webContents
@@ -70,4 +70,14 @@ test('stale, ambiguous and unsupported summaries never open a window',()=>{
       {expiresAt:Date.now()+5000,summary:{...summary,rows:['\u202e']}},
       {expiresAt:Date.now()+5000,summary:{...summary,scope:'memos.create'}}])
     assert.throws(()=>openReview(null,review),/invalid_review/)
+})
+
+test('timed creation needs a distinct conflict acknowledgement',async()=>{
+  for(const acknowledged of [false,true]){
+    const {wc,event,review,ready}=await fixture({contract:2,scope:'events.create',warnings:['重叠']})
+    ready()
+    wc.ipc.emit('review-choice',event,true,acknowledged)
+    assert.equal(await review.result,acknowledged)
+    assert.equal(review.warningsAccepted,acknowledged)
+  }
 })
