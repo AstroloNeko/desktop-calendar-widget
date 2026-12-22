@@ -72,9 +72,13 @@ def resolve(timing, rule):
 def native_trigger(item, rule):
     _check(rule.get('mode') == 'zoned', 'invalid_reminder_mode')
     instant = resolve(item.timing, rule)
-    raw = json.dumps([2, item.key, rule, instant.isoformat()], sort_keys=True).encode()
-    return Trigger(item.event_id, hashlib.sha256(raw).hexdigest(), instant, rule['anchor'],
+    return Trigger(item.event_id, _native_key(item, rule, instant), instant, rule['anchor'],
                    rule.get('blockId'), item.occurrence_id)
+
+
+def _native_key(item, rule, instant):
+    raw = json.dumps([2, item.key, rule, instant.isoformat()], sort_keys=True).encode()
+    return hashlib.sha256(raw).hexdigest()
 
 
 def conversion_identity(old, policy, config, zone):
@@ -110,10 +114,19 @@ def plan(item, legacy, policy, snapshot, calendar_zone):
             return trigger
         if link:
             return replace(trigger, key=link[0])
-        if links and trigger.anchor == 'block' and len(item.timing.blocks) == 1:
-            # Undo + a new conversion allocates a fresh block ID. Only the
-            # single converted slot is interchangeable, not sibling blocks.
+        timing = item.timing
+        single = trigger.anchor == 'block' and len(timing.blocks) == 1
+        point = (trigger.anchor == 'start' and not timing.blocks and timing.anchor
+                 and timing.anchor.kind == 'point')
+        if links and (single or point):
+            # Both representations of the converted start share the existing
+            # single-block key. Honor older point claims without rewriting them.
             stable = {k:v for k,v in rule.items() if k != 'blockId'}
+            point_key = _native_key(item, dict(stable, anchor='start'), trigger.instant)
+            if not timing.anchor and (point_key in state.get('deliveries', {})
+                                      or point_key in state.get('handled', {})):
+                return replace(trigger, key=point_key)
+            stable['anchor'] = 'block'
             raw = json.dumps(['converted-block', item.key, stable, trigger.instant.isoformat()],
                              sort_keys=True).encode()
             return replace(trigger, key=hashlib.sha256(raw).hexdigest())

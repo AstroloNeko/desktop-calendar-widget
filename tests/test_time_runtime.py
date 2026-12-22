@@ -129,15 +129,17 @@ class RuntimeTests(unittest.TestCase):
     def test_conversion_unknown(self):
         self.check_conversion(False)
 
-    def check_reconversion(self, accepted):
+    def check_reconversion(self, accepted, first_point=False, second_point=False):
         from dataclasses import asdict
         from desktop_calendar.storage.time_records import Aggregate
-        def save(rt, op, hour):
+        def save(rt, op, hour, point):
             cursor = rt.request('subscribe', {})['cursor']
             data = rt.request('timeEditorRead', dict(cursor=cursor, eventId='work'))['draft']
             def at(h):
                 return dict(local=f'2027-01-01T{h}:00', zone='Asia/Shanghai')
             data['placement'] = dict(kind='timed', start=at(hour), end=at(14), availability='busy')
+            if point:
+                data['placement'] = dict(kind='point', at=at(hour))
             rt.request('timeEditorSave', dict(cursor=cursor, eventId='work', operation=op,
                                               draft=data, convertLegacy=True))
             return rt.plans['work']
@@ -147,7 +149,7 @@ class RuntimeTests(unittest.TestCase):
             rt.apply({'work':Aggregate(asdict(event),None)}, operation='seed-work',
                      cursor=rt.request('subscribe', {})['cursor'])
             original = rt.plans['work']
-            first = save(rt, 'convert-a', 11)
+            first = save(rt, 'convert-a', 11, first_point)
             self.assertEqual(rt.reminder_tick(first.instant), (first.key,))
             for method, op in [('timeUndo','back'),('timeRedo','forward'),('timeUndo','back-again')]:
                 rt.request(method,dict(cursor=rt.request('subscribe', {})['cursor'],
@@ -155,9 +157,10 @@ class RuntimeTests(unittest.TestCase):
                 # First Undo restores the still-unclaimed 09:00 reminder,
                 # a separate trigger inside the 24-hour catch-up window.
                 self.assertEqual(rt.reminder_tick(first.instant), (original.key,) if op=='back' else ())
-            second = save(rt, 'convert-b', 11)
+            second = save(rt, 'convert-b', 11, second_point)
             self.assertNotEqual(first.block_id, second.block_id)
             self.assertEqual(first.key, second.key)
+            self.assertFalse(rt.reminder_tick(first.instant))
         with self.runtime() as rt:
             self.assertFalse(rt.reminder_tick(first.instant))
             self.assertEqual([t.key for t in self.sent], [first.key, original.key])
@@ -165,13 +168,40 @@ class RuntimeTests(unittest.TestCase):
                              'accepted' if accepted else 'unknown')
             rt.request('timeEditorSave', dict(cursor=rt.request('subscribe', {})['cursor'],
                 eventId='work', operation='move', draft=dict(title='Synthetic', priority='general',
-                placement=dict(kind='timed', availability='busy',
+                placement=dict(kind='point',at=dict(local='2027-01-01T12:00',zone='Asia/Shanghai'))
+                if second_point else dict(kind='timed', availability='busy',
                     start=dict(local='2027-01-01T12:00',zone='Asia/Shanghai'),
                     end=dict(local='2027-01-01T14:00',zone='Asia/Shanghai')),
                 deadline=dict(mode='none'), estimateMinutes=None)))
             moved = rt.plans['work']
             self.assertNotEqual(first.key, moved.key)
             self.assertEqual(rt.reminder_tick(moved.instant), (moved.key,))
+
+    def test_point_to_block_accepted(self):
+        self.check_reconversion(True, first_point=True)
+
+    def test_point_to_block_unknown(self):
+        self.check_reconversion(False, first_point=True)
+
+    def test_block_to_point_accepted(self):
+        self.check_reconversion(True, second_point=True)
+
+    def test_block_to_point_unknown(self):
+        self.check_reconversion(False, second_point=True)
+
+    def test_preexisting_point_claim(self):
+        from desktop_calendar.reminders.time_plans import plan, _native_key
+        item = Item('task',decode_timing(native().timing))
+        rule = dict(mode='zoned',anchor='block',blockId='a',minutes=0)
+        instant = native_trigger(item,rule).instant
+        old = _native_key(item,dict(mode='zoned',anchor='start',minutes=0),instant)
+        single = replace(item,timing=replace(item.timing,blocks=item.timing.blocks[:1]))
+        links = {'task':{'2026-12-20T00:00:00+00:00':['a'*64,'task:reminder:2026-12-20T08:00']}}
+        for key in ('handled','deliveries'):
+            snap = dict(config=dict(enabled=True,events={'task':rule}),
+                        ledger={'legacyTriggers':links,key:{old:{}}})
+            self.assertNotEqual(plan(item,None,None,snap,'Asia/Shanghai').key,old)
+            self.assertEqual(plan(single,None,None,snap,'Asia/Shanghai').key,old)
 
     def test_reconversion_accepted(self):
         self.check_reconversion(True)
