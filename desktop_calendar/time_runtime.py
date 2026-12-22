@@ -277,6 +277,7 @@ class TimeRuntime:
 
     def _tick(self, now):
         from .reminders.time_plans import windows_eligible
+        from .reminders.time_retry import next_attempt, DEFINITE_FAILURE
         _check(now.utcoffset() is not None, 'missing_offset')
         if self.snapshot is None:
             self._refresh()
@@ -287,27 +288,32 @@ class TimeRuntime:
             return ()
         at = now.astimezone(timezone.utc).isoformat()
         submitted = []
-        while self.pending and self.pending[-1].instant <= now:
-            trigger = self.pending[-1]
+        index = len(self.pending)
+        while index and self.pending[index-1].instant <= now:
+            index -= 1
+            trigger = self.pending[index]
             ledger = snap['ledger']
-            if (trigger.key in ledger.get('deliveries', {}) or trigger.key in ledger.get('handled', {})
-                    or not due(trigger, now)):
-                self.pending.pop()
-                continue
             try:
-                eligible = windows_eligible(trigger, snap, self.zone_id)
-            except (ValueError, TypeError, OverflowError):
+                attempt = (next_attempt(ledger,trigger,now,self.zone_id)
+                           if due(trigger, now) and windows_eligible(trigger, snap, self.zone_id) else 0)
+            except (ValueError, TypeError, OverflowError, KeyError, AttributeError):
                 self.review.add(trigger.event_id)
-                eligible = False
-            if not eligible:
-                self.pending.pop()
+                attempt = 0
+            if attempt is None:
                 continue
-            # No automatic retry, even if the callback fails after dispatch.
-            snap['ledger'] = self.repo.record_trigger(trigger.key, at, expected_revision=snap['revision'],
-                                                      expected_ledger=ledger)
-            self.pending.pop()
+            if not attempt:
+                self.pending.pop(index)
+                continue
+            snap['ledger'] = self.repo.record_trigger(trigger, at, expected_revision=snap['revision'],
+                                                      expected_ledger=ledger, attempt=attempt)
             submitted.append(trigger.key)
-            if self.submit(trigger) is True:
-                snap['ledger'] = self.repo.record_trigger(trigger.key, at, expected_revision=snap['revision'],
-                                                          expected_ledger=snap['ledger'], accepted=True)
+            # If submission or acknowledgment raises, the durable claim remains
+            # unknown and the next tick cannot dispatch it again.
+            result = self.submit(trigger)
+            if result is True or result is DEFINITE_FAILURE:
+                snap['ledger'] = self.repo.record_trigger(trigger, at, expected_revision=snap['revision'],
+                    expected_ledger=snap['ledger'], attempt=attempt,
+                    outcome='accepted' if result is True else 'failed')
+            if result is not DEFINITE_FAILURE:
+                self.pending.pop(index)
         return tuple(submitted)

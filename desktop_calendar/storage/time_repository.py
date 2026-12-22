@@ -232,20 +232,29 @@ class TimeRepository:
             db.commit()
             return state
 
-    def record_trigger(self, key, at, *, expected_revision, expected_ledger, accepted=False):
+    def record_trigger(self, trigger, at, *, expected_revision, expected_ledger, attempt, outcome=None):
         """Durably claim as unknown before handing off. Never retry an uncertain send."""
+        from datetime import datetime
+        from ..reminders.time_retry import next_attempt
+        key = trigger.key
         with self._transaction(write=True) as db:
             _match(self._token(db)==expected_revision, 'stale_revision')
             state = self._ledger(db)
             _match(state==expected_ledger, 'delivery_changed')
             entries = state.setdefault('deliveries', {})
-            proof = dict(status='unknown', at=at, attempts=1)
-            if accepted:
-                _match(entries.get(key)==proof, 'delivery_changed')
-                proof['status'] = 'accepted'
+            proof = dict(status='unknown', at=at, attempts=attempt)
+            if outcome is not None:
+                current = entries[key] if attempt == 1 else entries[key]['windowsRetries'][-1]
+                _match(current==proof and outcome in ('accepted','failed'), 'delivery_changed')
+                current['status'] = outcome
             else:
-                _match(key not in entries and key not in state.get('handled',{}), 'already_claimed')
-            entries[key] = proof
+                _match(type(attempt) is int and attempt > 0 and
+                       next_attempt(state,trigger,datetime.fromisoformat(at),self.calendar_zone)==attempt,
+                       'already_claimed')
+                if attempt == 1:
+                    entries[key] = proof
+                else:
+                    entries[key].setdefault('windowsRetries', []).append(proof)
             self._write_ledger(db, state)
             self._guard()
             db.commit()
