@@ -6,7 +6,7 @@ import json
 
 from ..time_contract import DAY, Moment, _check, _moment, _shape
 from .reminder_engine import _plan_for_event, normalize_config, snoozed_plan, CATCHUP
-from .reminder_rules import MAX_DAYS, MAX_MINUTES
+from .reminder_rules import MAX_DAYS, MAX_MINUTES, normalize_event_rule
 
 
 @dataclass(frozen=True)
@@ -144,6 +144,32 @@ def plan(item, legacy, policy, snapshot, calendar_zone):
         return None
     at = _wall(base.when.date(), base.when.time(), calendar_zone).instant
     return Trigger(legacy.id, base.key, at, 'legacy')
+
+
+def windows_eligible(trigger, snapshot, zone):
+    """Apply v1 channel and default-rule enable boundaries before claiming."""
+    cutovers = snapshot['ledger'].get('config_cutovers', {})
+    _check(type(cutovers) is dict, 'cutover_review_required')
+    for name in ('event.windows', 'default_event.windows'):
+        if name not in cutovers:
+            continue
+        if name == 'default_event.windows' and trigger.anchor == 'legacy':
+            config = snapshot['config']
+            rule = normalize_event_rule(config.get('events', {}).get(trigger.event_id)) or {}
+            if (rule.get('mode') in ('relative', 'absolute', 'custom')
+                    and (rule.get('explicit') or config.get('legacy_explicit', config.get('enabled')) is True)):
+                continue
+        # v1 persisted local wall clocks with seconds and optional microseconds.
+        # Reject ambiguous or missing local times rather than guessing a fold.
+        raw = cutovers[name]
+        _check(type(raw) is str and 'T' in raw, 'cutover_review_required')
+        boundary = datetime.fromisoformat(raw)
+        if boundary.tzinfo is None:
+            minute = _wall(boundary.date(), boundary.time(), zone).instant
+            boundary = minute + timedelta(seconds=boundary.second, microseconds=boundary.microsecond)
+        if trigger.instant < boundary:
+            return False
+    return True
 
 
 def due(trigger, now):

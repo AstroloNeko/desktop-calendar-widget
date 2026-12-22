@@ -276,6 +276,7 @@ class TimeRuntime:
         return self.executor(lambda: self._tick(now))
 
     def _tick(self, now):
+        from .reminders.time_plans import windows_eligible
         _check(now.utcoffset() is not None, 'missing_offset')
         if self.snapshot is None:
             self._refresh()
@@ -291,6 +292,14 @@ class TimeRuntime:
             ledger = snap['ledger']
             if (trigger.key in ledger.get('deliveries', {}) or trigger.key in ledger.get('handled', {})
                     or not due(trigger, now)):
+                self.pending.pop()
+                continue
+            try:
+                eligible = windows_eligible(trigger, snap, self.zone_id)
+            except (ValueError, TypeError, OverflowError):
+                self.review.add(trigger.event_id)
+                eligible = False
+            if not eligible:
                 self.pending.pop()
                 continue
             # No automatic retry, even if the callback fails after dispatch.
