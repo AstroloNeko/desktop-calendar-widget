@@ -896,9 +896,9 @@ class Store:
         states = self.prepare_date_status_range(start, end, status)
         if states == self.date_states:
             return False
-        prefixes = tuple(e.id + ':' for e in self.events if e.skip_non_working_days)
-        return self._commit_fields(date_states=states,
-            notified={key for key in self.notified if not key.startswith(prefixes)})
+        # Legacy delivery markers include the trigger minute. A changed plan
+        # gets its own key, and restoring the original day must not replay it.
+        return self._commit_fields(date_states=states)
 
     def prepare_date_status_range(self, start: date, end: date, status: object) -> dict:
         if type(start) is not date or type(end) is not date or end < start:

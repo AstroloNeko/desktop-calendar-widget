@@ -36,6 +36,34 @@ def alarm():
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_leave_preserves_legacy_reminders_across_upgrade_and_restart(self):
+        from datetime import date
+        from calendar_mutation_service import CalendarMutationService
+        from event_commands import EventCommandHistory
+        manager = StorageLifecycle(self.root, isolated=True)
+        with manager.lease():
+            store = Store(manager.update_source()[0])
+            with closing(store.repository):
+                event = Event('work', 'Synthetic', '2026-12-21T10:00', duration_days=2,
+                              skip_non_working_days=True, reminder=60)
+                marker = 'work:reminder:2026-12-21T09:00'
+                store._commit_fields(events=[event], notified={marker}, operation_id='work-seed')
+                service = CalendarMutationService(EventCommandHistory(store))
+                self.assertFalse(service.set_date_status(date(2026,12,28), 'leave').event_ids)
+                self.assertIn(marker, store.notified)
+                for status in ('leave', 'holiday'):
+                    service.set_date_status(date(2026,12,21), status)
+                    plan = _plan_for_event(store, event, normalize_config(dict(enabled=True)))
+                    self.assertEqual(plan.when, datetime(2026,12,22,9))
+                    self.assertNotIn('work:reminder:2026-12-22T09:00', store.notified)
+                    service.set_date_status(date(2026,12,21), 'normal')
+                    self.assertIn(marker, store.notified)
+        for _ in range(2):
+            with self.runtime() as rt:
+                self.assertIn(marker, rt.snapshot['notified'])
+                self.assertFalse(rt.reminder_tick(datetime(2026,12,21,1,1,tzinfo=timezone.utc)))
+                self.assertFalse(self.sent)
+
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))/'test'
         manager = StorageLifecycle(self.root, isolated=True)
