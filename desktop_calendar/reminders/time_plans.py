@@ -102,12 +102,21 @@ def plan(item, legacy, policy, snapshot, calendar_zone):
         # Match by event and UTC instant even if a block was recreated. Undo
         # must see claims made after conversion, including uncertain delivery.
         links = state.get('legacyTriggers', {}).get(item.event_id, {})
-        if trigger.instant.isoformat() in links:
-            key, marker = links[trigger.instant.isoformat()]
-            if marker in snapshot['notified']:
-                return None
-            if trigger.key not in state.get('deliveries', {}) and trigger.key not in state.get('handled', {}):
-                return replace(trigger, key=key)
+        link = links.get(trigger.instant.isoformat())
+        if link and link[1] in snapshot['notified']:
+            return None
+        # Respect an existing block-specific claim from an earlier build.
+        if trigger.key in state.get('deliveries', {}) or trigger.key in state.get('handled', {}):
+            return trigger
+        if link:
+            return replace(trigger, key=link[0])
+        if links and trigger.anchor == 'block' and len(item.timing.blocks) == 1:
+            # Undo + a new conversion allocates a fresh block ID. Only the
+            # single converted slot is interchangeable, not sibling blocks.
+            stable = {k:v for k,v in rule.items() if k != 'blockId'}
+            raw = json.dumps(['converted-block', item.key, stable, trigger.instant.isoformat()],
+                             sort_keys=True).encode()
+            return replace(trigger, key=hashlib.sha256(raw).hexdigest())
         return trigger
     base = _plan_for_event(policy, legacy, config)
     if base is None:

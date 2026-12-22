@@ -36,6 +36,18 @@ def alarm():
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_conversion_alias_excludes_sibling_blocks(self):
+        from desktop_calendar.reminders.time_plans import plan
+        timing = decode_timing(native().timing)
+        a = timing.blocks[0]
+        item = Item('task',replace(timing,blocks=(a,replace(a,block_id='b'))))
+        links = {'task':{'2026-12-30T00:00:00+00:00':['a'*64,'task:reminder:2026-12-30T08:00']}}
+        def trigger(block):
+            rule = dict(mode='zoned',anchor='block',blockId=block,minutes=0)
+            snap = dict(config=dict(enabled=True,events={'task':rule}), ledger=dict(legacyTriggers=links))
+            return plan(item,None,None,snap,'Asia/Shanghai')
+        self.assertNotEqual(trigger('a').key,trigger('b').key)
+
     def test_leave_preserves_legacy_reminders_across_upgrade_and_restart(self):
         from datetime import date
         from calendar_mutation_service import CalendarMutationService
@@ -116,6 +128,56 @@ class RuntimeTests(unittest.TestCase):
 
     def test_conversion_unknown(self):
         self.check_conversion(False)
+
+    def check_reconversion(self, accepted):
+        from dataclasses import asdict
+        from desktop_calendar.storage.time_records import Aggregate
+        def save(rt, op, hour):
+            cursor = rt.request('subscribe', {})['cursor']
+            data = rt.request('timeEditorRead', dict(cursor=cursor, eventId='work'))['draft']
+            def at(h):
+                return dict(local=f'2027-01-01T{h}:00', zone='Asia/Shanghai')
+            data['placement'] = dict(kind='timed', start=at(hour), end=at(14), availability='busy')
+            rt.request('timeEditorSave', dict(cursor=cursor, eventId='work', operation=op,
+                                              draft=data, convertLegacy=True))
+            return rt.plans['work']
+
+        with self.runtime(lambda t:self.sent.append(t) or accepted) as rt:
+            event = Event('work','Synthetic','2027-01-01T10:00',reminder=60)
+            rt.apply({'work':Aggregate(asdict(event),None)}, operation='seed-work',
+                     cursor=rt.request('subscribe', {})['cursor'])
+            original = rt.plans['work']
+            first = save(rt, 'convert-a', 11)
+            self.assertEqual(rt.reminder_tick(first.instant), (first.key,))
+            for method, op in [('timeUndo','back'),('timeRedo','forward'),('timeUndo','back-again')]:
+                rt.request(method,dict(cursor=rt.request('subscribe', {})['cursor'],
+                                       target='convert-a',operation=op))
+                # First Undo restores the still-unclaimed 09:00 reminder,
+                # a separate trigger inside the 24-hour catch-up window.
+                self.assertEqual(rt.reminder_tick(first.instant), (original.key,) if op=='back' else ())
+            second = save(rt, 'convert-b', 11)
+            self.assertNotEqual(first.block_id, second.block_id)
+            self.assertEqual(first.key, second.key)
+        with self.runtime() as rt:
+            self.assertFalse(rt.reminder_tick(first.instant))
+            self.assertEqual([t.key for t in self.sent], [first.key, original.key])
+            self.assertEqual(rt.snapshot['ledger']['deliveries'][first.key]['status'],
+                             'accepted' if accepted else 'unknown')
+            rt.request('timeEditorSave', dict(cursor=rt.request('subscribe', {})['cursor'],
+                eventId='work', operation='move', draft=dict(title='Synthetic', priority='general',
+                placement=dict(kind='timed', availability='busy',
+                    start=dict(local='2027-01-01T12:00',zone='Asia/Shanghai'),
+                    end=dict(local='2027-01-01T14:00',zone='Asia/Shanghai')),
+                deadline=dict(mode='none'), estimateMinutes=None)))
+            moved = rt.plans['work']
+            self.assertNotEqual(first.key, moved.key)
+            self.assertEqual(rt.reminder_tick(moved.instant), (moved.key,))
+
+    def test_reconversion_accepted(self):
+        self.check_reconversion(True)
+
+    def test_reconversion_unknown(self):
+        self.check_reconversion(False)
 
     def test_conversion_rollback_and_history(self):
         with self.runtime() as rt:
