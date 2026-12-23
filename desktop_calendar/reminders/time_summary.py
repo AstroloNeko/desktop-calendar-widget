@@ -2,18 +2,25 @@
 from datetime import time
 from types import SimpleNamespace
 
-from ..time_contract import _check, _day
+from ..time_contract import TimeContractError, _check, _day
 from .reminder_engine import ReminderEngine, CONFIG_KEY, STATE_KEY
+from .notification_dispatch import InvalidBriefClock
 from .notification_model import BRIEF_CLOCKS, brief_settings
 from .time_brief import build_time_brief, to_preview_dict
 from .time_plans import _wall
 
 
-def scheduled(source, day, slot, zone, prefs, private):
+def scheduled(source, day, slot, zone, prefs, private, *, delivery=False):
     _check(isinstance(slot,str) and slot in BRIEF_CLOCKS, 'invalid_brief_slot')
     config = brief_settings(prefs)
     clock = time.fromisoformat(config[BRIEF_CLOCKS[slot]])
-    moment = _wall(_day(day),clock,zone)
+    try:
+        moment = _wall(_day(day),clock,zone)
+    except TimeContractError as error:
+        reason = {"nonexistent_time": "不存在", "ambiguous_time": "重复"}.get(str(error))
+        if not delivery or reason is None:
+            raise
+        raise InvalidBriefClock(f"时区切换导致简报时刻{reason}，请核对简报时间") from error
     return build_time_brief(source,moment.instant,zone,config,slot=slot,private=private)
 
 
@@ -47,7 +54,8 @@ class BriefOwner(ReminderEngine):
         self.delivery.time_brief = self.build
 
     def build(self, at, prefs, slot, private):
-        return scheduled(self.runtime.snapshot,at.date().isoformat(),slot,self.runtime.zone_id,prefs,private)
+        return scheduled(self.runtime.snapshot,at.date().isoformat(),slot,self.runtime.zone_id,prefs,private,
+                         delivery=True)
 
     def _state_raw(self):
         snap = self.runtime.snapshot

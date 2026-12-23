@@ -29,6 +29,10 @@ def read_time(value, fallback):
         return fallback
 
 
+class InvalidBriefClock(ValueError):
+    """Only the configured slot clock failed, before any delivery claim."""
+
+
 class DeliveryQueue:
     def __init__(self, engine, qq):
         self.engine, self.qq = engine, qq
@@ -376,7 +380,13 @@ class DeliveryQueue:
                 progress = None
                 summary = None
                 if is_brief and self.time_brief:
-                    summary = self.time_brief(read_time(record["when"],now),brief,slot,private)
+                    try:
+                        summary = self.time_brief(read_time(record["when"],now),brief,slot,private)
+                    except InvalidBriefClock as error:
+                        record, entry = mutable_batch()
+                        entry.update(status="cancelled", reason=str(error))
+                        changed = True
+                        continue
                 if summary is not None:
                     has_content = summary.has_content
                     items = ()

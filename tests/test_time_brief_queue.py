@@ -1,6 +1,6 @@
 import unittest
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 
 import test_time_runtime as fixture
@@ -11,6 +11,52 @@ from desktop_storage_startup import StartupOptions
 
 class BriefQueueTests(unittest.TestCase):
     setUp = fixture.RuntimeTests.setUp
+
+    def test_invalid_dst_slot_does_not_block_event_or_other_briefs(self):
+        for day, clock, event_time, reason in (
+            ("2027-03-14", "02:30", "03:15", "不存在"),
+            ("2027-11-07", "01:30", "02:15", "重复"),
+        ):
+            with self.subTest(day=day):
+                root = self.root.parent / day
+                manager = fixture.StorageLifecycle(root, isolated=True)
+                with manager.lease():
+                    state = manager._initialize_desktop()
+                    store = fixture.Store(root / state["database"])
+                    with closing(store.repository):
+                        store.upsert(fixture.Event("x", "Synthetic", day+"T"+event_time, reminder=0))
+                        store.repository.write_reminder_preference("native_reminders", dict(
+                            enabled=True, windows=True, brief=dict(
+                                enabled=True, time=clock, evening_enabled=True, send_empty=True)))
+                now = datetime.fromisoformat(day+"T07:15:00+00:00")
+                sent, backend = [], Mock()
+                for minutes in (0, 2, 180):
+                    with TimeRuntime.open(StartupOptions(root), lambda _: True, zone="America/New_York",
+                                          notify=self.changes.append, brief_backend=backend,
+                                          submit=lambda t: sent.append(t.event_id) or True) as rt:
+                        rt.reminder_tick(now + timedelta(minutes=minutes))
+                        self.assertEqual(sent, ["x"])
+                        backend.send.assert_not_called()
+                        morning, = [b for b in rt.snapshot["ledger"]["batches"].values()
+                                    if b.get("brief_slot") == "morning"]
+                        entry = morning["channels"]["windows"]
+                        self.assertEqual((entry["status"], entry["attempts"]), ("cancelled", 0))
+                        self.assertIn(reason, entry["reason"])
+                        if minutes == 180:
+                            rt.reminder_tick(now + timedelta(hours=16))
+                            backend.send.assert_called_once()
+                            self.assertEqual(backend.send.call_args.args[0].brief_slot, "evening")
+                            self.assertEqual(sent, ["x"])
+
+    def test_other_clock_errors_propagate(self):
+        from desktop_calendar.time_contract import TimeContractError
+        self.configure()
+        with TimeRuntime.open(StartupOptions(self.root), lambda _: True, zone="Asia/Shanghai",
+                              notify=self.changes.append, brief_backend=Mock()) as rt:
+            with patch("desktop_calendar.reminders.time_summary._wall",
+                       side_effect=TimeContractError("timezone_data_unavailable")):
+                with self.assertRaisesRegex(TimeContractError, "timezone_data_unavailable"):
+                    rt.reminder_tick(datetime(2027, 1, 1, tzinfo=timezone.utc))
 
     def configure(self):
         manager = fixture.StorageLifecycle(self.root, isolated=True)
