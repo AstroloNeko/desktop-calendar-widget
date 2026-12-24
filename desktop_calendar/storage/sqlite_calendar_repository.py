@@ -417,10 +417,14 @@ class SqliteCalendarRepository(StoreRepositoryModel):
         return RepositoryCommit(True,self._loaded,operation_id)
 
     def _sync_records(self, db, table, items, calendar_id, revision, *, preserve_order=False):
-        columns = tuple(COLUMNS[table])
         # Safe only after the transaction has matched the Store's loaded revision.
         # Avoid scanning/deserializing every database row for one object edit.
         previous = self.legacy_store.sorted_categories() if table == 'categories' else getattr(self.legacy_store,table)
+        return self._sync_rows(db, table, previous, items, calendar_id, revision, preserve_order=preserve_order)
+
+    @staticmethod
+    def _sync_rows(db, table, previous, items, calendar_id, revision, *, preserve_order=False):
+        columns = tuple(COLUMNS[table])
         old = {item.id:(order,item) for order,item in enumerate(previous)}
         ids = {item.id for item in items}
         changed = False

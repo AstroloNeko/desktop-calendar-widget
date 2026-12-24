@@ -5,7 +5,7 @@ No activation, file creation, model call or external authorization happens here.
 """
 from contextlib import contextmanager, closing
 from copy import deepcopy
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import hashlib
 import json
 import os
@@ -34,6 +34,13 @@ class TimeRevision(SnapshotToken):
 class _Command:
     operation: str
     before: dict
+    after: dict
+
+
+@dataclass(frozen=True)
+class _RoutineCommand:
+    operation: str
+    before: dict | None
     after: dict
 
 
@@ -346,6 +353,72 @@ class TimeRepository:
         require(_day(start) <= _day(end) and status in DATE_STATUSES, 'invalid_date_status')
         return self._execute('day_status', operation_id, expected_revision, None, (start, end, status))
 
+    def save_routine(self, item, *, expected_revision, operation_id):
+        return self._execute('routine',operation_id,expected_revision,None,asdict(item))
+
+    def _stage_routine(self, db, generation, op, candidate, history, undo):
+        rows = SqliteCalendarRepository._document(None,db,include_events=False)['routines']
+        identifier = history.after['id'] if history else candidate['id']
+        index = next((i for i,r in enumerate(rows) if r['id']==identifier),len(rows))
+        current = rows[index] if index<len(rows) else None
+        if history:
+            expected, candidate = (history.after,history.before) if undo else (history.before,history.after)
+            _match(current==expected,'routine_history_conflict')
+        if candidate is None:
+            _match(not current['habit_done'] and not current['completed_on'],'routine_has_completions')
+            rows.pop(index)
+        else:
+            rows[index:index+1] = [candidate]
+        changed, _ = self._stage_auxiliary(db,generation,'routines',rows)
+        return changed, history or _RoutineCommand(op,current,candidate)
+
+    def apply_auxiliary(self, table, items, *, expected_revision, operation_id):
+        require(table in ('categories','routines'), 'invalid_auxiliary_table')
+        rows = [asdict(item) for item in items]
+        return self._execute('auxiliary', operation_id, expected_revision, None, (table, rows))
+
+    def _stage_auxiliary(self, db, generation, table, rows):
+        from .time_backup import validate_contents
+        model = RoutineItem if table == 'routines' else EventCategory
+        raw = SqliteCalendarRepository._document(None,db,include_events=False)
+        previous = [model.from_dict(row.copy()) for row in raw[table]]
+        items = [model.from_dict(row.copy()) for row in rows]
+        require([asdict(x) for x in items] == rows and len({x.id for x in items}) == len(items),
+                'invalid_auxiliary_rows')
+        if items == previous:
+            return False, []
+        # Unlink removed categories before FK deletion. Update inherited colors
+        # after the new palette is visible, retaining block identities and rules.
+        ctx = Context(db)
+        expected = ctx.read()
+        updates = {}
+        if table == 'categories':
+            colors = {c.id:c.color for c in items}
+            for key, stored in expected.items():
+                fields = stored.value.fields
+                cid = fields['category_id']
+                if cid is None:
+                    continue
+                if cid not in colors:
+                    fields = dict(fields, category_id=None, color_mode='override')
+                elif fields['color_mode']=='inherit' and fields['color']!=colors[cid]:
+                    fields = dict(fields, color=colors[cid])
+                else:
+                    continue
+                new = replace(stored, value=replace(stored.value, fields=fields))
+                updates[key] = new
+                if cid not in colors:
+                    ctx.write(self._calendar,key,stored,new,generation)
+        SqliteCalendarRepository._sync_rows(db,table,previous,items,self._calendar,generation,preserve_order=True)
+        check = Context(db)
+        for key, new in updates.items():
+            if new.value.fields['category_id'] is not None:
+                check.write(self._calendar,key,expected[key],new,generation)
+        raw[table] = rows
+        records, auxiliary = validate_contents(db)
+        _match(records == {**expected, **updates} and auxiliary == raw, 'auxiliary_mismatch')
+        return True, sorted(updates)
+
     def _stage_days(self, db, start, end, status):
         from datetime import date, timedelta
         from ..time_projection import DayPolicy, decode_item
@@ -388,11 +461,8 @@ class TimeRepository:
     def redo(self, *, expected_revision, operation_id, expected_operation):
         return self._execute('redo',operation_id,expected_revision,None,expected_operation)
 
-    def _prepare(self, db, ctx, action, changes, target, generation):
+    def _prepare(self, db, ctx, action, changes, target, command):
         if action!='apply':
-            stack = self._undo if action=='undo' else self._redo
-            _match(self._head==generation and stack and stack[-1].operation==target,'history_conflict')
-            command = stack[-1]
             before, after = command.before,command.after
             if action=='undo':
                 before, after = after,before
@@ -450,12 +520,23 @@ class TimeRepository:
                 historical = self._revision(previous['committed_revision'])
                 return RepositoryCommit(bool(previous['changed']),historical,op,True)
             _match(actual==token,'stale_revision')
-            if action == 'day_status':
+            history = None
+            if action in ('undo','redo'):
+                stack = self._undo if action=='undo' else self._redo
+                _match(self._head==actual.generation and stack and stack[-1].operation==target,'history_conflict')
+                history = stack[-1]
+            if action == 'routine' or isinstance(history,_RoutineCommand):
+                changed, command = self._stage_routine(db,actual.generation+1,op,target,history,action=='undo')
+                affected = dict(events=[],table='routines',routines=[command.after['id']])
+            elif action == 'auxiliary':
+                changed, ids = self._stage_auxiliary(db,actual.generation+1,*target)
+                affected = dict(events=ids, table=target[0])
+            elif action == 'day_status':
                 changed = self._stage_days(db, *target)
                 affected = dict(events=[], dateRange=list(target[:2]))
             else:
                 ctx = Context(db)
-                before,after = self._prepare(db,ctx,action,changes,target,actual.generation)
+                before,after = self._prepare(db,ctx,action,changes,target,history)
                 if action=='apply' and target:
                     self._link_reminders(db, ctx, before, after, target)
                 for key,item in after.items():
@@ -488,12 +569,12 @@ class TimeRepository:
                 except Exception as exc:
                     raise MutationUncertainError('receipt_review_required') from exc
                 self._uncertain = False
-            if changed and action != 'day_status':
+            if changed and action not in ('day_status','auxiliary'):
                 if self._head!=actual.generation:
                     self._undo.clear()
                     self._redo.clear()
-                if action=='apply':
-                    self._undo.append(_Command(op,before,after))
+                if action in ('apply','routine'):
+                    self._undo.append(command if action=='routine' else _Command(op,before,after))
                     del self._undo[:-100]
                     self._redo.clear()
                 elif action=='undo':

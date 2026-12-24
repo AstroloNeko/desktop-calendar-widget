@@ -1,8 +1,10 @@
 """Read adapters for the desktop clients of the isolated time owner."""
 from copy import deepcopy
 import json
+from uuid import uuid4
+from . import bridge_editor
 import re
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from time import perf_counter
@@ -30,8 +32,125 @@ class QuickContext(DayPolicy):
     sorted_categories = Store.sorted_categories
 
 
+class EditorDraft(QuickContext):
+    """Detached Store rule context. Only the owner can publish the result."""
+    routine_planned_on = Store.routine_planned_on
+    persist_routine = Store.persist_routine
+
+    def __init__(self, snapshot):
+        super().__init__(snapshot)
+        self.routines = list(snapshot['routines'])
+        self.settings = {}
+        self.notified = set()
+        self.events = []  # Repository handles both legacy and native references.
+        self.changed = False
+
+    def _commit_fields(self, *, operation_id, categories=None, routines=None, **unused):
+        # Notification claims are durable and never cleared by editor changes.
+        if categories is not None:
+            self.changed = categories != self.categories
+            self.categories = categories
+        if routines is not None:
+            self.changed = routines != self.routines
+            self.routines = routines
+
+    _publish_event_references = Store._publish_event_references
+
+    def upsert_category(self, item, **options):
+        Store.upsert_category(self,item,**options)
+        return self
+
+    def delete_category(self, identifier, **options):
+        Store.delete_category(self,identifier,**options)
+        return self
+
+    def upsert_routine(self, item, **options):
+        self.persist_routine(Store.prepare_routine(self,item),**options)
+        return self
+
+    def delete_routine(self, identifier, **options):
+        Store.delete_routine(self,identifier,**options)
+        return self
+
+    def set_routine_completed(self, identifier, day, done, **options):
+        # The Store method updates references after saving. Isolate that row.
+        self.routines = [deepcopy(r) if r.id == identifier else r for r in self.routines]
+        Store.set_routine_completed(self,identifier,day,done,**options)
+        return self
+
+
+def _shift(record, days):
+    delta = timedelta(days=days)
+    if record.timing is None:
+        due = record.fields['due']
+        start = _day(due[:10]) + delta
+        _day(str(start))
+        return replace(record,fields=dict(record.fields,due=str(start)+due[10:]))
+    timing = deepcopy(record.timing)
+    anchor = timing['anchor'] or {}
+    _check(anchor or timing['blocks'], 'fixed_deadline_only')
+    for name in ('date','startDate','endDate','endDateExclusive'):
+        if name in anchor:
+            anchor[name] = str(_day(anchor[name],exclusive=name=='endDateExclusive') + delta)
+    moments = [anchor[k] for k in ('at','startAt') if k in anchor]
+    moments.extend(b[k] for b in timing['blocks'] for k in ('start','end'))
+    for m in moments:
+        m['local'] = (datetime.fromisoformat(m['local'])+delta).isoformat(timespec='minutes')
+        m.pop('fold',None)  # Ambiguous destinations need an explicit editor choice.
+    return replace(record,timing=timing)
+
+
+def _bulk(owner, cursor, key, identifier, data):
+    _check(type(data) is dict, 'invalid_payload')
+    action = data.get('action')
+    options = {'complete':('done',),'category':('category_id',),'shift':('days',),'delete':()}
+    _check(type(action) is str and action in options,'unsupported_bulk')
+    _shape(data, ('action','ids',*options[action]))
+    ids = data['ids']
+    _check(type(ids) is list and ids and all(type(i) is str and i in owner.records for i in ids)
+           and len(set(ids))==len(ids) and (identifier=='new' or ids==[identifier]),'unsupported_bulk')
+    if action=='complete':
+        _check(type(data['done']) is bool,'invalid_completion')
+    elif action=='category':
+        cid = data['category_id']
+        category = QuickContext(owner.snapshot).category_by_id(cid)
+        _check(cid is None or category is not None and category.id==cid,'missing_category')
+    elif action=='shift':
+        _check(type(data['days']) is int and abs(data['days'])<=365000,'invalid_shift')
+    changes = {}
+    for i in ids:
+        old = owner.records[i]
+        fields = old.fields
+        if action!='category':
+            _check(not fields['snooze_until'] and i not in owner.snapshot['ledger'].get('snoozes',{}),
+                   'snooze_review_required')
+        if action=='complete':
+            value = replace(old,fields=dict(fields,done=data['done']))
+        elif action=='category':
+            updated = dict(fields,category_id=cid)
+            if fields['color_mode']=='inherit':
+                if category:
+                    updated['color'] = category.color
+                else:
+                    updated['color_mode'] = 'override'
+            value = replace(old,fields=updated)
+        elif action=='shift':
+            value = _shift(old,data['days']) if data['days'] else old
+            from .reminders.time_plans import plan
+            item, legacy = decode_item(value,owner.policy)
+            plan(item,legacy,owner.policy,owner.snapshot,owner.zone_id)
+        else:
+            value = None
+        changes[i] = value
+    return owner._commit('apply_changes',key,cursor,changes)
+
+
 def command(owner, cursor, method, p):
     _check(not owner.snapshot['series'], 'series_read_only')
+    if method == 'editorRead':
+        _shape(p, ('kind','id','date','page'))
+        _check(p['kind']!='event' or p['id']=='new','use_time_editor')
+        return dict(cursor=cursor, **bridge_editor.read(EditorDraft(owner.snapshot),p,_day(p['date'])))
     operation = p.get('operation')
     _check(type(operation) is str and re.fullmatch(r'[a-zA-Z0-9_-]{8,64}',operation),'invalid_operation')
     key = 'bridge:' + cursor['epoch'] + ':' + operation
@@ -63,9 +182,20 @@ def command(owner, cursor, method, p):
     _shape(p, ('cursor','operation','id','payload'))
     _check(type(p['payload']) is str and len(p['payload'])<=65536,'invalid_payload')
     data = json.loads(p['payload'])
-    _shape(data, ('action','ids','done'))
-    _check(data['action']=='complete' and data['ids']==[p['id']], 'unsupported_bulk')
-    return owner._request('timePatch',dict(cursor=cursor,operation=key,eventId=p['id'],fields=dict(done=data['done'])))
+    identifier = p['id']
+    _check(type(identifier) is str and identifier.strip(),'invalid_id')
+    if method == 'bulkEvents':
+        return _bulk(owner,cursor,key,identifier,data)
+    _check(method in bridge_editor.AUXILIARY and type(data) is dict,'invalid_payload')
+    draft = EditorDraft(owner.snapshot)
+    target = uuid4().hex if identifier=='new' else identifier
+    result = bridge_editor.auxiliary(draft,draft,method,identifier,data,target,key)
+    table = 'categories' if method.endswith('Category') else 'routines'
+    if method == 'saveRoutine':
+        commit = owner._commit('save_routine',key,cursor,bridge_editor.routine(draft,target))
+    else:
+        commit = owner._commit('apply_auxiliary',key,cursor,table,getattr(draft,table))
+    return {**result, **commit}
 
 
 class DesktopViews:

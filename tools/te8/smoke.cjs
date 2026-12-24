@@ -115,4 +115,25 @@ module.exports=async (windows,panel)=>{
   for(let i=0;i<40&&(await status()).status!=='normal';i++)await wait(100)
   assert.equal((await status()).status,'normal')
   console.log('TE8 Settings leave marker/reset, Compact read and history boundary OK')
+  const editor=(kind,id='new')=>call(compact,'bridge.editorRead',{kind,id,date:day,page:'0'})
+  const change=async(method,id,data)=>call(global,'bridge.'+method,{id,payload:JSON.stringify(data),
+    cursor:(await status()).cursor,operation:'te8-c1-'+method})
+  const habit=await change('saveRoutine','new',{...(await editor('routine')).values,
+    title:'C1 Reading',frequency:'daily',workdays_only:false})
+  assert((await editor('routines')).rows.some(r=>r.id===habit.id))
+  await change('completeRoutine',habit.id,{day,done:true})
+  assert.deepEqual((await editor('completions',habit.id)).days,[day])
+  const category=await change('saveCategory','new',{name:'C1 Lab',color:'#123456'})
+  assert((await editor('event')).categories.some(c=>c.id===category.id))
+  const batch=await change('bulkEvents','new',{action:'category',ids:[saved.eventId,legacy.eventId],category_id:category.id})
+  assert.equal(batch.changed,true)
+  await change('deleteCategory',category.id,{})
+  await change('deleteRoutine',habit.id,{})
+  assert(!(await editor('categories')).rows.some(r=>r.id===category.id))
+  assert(!(await editor('routines')).rows.some(r=>r.id===habit.id))
+  await call(compact,'bridge.create',{date:day,title:'C1 final',cursor:(await status()).cursor,operation:'te8-final-create'})
+  await visible('C1 final')
+  await until('document.querySelectorAll(".tg-day").length===7 && !document.body.innerText.includes("时间表暂不可用")')
+  console.log('TE8 C1 habit, category and batch across both windows OK')
+
 }

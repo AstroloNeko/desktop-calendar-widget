@@ -108,7 +108,43 @@ def command(runtime, method, p, key=None):
         if current and current.done != candidate.done:
             candidate.snooze_until = None
         preview = service.preview_upsert(candidate, reminder_rule=rule)
-    elif method == 'saveRoutine':
+    elif method in AUXILIARY:
+        return auxiliary(store, mutations, method, identifier, data, target, key)
+    elif method == 'bulkEvents':
+        action = data.get('action')
+        option = {'delete':(), 'shift':('days',), 'category':('category_id',), 'complete':('done',)}.get(action)
+        if option is None:
+            raise ValueError('批量操作无效')
+        shape(data, ('ids','action',*option))
+        ids = data['ids']
+        if not isinstance(ids,list) or not ids or not all(isinstance(i,str) and 0<len(i)<=200 for i in ids):
+            raise ValueError('请选择有效事项')
+        if action == 'complete' and type(data['done']) is not bool:
+            raise ValueError('完成状态无效')
+        preview = service.preview_bulk(ids,action,**{k:data[k] for k in option})
+    elif method in ('previewSchedule','commitSchedule'):
+        shape(data, ('anchor','target','edge'))
+        drag = ScheduleDrag(runtime._history, identifier, data['edge'], date.fromisoformat(data['anchor']), (0,0))
+        drag.update(date.fromisoformat(data['target']), (6,0))
+        if drag.error:
+            raise ValueError(drag.error)
+        preview = drag.finish()
+        if method == 'previewSchedule' or preview is None:
+            return dict(changed=preview is not None)
+    else:
+        raise ValueError('未知操作')
+    result = service.commit(preview, operation_id=key)
+    if result.changed:
+        runtime._event_changed(result.change)
+    return dict(ids=list(result.event_ids), changed=result.changed)
+
+
+AUXILIARY = ('saveRoutine','saveCategory','deleteCategory','deleteRoutine','completeRoutine')
+
+
+def auxiliary(store, mutations, method, identifier, data, target, key):
+    new = identifier == 'new'
+    if method == 'saveRoutine':
         shape(data, ROUTINE)
         if not isinstance(data['title'], str) or not data['title'].strip() or data['kind'] not in ('habit','todo'):
             raise ValueError('习惯名称或类型无效')
@@ -145,30 +181,3 @@ def command(runtime, method, p, key=None):
             remove = mutations.delete_category if method == 'deleteCategory' else mutations.delete_routine
             result = remove(identifier, operation_id=key)
         return dict(changed=result.changed)
-    elif method == 'bulkEvents':
-        action = data.get('action')
-        option = {'delete':(), 'shift':('days',), 'category':('category_id',), 'complete':('done',)}.get(action)
-        if option is None:
-            raise ValueError('批量操作无效')
-        shape(data, ('ids','action',*option))
-        ids = data['ids']
-        if not isinstance(ids,list) or not ids or not all(isinstance(i,str) and 0<len(i)<=200 for i in ids):
-            raise ValueError('请选择有效事项')
-        if action == 'complete' and type(data['done']) is not bool:
-            raise ValueError('完成状态无效')
-        preview = service.preview_bulk(ids,action,**{k:data[k] for k in option})
-    elif method in ('previewSchedule','commitSchedule'):
-        shape(data, ('anchor','target','edge'))
-        drag = ScheduleDrag(runtime._history, identifier, data['edge'], date.fromisoformat(data['anchor']), (0,0))
-        drag.update(date.fromisoformat(data['target']), (6,0))
-        if drag.error:
-            raise ValueError(drag.error)
-        preview = drag.finish()
-        if method == 'previewSchedule' or preview is None:
-            return dict(changed=preview is not None)
-    else:
-        raise ValueError('未知操作')
-    result = service.commit(preview, operation_id=key)
-    if result.changed:
-        runtime._event_changed(result.change)
-    return dict(ids=list(result.event_ids), changed=result.changed)

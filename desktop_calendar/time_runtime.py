@@ -138,7 +138,8 @@ class TimeRuntime:
         if method == 'weatherState':
             _shape(params, ())
             return dict(version=cursor['session'],enabled=False,city='',retryAfter=0,visible=False,status='disabled')
-        if method in ('create','bulkEvents','undo','redo','receipt'):
+        from .bridge_editor import AUXILIARY
+        if method in AUXILIARY or method in ('editorRead','create','bulkEvents','undo','redo','receipt'):
             from .time_desktop import command
             return command(self,cursor,method,params)
         if method == 'subscribe':
@@ -291,13 +292,13 @@ class TimeRuntime:
         if result.changed and not result.replayed:
             prior_snapshot, self.snapshot = self.snapshot, None
             self.sequence += 1
-            if action == 'set_day_status':
-                # A change can move a workday deadline beyond the edited range.
+            affected = json.loads(self.repo.receipt(operation)['affected_ids'])
+            if 'table' in affected or 'dateRange' in affected:
+                # Auxiliary writes can change multiple projections, even without event IDs.
                 self._refresh()
                 ids, first, last = [], None, None
             else:
-                receipt = self.repo.receipt(operation)
-                ids = json.loads(receipt['affected_ids'])['events']
+                ids = affected['events']
                 self._refresh(ids, prior_snapshot, result.revision)
                 first, last = _bounds([rows.get(k) for k in ids for rows in (previous, self.records)],
                                       self.policy, self.zone)
