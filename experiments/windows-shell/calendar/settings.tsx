@@ -1,5 +1,6 @@
 import {SelectionSlide} from './selection-slide'
-import {useEffect,useRef,useState,type ComponentType} from 'react'
+import {motionMs} from './motion'
+import {useEffect,useLayoutEffect,useRef,useState,type ComponentType} from 'react'
 import {
   normalizeAppearanceMode,
   normalizeCompactDensity,
@@ -322,8 +323,39 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const [pendingFileAction,setPendingFileAction]=useState<'restore'|'import'|null>(null)
   const [formNonce,setFormNonce]=useState(0)
   const box=useRef<HTMLDialogElement>(null),active=useRef(false),locked=useRef(false)
+  const settingsBodyRef=useRef<HTMLDivElement>(null)
+  const prevTabRef=useRef(tab)
   const bindDetailsRef=useRef<HTMLDetailsElement>(null)
   const dateReqRef=useRef(0)
+
+  useLayoutEffect(()=>{
+    const prev=prevTabRef.current
+    prevTabRef.current=tab
+    if(prev===tab||!state||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+    const body=settingsBodyRef.current
+    if(!body)return
+    const targets=Array.from(body.children).filter((el):el is HTMLElement=>
+      el instanceof HTMLElement&&!el.hidden&&!el.classList.contains('settings-page-head')&&Boolean(el.animate))
+    if(!targets.length)return
+    const style=getComputedStyle(body)
+    const duration=motionMs(style.getPropertyValue('--motion-surface'))
+    const easing=style.getPropertyValue('--motion-soft').trim()
+    const shift=parseFloat(style.getPropertyValue('--motion-shift'))||0
+    if(!duration||!easing)return
+    const fadeDur=motionMs(style.getPropertyValue('--dur-normal'))||130
+    const anims:Animation[]=[]
+    for(const el of targets){
+      anims.push(el.animate([{translate:`0px ${shift}px`},{translate:'0px 0px'}],{duration,easing}))
+      anims.push(el.animate([{opacity:0.55},{opacity:1}],{duration:fadeDur,easing:'ease-out'}))
+    }
+    const stop=()=>{
+      document.removeEventListener('visibilitychange',stop)
+      for(const a of anims)a.cancel()
+    }
+    document.addEventListener('visibilitychange',stop)
+    anims[0].onfinish=stop
+    return stop
+  },[tab,Boolean(state)])
 
   useEffect(()=>{
     setStartDate(date)
@@ -559,7 +591,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
             >
               <div className="settings-scroll">
                 <fieldset className="settings-fieldset" disabled={busy}>
-                  <div className="settings-body">
+                  <div className="settings-body" ref={settingsBodyRef}>
                     <div className="settings-page-head">
                       <div className="settings-page-head-text" key={tab}>
                         <h3>{meta.title}</h3>

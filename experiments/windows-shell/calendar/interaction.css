@@ -13,10 +13,12 @@
 
   /* Native transitions reverse from the current sample, including during rapid taps. */
   :root :is(.compact,.workspace,.settings-center,.agent-chat,.event-editor,.command-palette)
-  :is(button,summary):is(.icon-btn,.hdr-btn,.nav-icon-btn,.today-btn,.nav-today-btn,
-    .hero-today-btn,.btn-primary,.btn-primary-sm,.btn-secondary,.btn-quiet,.btn-quiet-sm,
-    .dialog-close,.quick-submit,.btn-accent-icon,.view-tab,.agenda-tab,.settings-nav-item,
-    .dock-settings,.dock-search,.palette-tab,.agent-btn-primary,.agent-prompt-chip,.agent-tool-btn) {
+  :is(button,summary):is(.icon-btn,.hdr-btn,.hdr-icon-btn,.win-icon-btn,.nav-icon-btn,.today-btn,.nav-today-btn,
+    .hero-today-btn,.hero-ddl-pill,.btn-primary,.btn-primary-sm,.btn-secondary,.btn-quiet,.btn-quiet-sm,
+    .dialog-close,.quick-submit,.quick-ddl-toggle,.quick-opts-btn,.btn-accent-icon,.view-tab,.agenda-tab,
+    .agenda-full-add,.habit-chip,.settings-nav-item,.dock-settings,.dock-search,.dock-link,.cmd-search-btn,
+    .memo-new-btn,.memo-back-btn,.memo-save-btn,.memo-empty-btn,.palette-tab,.agent-btn-primary,
+    .agent-btn-danger,.agent-btn-quiet,.agent-send-btn,.agent-prompt-chip,.agent-tool-btn) {
     transition: scale var(--motion-release) var(--motion-soft),
       color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard),
       border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
@@ -32,12 +34,12 @@
   }
 
   /* Mounted surfaces start at the trigger. Removal and native close are never delayed. */
-  :is(.window-menu-panel,.record-menu,.quick-add-popover,.memo-narrow-popover,
-      .cat-dropdown-pop,.weather-setup-panel) {
+  :is(details[open] > .window-menu-panel,.record-menu,.quick-add-popover,.memo-narrow-popover,
+      details[open] > .cat-dropdown-pop,.weather-setup-panel) {
     transform-origin: top left;
     animation: ie-pop var(--motion-surface) var(--motion-soft), ie-fade var(--dur-normal) var(--ease-enter);
   }
-  .window-menu .window-menu-panel, .memo-narrow-popover { transform-origin: top right }
+  .window-menu > .window-menu-panel, .memo-narrow-popover { transform-origin: top right }
   .quick-add-popover { transform-origin: bottom right; --pop-offset: var(--motion-shift) }
 
   dialog[open]:is(.event-editor,.command-palette,.settings-center) {
@@ -50,6 +52,19 @@
   .settings-center .settings-page-head-text,
   .compact .system-footer, .workspace .statusbar-alert, .workspace .batch-bar, .memo-banner, .agent-feedback {
     animation: ie-rise var(--motion-surface) var(--motion-soft), ie-fade var(--dur-normal) var(--ease-enter);
+  }
+  .settings-center .bento-details[open] > :not(summary),
+  .compact .deadlines-regular[open] .deadlines-list,
+  .agent-chat :is(.agent-clear-bar,.agent-candidates,.agent-card,.agent-receipt-row,.agent-alert) {
+    animation: ie-rise var(--dur-panel) var(--ease-enter), ie-fade var(--dur-normal) var(--ease-enter);
+  }
+  .workspace .memo-confirm-bar,
+  :is(.compact,.workspace) .weather-capsule {
+    animation: ie-fade var(--dur-normal) var(--ease-enter);
+  }
+  .quick-add-segmented > button:active:not(:disabled) {
+    scale: var(--motion-pop);
+    transition-duration: var(--dur-fast);
   }
   :is(.compact,.workspace) .agenda-empty {
     animation: ie-rise var(--motion-surface) var(--motion-soft), ie-fade var(--dur-normal) var(--ease-enter);
@@ -170,7 +185,7 @@
     --page-duration: var(--motion-surface);
     --panel-offset: 100% 0;
   }
-  :root:is([data-scene=back],[data-scene=to-day],[data-scene=month-prev]) { --page-offset: -100% }
+  :root:is([data-scene=back],[data-scene=to-day],[data-scene=month-prev],[data-scene=title-prev]) { --page-offset: -100% }
   :root[data-scene]::view-transition { pointer-events: none }
   /* The slider first reaches its target at ~24% of the spring. Keep the
      symmetric path for reversals and let only the marker rebound. */
@@ -184,7 +199,7 @@
     view-transition-name: pages;
   }
   :root[data-scene^="month-"] .workspace .grid > label { view-transition-name: match-element }
-  :root[data-scene^="month-"] :is(.compact .header-left,.workspace .month-trigger-btn) h1 {
+  :root:is([data-scene^="month-"],[data-scene^="title-"]) :is(.compact .header-left,.workspace .month-trigger-btn) h1 {
     view-transition-name: month-title;
   }
   :root::view-transition-image-pair(month-title),

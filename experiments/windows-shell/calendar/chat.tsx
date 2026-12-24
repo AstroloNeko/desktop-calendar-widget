@@ -1,4 +1,5 @@
-import {useEffect,useReducer,useRef,useState} from 'react'
+import {motionMs} from './motion'
+import {useEffect,useLayoutEffect,useReducer,useRef,useState} from 'react'
 import {ChatClient} from './chat-client'
 import './chat.css'
 import {
@@ -53,6 +54,7 @@ export default function Chat(){
   const [text,setText]=useState(''),[clear,askClear]=useState(false)
   const log=useRef<HTMLDivElement>(null)
   const inputRef=useRef<HTMLTextAreaElement>(null)
+  const prevLogRef=useRef({sid:'',page:-1,count:0,lastId:''})
   useEffect(()=>{client.mount();return ()=>client.dispose()},[client])
   const data=client.data, card=data?.card
   useEffect(()=>{
@@ -64,7 +66,43 @@ export default function Chat(){
     }
   },[data?.sid])
   useEffect(()=>{askClear(false)},[data?.sid,data?.version])
-  useEffect(()=>{if(log.current)log.current.scrollTop=log.current.scrollHeight},[data?.sid,data?.page,data?.total,data?.version])
+  useLayoutEffect(()=>{
+    const el=log.current
+    if(!el||!data)return
+    const prev=prevLogRef.current
+    const lastId=data.messages.at(-1)?.message_id??''
+    const appended=prev.sid===data.sid&&prev.page===data.page&&prev.count>0&&data.messages.length>prev.count
+    const delta=Math.min(2,Math.max(0,data.messages.length-prev.count))
+    prevLogRef.current={sid:data.sid,page:data.page,count:data.messages.length,lastId}
+    const move=!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+    if(!appended||!move||typeof el.scrollTo!=='function'){
+      el.scrollTop=el.scrollHeight
+    }else{
+      el.scrollTo({top:el.scrollHeight,behavior:'smooth'})
+    }
+    if(!appended||!move||!delta)return
+    const articles=Array.from(el.querySelectorAll<HTMLElement>('article')).slice(-delta)
+    const style=getComputedStyle(el)
+    const duration=motionMs(style.getPropertyValue('--motion-surface'))
+    const easing=style.getPropertyValue('--motion-soft').trim()
+    const shift=parseFloat(style.getPropertyValue('--motion-shift'))||0
+    if(!duration||!easing)return
+    const fadeDur=motionMs(style.getPropertyValue('--dur-normal'))||130
+    const anims:Animation[]=[]
+    for(const item of articles){
+      if(!item.animate)continue
+      anims.push(item.animate([{translate:`0px ${shift}px`},{translate:'0px 0px'}],{duration,easing}))
+      anims.push(item.animate([{opacity:0.45},{opacity:1}],{duration:fadeDur,easing:'ease-out'}))
+    }
+    if(!anims.length)return
+    const stop=()=>{
+      document.removeEventListener('visibilitychange',stop)
+      for(const a of anims)a.cancel()
+    }
+    document.addEventListener('visibilitychange',stop)
+    anims[0].onfinish=stop
+    return stop
+  },[data?.sid,data?.page,data?.total,data?.version])
 
   async function send(){
     if(data&&text.trim()&&await client.send(text.trim())){

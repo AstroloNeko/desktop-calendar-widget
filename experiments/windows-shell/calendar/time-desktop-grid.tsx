@@ -18,7 +18,10 @@ export default function Interactive({refreshing,...props}:ComponentProps<typeof 
   const bannerSeq=useRef(0)
   const settledRef=useRef<{eventId:string;seq:number}|null>(null)
   const busy=useRef(false)
+  const opSeq=useRef(0)
   const holdNodes=useRef<HTMLElement[]>([])
+  const returnFocusRef=useRef<{eventId?:string;el:HTMLElement|null}|null>(null)
+  const wasEditingRef=useRef(false)
   const clearHold=()=>{
     holdNodes.current.forEach(n=>n.remove())
     holdNodes.current=[]
@@ -34,6 +37,27 @@ export default function Interactive({refreshing,...props}:ComponentProps<typeof 
     },3000)
     return ()=>window.clearTimeout(timer)
   },[banner])
+  useLayoutEffect(()=>{
+    if(editing){
+      wasEditingRef.current=true
+      return
+    }
+    if(!wasEditingRef.current)return
+    wasEditingRef.current=false
+    const pending=returnFocusRef.current
+    returnFocusRef.current=null
+    const scope=host.current
+    if(!scope||!pending)return
+    if(pending.eventId){
+      const cardId=typeof CSS!=='undefined'&&CSS.escape?CSS.escape(pending.eventId):pending.eventId
+      const card=scope.querySelector<HTMLElement>(`.tg-card[data-event="${cardId}"]`)
+      if(card){card.focus({preventScroll:true});return}
+    }
+    if(pending.el?.isConnected&&scope.contains(pending.el)){
+      pending.el.focus({preventScroll:true});return
+    }
+    scope.querySelector<HTMLElement>('.tg-scroll')?.focus({preventScroll:true})
+  },[editing])
   useEffect(()=>{
     if(!host.current||editing||refreshing)return
     let live=true
@@ -41,19 +65,22 @@ export default function Interactive({refreshing,...props}:ComponentProps<typeof 
     const api=window.timeDesktop
     const dispose=gestures(host.current,data,async (proposal,drop)=>{
       if(busy.current||!live){clearHold();return}
+      const op=++opSeq.current
       busy.current=true
+      const activeEl=document.activeElement instanceof HTMLElement?document.activeElement:null
       try{
         const result=await api.grid({...proposal,cursor})
-        if(!live||!equal(result.cursor,cursor))return
+        if(!live||op!==opSeq.current||!equal(result.cursor,cursor))return
         const {draft}=result
         if(!drop||!proposal.target){
           clearHold()
+          returnFocusRef.current={eventId:proposal.target?.eventId,el:activeEl}
           edit({id:proposal.target?.eventId??'new',draft,cursor})
           return
         }
         const eventId=proposal.target.eventId
         const preview=await api.preview!({eventId,cursor,draft})
-        if(!live||!equal(preview.cursor,cursor))return
+        if(!live||op!==opSeq.current||!equal(preview.cursor,cursor))return
         const reply=await submit(api,cursor,eventId,draft,crypto.randomUUID())
         if(reply.result){
           const hasRisk=preview.late||preview.incomplete||preview.conflicts.length>0
@@ -65,10 +92,17 @@ export default function Interactive({refreshing,...props}:ComponentProps<typeof 
           showBanner(reply.message,'danger',false)
         }
       }catch{
-        clearHold()
-        showBanner('请核对最新日程，勿重复提交。','danger',false)
+        if(op===opSeq.current){
+          clearHold()
+          showBanner('请核对最新日程，勿重复提交。','danger',false)
+        }
       }
-      finally{clearHold();busy.current=false}
+      finally{
+        if(op===opSeq.current){
+          clearHold()
+          busy.current=false
+        }
+      }
     },{
       onCreateHold:(bounds,tracks)=>{
         clearHold()
@@ -95,7 +129,7 @@ export default function Interactive({refreshing,...props}:ComponentProps<typeof 
         }
       },
     })
-    return ()=>{live=false;clearHold();dispose()}
+    return ()=>{live=false;opSeq.current++;busy.current=false;clearHold();dispose()}
   },[data,date,single,filters,focus,editing,refreshing])
   useLayoutEffect(()=>{
     const pending=settledRef.current

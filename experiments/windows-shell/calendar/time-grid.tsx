@@ -62,7 +62,8 @@ export function Grid({data,date,today,single,select,filters,focus,interactive,re
   const count=expanded?rail:Math.min(rail,3)
   const height=Math.max(60,...visible.map(d=>d.day.minutes))
   const widths=visible.map(d=>Math.max(single?196:124,...d.cards.map(c=>c.lanes*72)))
-  const tracks='54px '+widths.map(width=>'minmax('+width+'px,1fr)').join(' ')
+  const dayTracks=widths.map(width=>'minmax('+width+'px,1fr)').join(' ')
+  const tracks='54px '+dayTracks
   const morphAnchor=useRef<ColumnRect|null>(null)
   const railHeightRef=useRef(0)
   const scrolledInit=useRef(false)
@@ -86,12 +87,23 @@ export function Grid({data,date,today,single,select,filters,focus,interactive,re
   useLayoutEffect(()=>{
     const host=viewport.current
     if(!host)return
+    let lastWidth=host.clientWidth
     const center=()=>{
       const head=host.querySelector<HTMLElement>('[aria-current="date"]')
-      if(head)host.scrollLeft=Math.max(0,head.offsetLeft+(head.offsetWidth-host.clientWidth)/2)
+      if(!head)return
+      const axis=host.querySelector<HTMLElement>('.tg-axis')?.offsetWidth??54
+      const avail=Math.max(0,host.clientWidth-axis)
+      host.scrollLeft=head.offsetWidth>=avail
+        ? Math.max(0,head.offsetLeft-axis)
+        : Math.max(0,head.offsetLeft-axis+(head.offsetWidth-avail)/2)
     }
     center()
-    const resize=new ResizeObserver(center)
+    const resize=new ResizeObserver(()=>{
+      const nextWidth=host.clientWidth
+      if(nextWidth===lastWidth)return
+      lastWidth=nextWidth
+      center()
+    })
     resize.observe(host)
     return ()=>resize.disconnect()
   },[single,date,data.days[0]?.date,tracks])
@@ -190,9 +202,9 @@ export function Grid({data,date,today,single,select,filters,focus,interactive,re
             {day.minutes!==1440&&<small className="tg-dst">{day.minutes/60} h</small>}
           </button>
         })}
-        <div ref={railRef} className="tg-rail" data-expanded={expanded?'true':undefined} style={{gridTemplateColumns:tracks,gridTemplateRows:'repeat('+count+',26px)'}}>
-          <div className="tg-label">{rail>3?<button type="button" aria-expanded={expanded} onClick={()=>toggleRail(!expanded)}>
-            <span className="tg-rail-btn-label">{expanded?'收起':'全天 ↕'}</span><ChevronDownIcon size={11} className="tg-rail-chevron"/></button>:'全天'}</div>
+        <div className="tg-label" data-expanded={expanded?'true':undefined}>{rail>3?<button type="button" aria-expanded={expanded} onClick={()=>toggleRail(!expanded)}>
+          <span className="tg-rail-btn-label">{expanded?'收起':'全天 ↕'}</span><ChevronDownIcon size={11} className="tg-rail-chevron"/></button>:'全天'}</div>
+        <div ref={railRef} className="tg-rail" data-expanded={expanded?'true':undefined} style={{gridTemplateColumns:dayTracks,gridTemplateRows:'repeat('+count+',26px)'}}>
           {bars.filter(b=>b.row<count).map(({entry:e,deadline,first,last,row,busy})=>{
             const urgent=e.eventType==='urgent'
             const conflicted=busy&&conflicts.anchors.has(key(e))
@@ -200,7 +212,7 @@ export function Grid({data,date,today,single,select,filters,focus,interactive,re
             return <div key={key(e)+':'+first} className="tg-chip" data-busy={busy} data-done={e.done}
               data-urgent={urgent||undefined} data-ddl={deadline>=0||undefined} data-conflict={conflicted||undefined}
               data-span={first!==last?'multi':'single'}
-              style={{...style(e.color),gridColumn:(first+2)+' / '+(last+3),gridRow:row+1}} title={hint} aria-label={hint}>
+              style={{...style(e.color),gridColumn:(first+1)+' / '+(last+2),gridRow:row+1}} title={hint} aria-label={hint}>
               {e.done&&<CheckIcon size={11} className="tg-done-icon"/>}
               {urgent&&<span className="tg-urgent" aria-label="紧急">!</span>}
               <span className="tg-name">{e.floatingTime&&visible.some((d,i)=>i>=first&&i<=last&&d.day.date===e.floatingDate)?e.floatingTime+' ':''}{e.title}</span>
@@ -210,7 +222,7 @@ export function Grid({data,date,today,single,select,filters,focus,interactive,re
           })}
           {!expanded&&rail>count&&visible.map(({day},i)=>{
             const hidden=bars.filter(b=>b.row>=count&&b.first<=i&&i<=b.last).length
-            return hidden>0&&<button type="button" className="tg-more" key={day.date} style={{gridColumn:i+2,gridRow:count+1}}
+            return hidden>0&&<button type="button" className="tg-more" key={day.date} style={{gridColumn:i+1,gridRow:count+1}}
               onClick={()=>toggleRail(true)}>另 {hidden} 项</button>
           })}
         </div>

@@ -1,4 +1,4 @@
-import {memo} from 'react'
+import {memo,useEffect,useRef} from 'react'
 import type {CSSProperties} from 'react'
 import type {Item,Schedule,Week} from './workspace-model'
 import './schedule.css'
@@ -41,11 +41,12 @@ interface Props {
   today?:string
   selected:string
   date:string
+  refreshing?:boolean
   choose:(day:string)=>void
   pick:(item:Item,date:string)=>void
 }
 
-const FlowWeek=memo(function FlowWeek({week,dayLabels,month,today,selected,date,choose,pick}:Omit<Props,'data'>&{week:Week;dayLabels:Record<string,string>}){
+const FlowWeek=memo(function FlowWeek({week,dayLabels,month,today,selected,date,refreshing=false,choose,pick}:Omit<Props,'data'>&{week:Week;dayLabels:Record<string,string>}){
   const ddlDays=new Set(week.risk)
   for(const b of week.blocks)if(b.ddl&&!b.item.done)ddlDays.add(b.ddl)
 
@@ -65,18 +66,21 @@ const FlowWeek=memo(function FlowWeek({week,dayLabels,month,today,selected,date,
       return <button
         type="button"
         key={day}
-        data-axis-day={day}
+        data-day={day}
+        data-axis-day={refreshing?undefined:day}
         data-weekend={weekend?'true':undefined}
         data-outside={outside?'true':undefined}
         data-today={isToday?'true':undefined}
         data-rest={isRest?'true':undefined}
         data-ddl-day={hasDdl?'true':undefined}
         className="flow-date"
+        tabIndex={refreshing?-1:undefined}
+        aria-disabled={refreshing||undefined}
         aria-pressed={date===day}
         aria-current={isToday?'date':undefined}
         title={day+(rawLabel?' · '+rawLabel:'')}
         style={{gridColumn:i+1,gridRow:'1 / -1'}}
-        onClick={()=>choose(day)}
+        onClick={()=>{if(!refreshing)choose(day)}}
       >
         <span className="flow-date-head">
           <span className="flow-date-left">
@@ -97,18 +101,20 @@ const FlowWeek=memo(function FlowWeek({week,dayLabels,month,today,selected,date,
         type="button"
         key={b.item.id+b.start}
         data-done={b.item.done}
-        data-record={b.item.id}
-        data-entity="event"
-        data-schedule="flow"
+        data-record={refreshing?undefined:b.item.id}
+        data-entity={refreshing?undefined:'event'}
+        data-schedule={refreshing?undefined:'flow'}
         data-start={isStart}
         data-end={isEnd}
         data-before={b.before?'true':undefined}
         data-after={b.after?'true':undefined}
         className="flow-block"
+        tabIndex={refreshing?-1:undefined}
+        aria-disabled={refreshing||undefined}
         aria-pressed={b.item.id===selected}
         style={{gridColumn:(b.left+1)+' / '+(b.right+2),gridRow:b.lane+2,'--item-color':b.item.color} as CSSProperties}
         title={b.item.title+(b.ddl?' · DDL '+b.ddl:'')}
-        onClick={()=>pick(b.item,b.start)}
+        onClick={()=>{if(!refreshing)pick(b.item,b.start)}}
       >
         {isStart&&<span className="flow-resize-edge is-start" aria-hidden="true"/>}
         {b.before&&<span className="flow-cont-pill flow-cont-before" aria-label="接上周">{spanCols>=2?'↳ 接上周':'↳'}</span>}
@@ -121,13 +127,81 @@ const FlowWeek=memo(function FlowWeek({week,dayLabels,month,today,selected,date,
   </div>
 })
 
-export const Flow=memo(function Flow({data,month,today,selected,date,choose,pick}:Props){
+function formatShortSpan(first:string,end:string){
+  const a=first.slice(5),b=end.slice(5)
+  if(first===end)return '新建 '+a
+  const days=Math.round((Date.parse(end+'T00:00:00Z')-Date.parse(first+'T00:00:00Z'))/86400000)+1
+  return `新建 ${a} – ${b} · ${days} 天`
+}
+
+export const Flow=memo(function Flow({data,month,today,selected,date,refreshing=false,choose,pick}:Props){
   const activeMonth=month||data.days[0]?.slice(0,7)||''
+  const weeksRef=useRef<HTMLDivElement>(null)
+  useEffect(()=>{
+    const root=weeksRef.current
+    if(!root||refreshing)return
+    let dragAnchor:{week:HTMLElement;day:string}|null=null
+    const clearWeek=(week:HTMLElement)=>{
+      delete week.dataset.rangeLabel
+      for(const cell of week.querySelectorAll<HTMLElement>('.flow-date[data-range-pick]')){
+        cell.removeAttribute('data-range-pick')
+        cell.removeAttribute('data-range-edge')
+      }
+    }
+    const syncWeek=(week:HTMLElement)=>{
+      const preview=week.dataset.preview
+      if(!preview||preview==='移出区域'||!/^\d{4}-\d{2}-\d{2}$/.test(preview)||!dragAnchor||dragAnchor.week!==week){
+        clearWeek(week)
+        return
+      }
+      const [first,end]=[dragAnchor.day,preview].sort()
+      week.dataset.rangeLabel=formatShortSpan(first,end)
+      for(const cell of week.querySelectorAll<HTMLElement>('.flow-date')){
+        const day=cell.dataset.day??cell.dataset.axisDay??''
+        if(day&&day>=first&&day<=end){
+          cell.dataset.rangePick='true'
+          if(first===end)cell.dataset.rangeEdge='single'
+          else if(day===first)cell.dataset.rangeEdge='start'
+          else if(day===end)cell.dataset.rangeEdge='end'
+          else cell.dataset.rangeEdge='mid'
+        }else{
+          cell.removeAttribute('data-range-pick')
+          cell.removeAttribute('data-range-edge')
+        }
+      }
+    }
+    const onDown=(e:PointerEvent)=>{
+      if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||!(e.target instanceof Element))return
+      if(e.target.closest('[data-record]'))return
+      const week=e.target.closest<HTMLElement>('.flow-week')
+      const day=e.target.closest<HTMLElement>('[data-axis-day]')?.dataset.axisDay
+      dragAnchor=week&&day?{week,day}:null
+    }
+    const clearAnchor=()=>{dragAnchor=null}
+    const observer=new MutationObserver(records=>{
+      for(const r of records){
+        if(r.target instanceof HTMLElement&&r.target.classList.contains('flow-week'))syncWeek(r.target)
+      }
+    })
+    root.addEventListener('pointerdown',onDown)
+    window.addEventListener('pointerup',clearAnchor)
+    window.addEventListener('pointercancel',clearAnchor)
+    window.addEventListener('blur',clearAnchor)
+    observer.observe(root,{attributes:true,attributeFilter:['data-preview'],subtree:true})
+    return ()=>{
+      root.removeEventListener('pointerdown',onDown)
+      window.removeEventListener('pointerup',clearAnchor)
+      window.removeEventListener('pointercancel',clearAnchor)
+      window.removeEventListener('blur',clearAnchor)
+      observer.disconnect()
+      for(const w of root.querySelectorAll<HTMLElement>('.flow-week'))clearWeek(w)
+    }
+  },[refreshing])
   return <section aria-label="月度排期" className="flow">
     <div className="flow-weekdays" aria-hidden="true">
       {WEEKDAYS.map((label,i)=><span key={label} data-weekend={i>=5?'true':undefined}>{label}</span>)}
     </div>
-    <div className="flow-weeks">
+    <div className="flow-weeks" ref={weeksRef}>
       {data.weeks?.map(week=><FlowWeek
         key={week.index}
         week={week}
@@ -136,6 +210,7 @@ export const Flow=memo(function Flow({data,month,today,selected,date,choose,pick
         today={today}
         selected={week.blocks.some(b=>b.item.id===selected)?selected:''}
         date={week.days.includes(date)?date:''}
+        refreshing={refreshing}
         choose={choose}
         pick={pick}
       />)}
@@ -143,7 +218,7 @@ export const Flow=memo(function Flow({data,month,today,selected,date,choose,pick
   </section>
 })
 
-export const Timeline=memo(function Timeline({data,today,selected,date,choose,pick}:Props){
+export const Timeline=memo(function Timeline({data,today,selected,date,refreshing=false,choose,pick}:Props){
   const dayIndex=new Map(data.days.map((d,idx)=>[d,idx]))
   const col=(d:string)=>(dayIndex.get(d)??(Number(d.slice(-2))-1))+2
   const rowCount=data.rows?.length??0
@@ -164,15 +239,17 @@ export const Timeline=memo(function Timeline({data,today,selected,date,choose,pi
       {dayMeta.map((d,idx)=><button
         type="button"
         key={d.day}
-        data-axis-day={d.day}
+        data-axis-day={refreshing?undefined:d.day}
         data-weekend={d.weekend?'true':undefined}
         data-today={d.isToday?'true':undefined}
         data-rest={d.isRest?'true':undefined}
         className="axis-day"
+        tabIndex={refreshing?-1:undefined}
+        aria-disabled={refreshing||undefined}
         aria-pressed={d.day===date}
         aria-current={d.isToday?'date':undefined}
         style={{gridColumn:idx+2,gridRow:1}}
-        onClick={()=>choose(d.day)}
+        onClick={()=>{if(!refreshing)choose(d.day)}}
         title={d.day+' '+d.subLabel+(d.rawLabel&&d.rawLabel!==d.subLabel?' · '+d.rawLabel:'')}
       >
         <span className="axis-day-num">{Number(d.day.slice(-2))}</span>
@@ -194,13 +271,15 @@ export const Timeline=memo(function Timeline({data,today,selected,date,choose,pi
           <button
             type="button"
             data-done={item.done}
-            data-record={item.id}
-            data-entity="event"
+            data-record={refreshing?undefined:item.id}
+            data-entity={refreshing?undefined:'event'}
             className="axis-name"
+            tabIndex={refreshing?-1:undefined}
+            aria-disabled={refreshing||undefined}
             style={{gridRow:i+2,gridColumn:1,'--item-color':item.color} as CSSProperties}
             title={item.title}
             aria-pressed={selected===item.id}
-            onClick={()=>pick(item,item.segments[0]?.[0]??item.start)}
+            onClick={()=>{if(!refreshing)pick(item,item.segments[0]?.[0]??item.start)}}
           >
             <span className="axis-title">{item.title}</span>
             <small className="axis-meta tabular-nums">{itemMetaLine(item)}</small>
@@ -215,20 +294,22 @@ export const Timeline=memo(function Timeline({data,today,selected,date,choose,pi
             return <button
               type="button"
               data-done={item.done}
-              data-record={item.id}
-              data-entity="event"
-              data-schedule="timeline"
+              data-record={refreshing?undefined:item.id}
+              data-entity={refreshing?undefined:'event'}
+              data-schedule={refreshing?undefined:'timeline'}
               data-start={isStart}
               data-end={isEnd}
               data-ink={ink}
               data-span={spanDays>=2?'wide':'single'}
               className="axis-segment"
+              tabIndex={refreshing?-1:undefined}
+              aria-disabled={refreshing||undefined}
               key={start}
               title={item.title+' · '+start+(end!==start?' — '+end:'')+(item.ddl?' · DDL '+item.ddl:'')}
               aria-label={item.title+' '+start}
               aria-pressed={selected===item.id}
               style={{gridRow:i+2,gridColumn:col(start)+' / '+(col(end)+1),'--item-color':item.color} as CSSProperties}
-              onClick={()=>pick(item,start)}
+              onClick={()=>{if(!refreshing)pick(item,start)}}
             >
               {isStart&&<span className="axis-resize-edge is-start" aria-hidden="true"/>}
               {item.kind==='urgent'&&<span className="axis-urgent" aria-label="紧急">!</span>}

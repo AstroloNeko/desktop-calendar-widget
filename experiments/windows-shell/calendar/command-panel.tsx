@@ -1,3 +1,4 @@
+import {SelectionSlide} from './selection-slide'
 import {useCallback,useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent,type ReactNode} from 'react'
 import './command-panel.css'
 import {equal,sameEra,type Cursor} from './model'
@@ -215,6 +216,7 @@ export function CommandPanel({cursor,activate,shortcut='Ctrl+K',renderTrigger}:{
                   {label}
                 </button>
               ))}
+              <SelectionSlide value={group}/>
             </nav>
             <button type="button" className="dialog-close" onClick={closePanel}>关闭</button>
           </header>

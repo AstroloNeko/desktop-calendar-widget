@@ -311,10 +311,11 @@
 .command-palette .palette-item-bar {
   flex: 0 0 auto;
   width: 3px;
-  height: 18px;
+  height: 22px;
   border-radius: var(--radius-xs);
   background: var(--border-control);
-  transition: background var(--dur-fast) var(--ease-standard), height var(--dur-fast) var(--ease-standard);
+  scale: 1 0.818;
+  transition: background var(--dur-fast) var(--ease-standard), scale var(--dur-fast) var(--ease-standard);
 }
 
 .command-palette .palette-item[data-kind="command"] .palette-item-bar {
@@ -339,7 +340,7 @@
 
 .command-palette .palette-item[data-active="true"] .palette-item-bar {
   background: var(--accent);
-  height: 22px;
+  scale: 1 1;
 }
 
 .command-palette .palette-item[data-active="true"][data-tier="overdue"] .palette-item-bar {

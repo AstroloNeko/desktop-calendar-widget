@@ -419,7 +419,15 @@ export default function Editor({request:r,current,close,open}:{request:Request;c
   },[r,optionPage,historyOpen])
 
   const list=r.kind==='categories'||r.kind==='routines'
-  useEffect(()=>{const el=dialog.current!;el.showModal();return ()=>el.close()},[])
+  useEffect(()=>{
+    const el=dialog.current!
+    const prior=document.activeElement instanceof HTMLElement?document.activeElement:null
+    el.showModal()
+    return ()=>{
+      el.close()
+      if(prior?.isConnected)prior.focus({preventScroll:true})
+    }
+  },[])
   useEffect(()=>{
     let live=true;setDraft(undefined);setError('')
     loadDraft(r,page).then(d=>{

@@ -1308,6 +1308,7 @@
 }
 
 .compact .agenda article {
+  position: relative;
   box-sizing: border-box;
   flex: 0 0 auto;
   min-width: 0;
@@ -1423,11 +1424,12 @@
   font-weight: 500;
   color: var(--text-secondary);
   white-space: nowrap;
+  transition: opacity var(--dur-fast) var(--ease-standard);
 }
 
 .compact .agenda article:hover .agenda-time,
 .compact .agenda article:focus-within .agenda-time {
-  display: none;
+  opacity: 0;
 }
 
 .compact .agenda-sub {
@@ -1482,24 +1484,29 @@
 }
 
 .compact .agenda-actions {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  max-width: 0;
-  padding: 2px 0;
-  margin: -2px 0;
-  overflow: hidden;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease-standard), max-width var(--dur-fast) var(--ease-standard);
+  pointer-events: none;
+  transform: translate3d(4px, -50%, 0);
+  transition: opacity var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-standard);
 }
 
 .compact .agenda article:hover .agenda-actions,
 .compact .agenda article:focus-within .agenda-actions {
-  max-width: 56px;
-  padding: 2px;
-  margin: -2px;
-  overflow: hidden;
   opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, -50%, 0);
 }
 
 .compact .icon-act {

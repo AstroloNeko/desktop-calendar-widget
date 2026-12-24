@@ -73,7 +73,7 @@ export default function Workspace(){
   const timeMode=mode==='week'
   const [page,setPage]=useState(0),[filters,filter]=useState<(string|null)[]|null>(null)
   const [focus,locate]=useState('')
-  const [response,setResponse]=useState<{key:string;data:Schedule;tick:number}|null>(null)
+  const [response,setResponse]=useState<{key:string;mode:ViewMode;month:string;session:string;data:Schedule;tick:number}|null>(null)
   const [selected,select]=useState(''),[input,setInput]=useState('')
   const [width,setWidth]=useState(280),[opened,open]=useState(true)
   const [catOpen,setCatOpen]=useState(true)
@@ -145,17 +145,25 @@ export default function Workspace(){
   const categoryKey=JSON.stringify(filters)
   const visible=useMemo(()=>categoryFilter(filters,focus),[filters,focus])
   const tick=view.domainTick
-  const canEdit=!view.pending&&(timeMode||response?.tick===tick)
-  const management=useManagement(canEdit?m?.cursor:undefined,date,msg,JSON.stringify([month,mode,page,filters]))
   const connected=Boolean(m)
   const queryKey=JSON.stringify([session,month,mode,categoryKey,page,focus])
   const schedule=connected && response?.key===queryKey?response.data:null
+  const canEdit=!view.pending&&(timeMode||(Boolean(schedule)&&response?.tick===tick))
+  const management=useManagement(canEdit?m?.cursor:undefined,date,msg,JSON.stringify([month,mode,page,filters]))
+  const scheduleRefreshing=!timeMode&&Boolean(session)&&!schedule&&Boolean(response&&response.session===session&&response.mode===mode&&!view.error&&!message)
+  const viewSchedule=schedule??(scheduleRefreshing?response!.data:null)
+  const viewMonth=schedule?month:(scheduleRefreshing?response!.month:month)
+  const viewDate=schedule?date:(scheduleRefreshing&&response!.data.days.includes(date)?date:'')
+  const viewSelected=schedule?selected:''
   const displayed=m&&view.date.slice(0,7)===month&&(timeMode||schedule)
   useCalendarMotion(management.root,displayed?month:'',date,mode,page)
   const transition=useSurfaceTransition(mode,!!displayed,month)
   useEffect(()=>{
     let active=true
-    if(!connected||!settings||mode==='week')return
+    if(!connected||view.pending||view.date.slice(0,7)!==month||!settings||mode==='week'){
+      if(mode==='week')setResponse(old=>old?null:old)
+      return
+    }
     api.workspace({date:month+'-01',mode,filter:categoryKey,page:String(page),...(focus?{focus}:{})}).then(data=>{
       if(!active || !view.month || view.domainTick!==tick)return
       const current=view.month.cursor
@@ -165,12 +173,12 @@ export default function Workspace(){
             const old=previous.data.weeks
             data.weeks=data.weeks.map((week,i)=>old?.[i]?.version===week.version?old[i]:week)
           }
-          return {key:queryKey,data,tick}
+          return {key:queryKey,mode,month,session,data,tick}
         })
       }else void view.load(month+'-01')
-    }).catch(e=>{if(active)msg(String(e))})
+    }).catch(e=>{if(active){setResponse(null);msg(String(e))}})
     return ()=>{active=false}
-  },[connected,view,settings,mode,categoryKey,page,month,tick,queryKey,focus])
+  },[connected,view,view.pending,view.date,settings,mode,categoryKey,page,month,session,tick,queryKey,focus])
   const choose=useCallback((day:string)=>{
     setDate(day);sessionStorage.setItem('global.date',day);select('');setInput('')
   },[])
@@ -257,9 +265,9 @@ export default function Workspace(){
   },[date])
   const frosted=useMaterial()==='frosted'
   const {prefs,theme,colorMode}=useResolvedAppearance(settings?.theme)
-  const flow=useMemo(()=>mode==='flow'&&schedule&&m
-    ? {...schedule,dayLabels:flowLabels(schedule.dayLabels,m,prefs?.show_holidays??true)}
-    : null,[mode,schedule,m,prefs?.show_holidays])
+  const flow=useMemo(()=>mode==='flow'&&viewSchedule&&(m||scheduleRefreshing)
+    ? {...viewSchedule,dayLabels:m?flowLabels(viewSchedule.dayLabels,m,prefs?.show_holidays??true):viewSchedule.dayLabels}
+    : null,[mode,viewSchedule,m,scheduleRefreshing,prefs?.show_holidays])
   useEffect(()=>{if(prefs)pin(Boolean(prefs.global_pinned))},[prefs?.global_pinned])
   useCalendarKeys(prefs,date,navigate,move,()=>management.open('event'),management.runHistory)
   useEffect(()=>{
@@ -531,18 +539,20 @@ export default function Workspace(){
       </aside>}
 
       <div className="work-main">
-        <section className="work-center">
+        <section className="work-center" data-refreshing={scheduleRefreshing?'true':undefined} aria-busy={scheduleRefreshing||undefined}>
           {timeMode&&m&&<TimeGrid api={api} cursor={m.cursor} date={date} today={currentDay} single={single}
             filters={filters} focus={focus} select={(day,only)=>{setSingle(only);if(day!==date)navigate(day)}}/>}
-          {!timeMode&&!schedule&&<div className="work-loading"><p>{view.error||message||'正在读取排期…'}</p></div>}
-          {flow?.weeks&&<Flow data={flow} month={month} today={currentDay} selected={selected} date={date} choose={choose} pick={pick}/>}
-          {mode==='timeline'&&schedule?.rows&&<>
-            <Timeline data={schedule} today={currentDay} selected={selected} date={date} choose={choose} pick={pick}/>
+          {!timeMode&&!viewSchedule&&<div className="work-loading"><p>{view.error||message||'正在读取排期…'}</p></div>}
+          {flow?.weeks&&<Flow data={flow} month={viewMonth} today={currentDay} selected={viewSelected} date={viewDate}
+            refreshing={scheduleRefreshing} choose={scheduleRefreshing?()=>{}:choose} pick={scheduleRefreshing?()=>{}:pick}/>}
+          {mode==='timeline'&&viewSchedule?.rows&&<>
+            <Timeline data={viewSchedule} today={currentDay} selected={viewSelected} date={viewDate}
+              refreshing={scheduleRefreshing} choose={scheduleRefreshing?()=>{}:choose} pick={scheduleRefreshing?()=>{}:pick}/>
             <footer className="axis-pager">
-              <span className="axis-pager-info tabular-nums">第 {(schedule.page??0)+1} / {Math.max(1,Math.ceil(schedule.total/32))} 页 · 共 {schedule.total} 项</span>
+              <span className="axis-pager-info tabular-nums">第 {(viewSchedule.page??0)+1} / {Math.max(1,Math.ceil(viewSchedule.total/32))} 页 · 共 {viewSchedule.total} 项</span>
               <div className="axis-pager-btns">
-                <button type="button" className="btn-quiet-sm" disabled={!schedule.page} onClick={()=>{locate('');setPage((schedule.page??0)-1)}}>上一页</button>
-                <button type="button" className="btn-quiet-sm" disabled={((schedule.page??0)+1)*32>=schedule.total} onClick={()=>{locate('');setPage((schedule.page??0)+1)}}>下一页</button>
+                <button type="button" className="btn-quiet-sm" disabled={scheduleRefreshing||!viewSchedule.page} onClick={()=>{locate('');setPage((viewSchedule.page??0)-1)}}>上一页</button>
+                <button type="button" className="btn-quiet-sm" disabled={scheduleRefreshing||((viewSchedule.page??0)+1)*32>=viewSchedule.total} onClick={()=>{locate('');setPage((viewSchedule.page??0)+1)}}>下一页</button>
               </div>
             </footer>
           </>}

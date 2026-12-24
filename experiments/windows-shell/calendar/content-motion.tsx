@@ -129,6 +129,7 @@ export function useSurfaceTransition(mode:Mode,ready:boolean,month:string){
   return (next:Mode|'open'|'close'|'left-open'|'left-close'|'to-chat'|'to-day'|{month:string},update:()=>void)=>{
     const paging=typeof next==='object'
     if(paging&&(!ready||next.month===month)){update();return}
+    const titleOnly=paging&&mode==='week'
     // A reversal swaps the two snapshots. Mirror the elapsed time on the
     // symmetric page curve so both surfaces continue at their current offsets.
     let delay=0
@@ -146,10 +147,10 @@ export function useSurfaceTransition(mode:Mode,ready:boolean,month:string){
     const tab=next==='to-chat'||next==='to-day'
     from.current=tab?(next==='to-chat'?'to-day':'to-chat'):panel?null:paging?month:mode
     root.style.setProperty('--page-delay',delay+'ms')
-    root.dataset.scene=panel||tab?next:paging?(next.month>month?'month-next':'month-prev')
-      :order[next]>order[mode]?'forward':'back'
+    root.dataset.scene=panel||tab?next:titleOnly?(next.month>month?'title-next':'title-prev')
+      :paging?(next.month>month?'month-next':'month-prev'):order[next]>order[mode]?'forward':'back'
     const transition=document.startViewTransition(()=>{
-      if(panel||tab||current.current!==transition){flushSync(update);return}
+      if(panel||tab||titleOnly||current.current!==transition){flushSync(update);return}
       return new Promise<void>(resolve=>{
         const finish=()=>{clearTimeout(timer);resume.current=null;resolve()}
         const timer=window.setTimeout(finish,200)

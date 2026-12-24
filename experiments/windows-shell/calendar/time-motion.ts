@@ -75,7 +75,7 @@ export function animateDirectionalSlide(root:HTMLElement,dir:1|-1):()=>void{
   const tracks=root.querySelectorAll<HTMLElement>('.tg-track')
   slide(title,tokens.shift*1.6,0.65)
   slide(days,tokens.shift*2.4,0.6)
-  slide(chips,tokens.shift*2.8,0.6)
+  if(chips.length<=8)slide(chips,tokens.shift*2.8,0.6)
   const primary=slide(tracks,tokens.shift*3.2,0.58)
   group.watchLast(primary)
   return group.stop
@@ -182,9 +182,12 @@ export function animateModeMorph(
       {translate:'0px 0px',opacity:1},
     ],{duration:tokens.surface,easing:tokens.easing}))
   })
-  for(const chip of root.querySelectorAll<HTMLElement>('.tg-chip')){
-    if(!chip.animate)continue
-    group.add(chip.animate([{opacity:0.55},{opacity:1}],{duration:tokens.fade,easing:'ease-out'}))
+  const chips=root.querySelectorAll<HTMLElement>('.tg-chip')
+  if(chips.length<=8){
+    for(const chip of chips){
+      if(!chip.animate)continue
+      group.add(chip.animate([{opacity:0.55},{opacity:1}],{duration:tokens.fade,easing:'ease-out'}))
+    }
   }
   if(!targetDate&&!primary)return ()=>{}
   group.watchLast(primary)
@@ -218,15 +221,16 @@ export function animateCardSettle(host:HTMLElement,eventId:string):()=>void{
     .filter(el=>el.dataset.event===eventId)
   if(!cards.length)return ()=>{}
   const tokens=readMotionTokens(host)
-  const anims:Animation[]=[]
+  const group=trackViewportMotion(host)
+  let last:Animation|undefined
   for(const card of cards){
     if(!card.animate)continue
-    anims.push(card.animate([
+    last=card.animate([
       {scale:0.985,filter:'brightness(1.06)'},
       {scale:1,filter:'brightness(1)'},
-    ],{duration:tokens.release,easing:tokens.easing}))
+    ],{duration:tokens.release,easing:tokens.easing})
+    group.add(last)
   }
-  return ()=>{
-    for(const a of anims)a.cancel()
-  }
+  group.watchLast(last)
+  return group.stop
 }

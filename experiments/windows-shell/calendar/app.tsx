@@ -1,6 +1,7 @@
 import {CompletedShelf,useCompleted} from './completed'
 import {SelectionSlide} from './selection-slide'
 import {useCalendarMotion,useSurfaceTransition} from './content-motion'
+import {motionMs} from './motion'
 import {lazy,Profiler,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useReducer,useRef,useState,type CSSProperties} from 'react'
 import {createRoot} from 'react-dom/client'
 import {View,type API,type Row} from './model'
@@ -42,6 +43,7 @@ import {commits} from './metrics'
 const empty:Row[]=[]
 const emptyCategories:QuickCategory[]=[]
 const WEEKDAY_SHORT=['周日','周一','周二','周三','周四','周五','周六']
+const AGENDA_TAB_ORDER=['agenda','ddl','habits','done'] as const
 
 function shortCnDate(d:string){
   const m=Number(d.slice(5,7)), day=Number(d.slice(8,10))
@@ -76,7 +78,37 @@ function App(){
   // Retain the content while Main shrinks the viewport; the dock follows its
   // bottom edge. Also settle when the platform cannot deliver a final resize.
   const agendaCard=useRef<HTMLElement>(null)
+  const prevAgendaTab=useRef(agendaTab)
   const [holdAgenda,setHoldAgenda]=useState(false)
+  useLayoutEffect(()=>{
+    const prev=prevAgendaTab.current
+    prevAgendaTab.current=agendaTab
+    if(prev===agendaTab||!agendaOpen||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+    const body=agendaCard.current?.querySelector<HTMLElement>('.compact-agenda-body')
+    if(!body?.animate)return
+    const style=getComputedStyle(body)
+    const duration=motionMs(style.getPropertyValue('--motion-surface'))
+    const easing=style.getPropertyValue('--motion-soft').trim()
+    const shift=parseFloat(style.getPropertyValue('--motion-shift'))||0
+    if(!duration||!easing)return
+    const dir=AGENDA_TAB_ORDER.indexOf(agendaTab)>AGENDA_TAB_ORDER.indexOf(prev)?1:-1
+    const move=body.animate([
+      {translate:`${dir*shift*2}px 0px`},
+      {translate:'0px 0px'},
+    ],{duration,easing})
+    const fade=body.animate([
+      {opacity:0.6},
+      {opacity:1},
+    ],{duration:motionMs(style.getPropertyValue('--dur-normal'))||130,easing:'ease-out'})
+    const stop=()=>{
+      document.removeEventListener('visibilitychange',stop)
+      move.cancel()
+      fade.cancel()
+    }
+    document.addEventListener('visibilitychange',stop)
+    move.onfinish=stop
+    return stop
+  },[agendaTab,agendaOpen])
   useLayoutEffect(()=>{
     if(agendaOpen){setHoldAgenda(true);return}
     const finish=()=>setHoldAgenda(false)

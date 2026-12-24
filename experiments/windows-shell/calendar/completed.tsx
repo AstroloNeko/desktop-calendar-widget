@@ -14,6 +14,8 @@ function fly({row,box,host}:Flight,goal:HTMLElement,release:()=>void){
   const style=getComputedStyle(goal)
   const duration=motionMs(style.getPropertyValue('--motion-dialog'))
   if(!duration)return
+  const easeScene=style.getPropertyValue('--scene-ease').trim()||'cubic-bezier(.2,.78,.2,1)'
+  const easeSoft=style.getPropertyValue('--motion-soft').trim()||'ease-out'
   const dx=dest.left+dest.width/2-box.left-box.width/2
   const dy=dest.top+dest.height/2-box.top-box.height/2
   const card=document.createElement('div')
@@ -30,8 +32,8 @@ function fly({row,box,host}:Flight,goal:HTMLElement,release:()=>void){
     {transform:'none'},{transform:'translate(-4%,2%) rotate(-2deg)',offset:.16},
     {transform:'translate('+dx*.7+'px,'+dy*.32+'px) scale(.68) rotate(6deg)',offset:.62,opacity:.92},
     {transform:'translate('+dx+'px,'+dy+'px) scale(.08)',opacity:0}
-  ],{duration:duration*.69,delay:duration*.21,easing:'ease-in-out',fill:'both'})
-  const pulse=goal.animate([{scale:'1'},{scale:'1.12',offset:.3},{scale:'1'}],{duration:duration*.46,delay:duration*.77})
+  ],{duration:duration*.69,delay:duration*.21,easing:easeScene,fill:'both'})
+  const pulse=goal.animate([{scale:'1'},{scale:'1.12',offset:.3},{scale:'1'}],{duration:duration*.46,delay:duration*.77,easing:easeSoft})
   const remove=()=>{
     document.removeEventListener('visibilitychange',stop)
     card.remove()

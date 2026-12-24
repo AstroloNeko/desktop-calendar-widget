@@ -302,7 +302,8 @@
 
 /* --- All-Day & Multi-Day Sticky Rail --- */
 .tg-rail {
-  grid-column: 1 / -1;
+  grid-column: 2 / -1;
+  grid-row: 2;
   display: grid;
   top: var(--tg-head-h);
   z-index: 5;
@@ -317,8 +318,10 @@
 }
 
 .tg-label {
-  z-index: 2;
-  top: 0;
+  grid-column: 1;
+  grid-row: 2;
+  z-index: 7;
+  top: var(--tg-head-h);
   align-self: stretch;
   display: flex;
   align-items: center;
@@ -326,7 +329,8 @@
   min-height: 26px;
   padding: 0 4px;
   background: var(--surface-panel);
-  border-right: 1px solid var(--tg-line);
+  border-right: 1px solid var(--tg-line-strong);
+  border-bottom: 1px solid var(--tg-line-strong);
   font-size: var(--text-xs);
   font-weight: 500;
   color: var(--text-muted);
@@ -351,6 +355,7 @@
   transition: transform var(--dur-panel, 220ms) var(--ease-enter, ease-out);
 }
 
+.tg-label[data-expanded="true"] .tg-rail-chevron,
 .tg-rail[data-expanded="true"] .tg-rail-chevron {
   transform: rotate(180deg);
 }
@@ -938,6 +943,11 @@
     [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-label {
   background: var(--frosted-sticky-panel);
   border-bottom-color: var(--frosted-chrome-border);
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-label {
+  border-right-color: var(--frosted-chrome-border);
 }
 
 :is([data-theme][data-color-mode][data-material="frosted"],

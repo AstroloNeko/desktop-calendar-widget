@@ -1,3 +1,4 @@
+import {SelectionSlide} from './selection-slide'
 import {
   useEffect,
   useRef,
@@ -274,6 +275,7 @@ export function QuickAddBar({
               {item.label}
             </button>
           ))}
+          <SelectionSlide value={draft.kind}/>
         </div>
       </div>
 

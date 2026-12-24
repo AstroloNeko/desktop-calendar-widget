@@ -1,5 +1,5 @@
 import {motionMs} from './motion'
-import {Component, createRef, type ReactNode, useEffect, useSyncExternalStore, useState} from 'react'
+import {Component, createRef, type ReactNode, useEffect, useLayoutEffect, useRef, useSyncExternalStore, useState} from 'react'
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
@@ -116,6 +116,8 @@ export function QuickMemoPanel({
     () => controller.getSnapshot(),
   )
   const [copiedIso, setCopiedIso] = useState(false)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const prevModeRef = useRef(snap.mode)
 
   useEffect(() => {
     void controller.activate()
@@ -149,6 +151,34 @@ export function QuickMemoPanel({
   }, [controller, forceExpanded])
 
   const expanded = forceExpanded || snap.expanded
+  useLayoutEffect(() => {
+    const prev = prevModeRef.current
+    prevModeRef.current = snap.mode
+    const wasList = prev === 'list'
+    const isList = snap.mode === 'list'
+    if (!expanded || wasList === isList || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const target = bodyRef.current?.querySelector<HTMLElement>(isList ? '.memo-list-wrap' : '.memo-editor')
+    if (!target?.animate) return
+    const style = getComputedStyle(target)
+    const duration = motionMs(style.getPropertyValue('--motion-surface'))
+    const easing = style.getPropertyValue('--motion-soft').trim()
+    const shift = parseFloat(style.getPropertyValue('--motion-shift')) || 0
+    if (!duration || !easing) return
+    const dir = isList ? -1 : 1
+    const move = target.animate([{translate: `${dir * shift * 2}px 0px`}, {translate: '0px 0px'}], {duration, easing})
+    const fade = target.animate([{opacity: 0.55}, {opacity: 1}], {
+      duration: motionMs(style.getPropertyValue('--dur-normal')) || 130,
+      easing: 'ease-out',
+    })
+    const stop = () => {
+      document.removeEventListener('visibilitychange', stop)
+      move.cancel()
+      fade.cancel()
+    }
+    document.addEventListener('visibilitychange', stop)
+    move.onfinish = stop
+    return stop
+  }, [snap.mode, expanded])
   const previewItems = snap.items.slice(0, MEMO_COLLAPSED_PREVIEW_LIMIT)
   const statusText = getMemoStatusLabel(snap)
   const hasAttentionDot = Boolean(
@@ -270,7 +300,7 @@ export function QuickMemoPanel({
       )}
 
       {expanded && (
-        <div className="memo-body">
+        <div className="memo-body" ref={bodyRef}>
           {snap.isolatedDraft && (
             <div className="memo-banner memo-banner-info" role="status">
               <p className="memo-banner-msg">{snap.isolatedDraft.reason}</p>

@@ -159,6 +159,8 @@ export function gestures(host:HTMLElement,data:RangeData,submit:(p:Proposal,drop
         const tipBottom=(Math.min(tipTrack.end,next.end)-tipTrack.start)/minute
         const anchorAbove=upward||tipBottom>tipTrack.minutes-34
         tip.textContent=fullSpan+' · '+durText+(crossDay?' · 跨日':'')
+        if(tipIdx===tracks.length-1&&tracks.length>1)tip.dataset.edge='end'
+        else delete tip.dataset.edge
         tip.style.top=(anchorAbove?Math.max(4,tipTop-28):Math.min(tipTrack.minutes-26,tipBottom+6))+'px'
         tip.hidden=false
         if(tip.parentElement!==tipTrack.el)tipTrack.el.append(tip)

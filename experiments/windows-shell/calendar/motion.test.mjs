@@ -49,3 +49,57 @@ test('Approved spring matches the lab and dialog tokens',()=>{
     '--motion-lift: '+shift+'px','--motion-pop: '+String(scale/100).slice(1)
   ])assert.ok(css.includes(declaration))
 })
+
+test('Batch 1 motion polish covers toolbar press states, details reveal and compositor-only transitions',()=>{
+  const interaction=readFileSync(new URL('./interaction.css',import.meta.url),'utf8')
+  const noReduce=interaction.slice(interaction.indexOf('@media (prefers-reduced-motion: no-preference)'))
+  for(const cls of [
+    '.hdr-icon-btn','.win-icon-btn','.cmd-search-btn','.agenda-full-add',
+    '.habit-chip','.quick-ddl-toggle','.quick-opts-btn','.memo-new-btn','.dock-link','.hero-ddl-pill',
+  ])assert.ok(noReduce.includes(cls),`missing ${cls} in interaction.css`)
+  assert.ok(noReduce.includes('.settings-center .bento-details[open] > :not(summary)'))
+  assert.ok(noReduce.includes('.quick-add-segmented > button:active:not(:disabled)'))
+
+  const compact=readFileSync(new URL('./compact.css',import.meta.url),'utf8')
+  const compactActions=/\.compact \.agenda-actions\s*\{[^}]*\}/.exec(compact)?.[0]??''
+  assert.ok(compactActions.includes('transform')&&compactActions.includes('opacity'))
+  assert.ok(!compactActions.includes('max-width'))
+  const compactTimeHover=/\.compact \.agenda article:hover \.agenda-time[\s\S]*?\}/.exec(compact)?.[0]??''
+  assert.ok(compactTimeHover.includes('opacity: 0'))
+  assert.ok(!compactTimeHover.includes('display: none'))
+
+  const workspace=readFileSync(new URL('./workspace.css',import.meta.url),'utf8')
+  const wsActions=/\.workspace \.agenda-actions\s*\{[^}]*\}/.exec(workspace)?.[0]??''
+  assert.ok(wsActions.includes('transform')&&wsActions.includes('opacity'))
+  assert.ok(!wsActions.includes('max-width'))
+  const splitter=/\.workspace \.splitter::after\s*\{[^}]*\}/.exec(workspace)?.[0]??''
+  assert.ok(splitter.includes('scale')&&!splitter.includes('transition: background var(--dur-fast) var(--ease-standard), width'))
+
+  const palette=readFileSync(new URL('./command-panel.css',import.meta.url),'utf8')
+  const bar=/\.command-palette \.palette-item-bar\s*\{[^}]*\}/.exec(palette)?.[0]??''
+  assert.ok(bar.includes('scale')&&!bar.includes('height var('))
+})
+
+test('TE-UI-3 motion continuity covers title-only paging, local reveals and unified completion curves',()=>{
+  const interaction=readFileSync(new URL('./interaction.css',import.meta.url),'utf8')
+  const noReduce=interaction.slice(interaction.indexOf('@media (prefers-reduced-motion: no-preference)'))
+  assert.ok(noReduce.includes('[data-scene=title-prev]'))
+  assert.ok(noReduce.includes('[data-scene^="title-"]'))
+  for(const sel of ['.agent-btn-danger','.agent-btn-quiet','.agent-send-btn','.memo-back-btn','.memo-save-btn','.memo-empty-btn']){
+    assert.ok(noReduce.includes(sel),`missing ${sel} in interaction.css`)
+  }
+  assert.ok(noReduce.includes('.agent-chat :is(.agent-clear-bar,.agent-candidates,.agent-card,.agent-receipt-row,.agent-alert)'))
+  assert.ok(noReduce.includes('.workspace .memo-confirm-bar'))
+  assert.ok(noReduce.includes(':is(.compact,.workspace) .weather-capsule'))
+  assert.ok(noReduce.includes('.compact .deadlines-regular[open] .deadlines-list'))
+
+  const completed=readFileSync(new URL('./completed.tsx',import.meta.url),'utf8')
+  assert.ok(completed.includes('--scene-ease')&&completed.includes('--motion-soft'))
+  assert.ok(!completed.includes("'ease-in-out'"))
+
+  const scheduleCss=readFileSync(new URL('./schedule.css',import.meta.url),'utf8')
+  assert.ok(scheduleCss.includes('[data-range-pick="true"]')&&scheduleCss.includes('attr(data-range-label)'))
+
+  const memoCss=readFileSync(new URL('./memo-panel.css',import.meta.url),'utf8')
+  assert.ok(memoCss.includes('overflow-x: clip'))
+})

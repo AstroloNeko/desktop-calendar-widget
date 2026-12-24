@@ -915,6 +915,7 @@
 }
 
 .workspace .work-center {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -922,6 +923,21 @@
   flex-direction: column;
   overflow: hidden;
   background: var(--surface-canvas);
+}
+
+.workspace .work-center[data-refreshing="true"] > :is(.flow, .axis-scroll, .axis-pager) {
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+.workspace .work-center[data-refreshing="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  z-index: 6;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 52%, transparent);
 }
 
 .workspace .work-loading {
@@ -1408,14 +1424,14 @@
   width: 1px;
   background: var(--border-subtle);
   pointer-events: none;
-  transition: background var(--dur-fast) var(--ease-standard), width var(--dur-fast) var(--ease-standard);
+  scale: 1 1;
+  transition: background var(--dur-fast) var(--ease-standard), scale var(--dur-fast) var(--ease-standard);
 }
 
 .workspace .splitter:hover::after,
 .workspace .splitter:active::after,
 .workspace .splitter:focus-visible::after {
-  left: 2.5px;
-  width: 2px;
+  scale: 2 1;
   background: var(--accent);
 }
 
@@ -1660,6 +1676,7 @@
 }
 
 .workspace .agenda article {
+  position: relative;
   box-sizing: border-box;
   flex: 0 0 auto;
   min-width: 0;
@@ -1826,24 +1843,29 @@
 }
 
 .workspace .agenda-actions {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  max-width: 0;
-  padding: 2px 0;
-  margin: -2px 0;
-  overflow: hidden;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease-standard), max-width var(--dur-fast) var(--ease-standard);
+  pointer-events: none;
+  transform: translate3d(4px, -50%, 0);
+  transition: opacity var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-standard);
 }
 
 .workspace .agenda article:hover .agenda-actions,
 .workspace .agenda article:focus-within .agenda-actions {
-  max-width: 56px;
-  padding: 2px;
-  margin: -2px;
-  overflow: hidden;
   opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, -50%, 0);
 }
 
 .workspace .icon-act {
