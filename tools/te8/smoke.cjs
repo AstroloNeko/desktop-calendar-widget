@@ -88,15 +88,34 @@ module.exports=async (windows,panel)=>{
   assert.equal(settings.isVisible(),false)
   const run=s=>settings.webContents.executeJavaScript(s)
   for(let i=0;i<50&&!await run('!!document.querySelector(".brief-preview-box")');i++)await wait(100)
-  assert.deepEqual(await run('[...document.querySelectorAll(".settings-nav-item")].map(b=>b.innerText.trim())').then(a=>a.sort()),['提醒','日期'])
-  assert.equal(await run('!!document.querySelector("button[form=settings-form][type=submit]")'),false)
+  assert.deepEqual(await run('[...document.querySelectorAll(".settings-nav-item")].map(b=>b.innerText.trim())').then(a=>a.sort()),['外观','提醒','日期'])
+  const readSettings=()=>run('window.calendarSettings.settingsState()')
+  const initial=await readSettings()
+  const clock=initial.reminders.time==='08:43'?'08:44':'08:43'
+  await run(`document.querySelector('[name=time]').value='${clock}'
+    document.querySelector('[name=private]').click()
+    document.querySelector('button[form=settings-form][type=submit]').click()`)
+  for(let i=0;i<40&&(await readSettings()).version===initial.version;i++)await wait(100)
+  assert.equal((await readSettings()).reminders.private,!initial.reminders.private)
+  assert.equal((await readSettings()).reminders.time,clock)
   for(const name of ['晨间简报','晚间简报']){
     await run(`[...document.querySelectorAll("button")].find(b=>b.innerText.trim()==="预览${name}").click()`)
     for(let i=0;i<30&&!await run(`document.querySelector(".brief-preview-box").innerText.includes("${name}预览")`);i++)await wait(100)
     assert.ok(await run(`document.querySelector(".brief-preview-box").innerText.includes("${name}预览")`))
   }
   assert.equal(settings.isVisible(),false)
-  console.log('TE8 isolated Settings and morning/evening preview OK')
+  await run(`[...document.querySelectorAll(".settings-nav-item")].find(b=>b.innerText.trim()==="外观").click()`)
+  const theme=initial.appearance.theme==='modern'?'slate':'modern'
+  const selector=`[data-preview-theme="${theme}"]`
+  for(let i=0;i<40&&!await run(`!!document.querySelector('${selector}')`);i++)await wait(100)
+  await run(`document.querySelector('${selector}').click()`)
+  for(const read of [global,compact]){
+    const applied=`document.querySelector('main[data-theme]')?.dataset.theme==='${theme}'`
+    for(let i=0;i<40&&!await read(applied);i++)await wait(100)
+    assert.ok(await read(applied))
+  }
+  assert.equal((await readSettings()).appearance.theme,theme)
+  console.log('TE8 C3 dual theme, reminder clock, privacy and both previews OK')
   await run(`[...document.querySelectorAll(".settings-nav-item")].find(b=>b.innerText.trim()==="日期").click()`)
   for(let i=0;i<40&&!await run('!!document.querySelector(".btn-date-leave")');i++)await wait(100)
   const status=()=>call(compact,'calendarSettings.dayStatus',{date:day})
@@ -144,8 +163,12 @@ module.exports=async (windows,panel)=>{
   const moved=await call(global,'bridge.commitSchedule',{...drag,operation:'te8-c2a-move'})
   const readDay=async cursor=>(await call(compact,'timeDesktop.read',{cursor,eventId:drag.id})).draft.placement.startDate
   assert.equal(await readDay(moved.cursor),tomorrow)
+  const compactHasItem=()=>compact('document.body.innerText.includes("TE8验证")')
+  for(let i=0;i<40&&await compactHasItem();i++)await wait(100)
+  assert.equal(await compactHasItem(),false)
   const back=await call(compact,'bridge.undo',{cursor:moved.cursor,operation:'te8-c2a-undo'})
   assert.equal(await readDay(back.cursor),day)
+  await visible('TE8验证')
   await until('document.querySelectorAll(".tg-day").length===7 && document.body.innerText.includes("TE8验证")')
   console.log('TE8 C2-A schedule preview, commit, cross-window read and undo OK')
 }

@@ -5,7 +5,8 @@ export const globalViews=['week','flow','timeline'] as const
 export type ViewMode=typeof globalViews[number]
 
 // Translate the legacy preference on read only. Compact still has its own calendar.
-export function globalView(saved:Mode):ViewMode {
+export function globalView(saved:Mode|'week'):ViewMode {
+  if(saved==='week')return 'week'
   return saved==='calendar'||saved==='flow'?'flow':'timeline'
 }
 
@@ -34,7 +35,7 @@ export interface WorkspaceAPI extends API {
   workspace(p:{date:string;mode:Mode;page:string;filter:string;focus?:string}):Promise<Schedule>
   workspaceSearch(p:{text:string}):Promise<{cursor:Cursor;rows:{id:string;title:string;date:string}[]}>
   workspaceState():Promise<Settings>
-  setDisplay(p:{mode:Mode;cursor:Cursor}):Promise<unknown>
+  setDisplay(p:{mode:Mode|'week';cursor:Cursor}):Promise<unknown>
   setSidebar(p:{open:string;width:string;cursor:Cursor}):Promise<unknown>
 }
 

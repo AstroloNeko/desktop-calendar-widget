@@ -211,9 +211,30 @@ class DesktopViews:
     def __init__(self):
         self.month = ViewCache()
         self.workspace = ViewCache()
-        self.layout = dict(mode='flow',width=260,opened=True)
+        self.settings_version = uuid4().hex
 
     def presentation(self, owner, cursor, method, p):
+        saved = owner.snapshot['preferences']
+        if method in ('saveAppearance','saveReminders'):
+            from .bridge_settings import validated_appearance
+            from .storage.time_repository import DISPLAY_KEYS
+            from .storage.time_records import unique
+            _shape(p, ('version','payload'))
+            _check(p['version']==self.settings_version,'设置已变化，请重新打开设置后再保存。')
+            _check(type(p['payload']) is str and len(p['payload'])<=65536,'invalid_payload')
+            patch = json.loads(p['payload'],object_pairs_hook=unique)
+            _check(type(patch) is dict and patch,'invalid_settings')
+            if method=='saveAppearance':
+                _check(patch.keys() <= DISPLAY_KEYS,'invalid_appearance')
+                validated_appearance(self.presentation(owner,cursor,'appearanceState',{}),patch)
+                kind = 'appearance'
+            else:
+                _check(patch.pop('authorized',False) is False,'remote_unavailable')
+                kind = 'reminders'
+            result = owner._commit('save_settings','settings:'+uuid4().hex,cursor,kind,patch)
+            if result['changed']:
+                self.settings_version = uuid4().hex
+            return self.presentation(owner,result['cursor'],'settingsState',{})
         if method=='briefPreview':
             from .reminders.time_summary import preview
             _shape(p, ('slot','payload'))
@@ -230,12 +251,17 @@ class DesktopViews:
             if method=='setDisplay':
                 _shape(p, ('mode','cursor'))
                 _check(p['mode'] in ('week','flow','timeline'),'invalid_view')
-                self.layout['mode']=p['mode']
+                values = dict(web_global_view=p['mode'])
+                if p['mode']!='week':
+                    values['global_display_mode']=p['mode']
             else:
                 _shape(p, ('open','width','cursor'))
                 width = _page(p['width'])
                 _check(100<=width<=800 and p['open'] in ('yes','no'),'invalid_sidebar')
-                self.layout.update(width=width,opened=p['open']=='yes')
+                values = dict(web_sidebar_width=width,web_sidebar_open=p['open']=='yes')
+            if any(saved.get(k)!=v for k,v in values.items()):
+                owner.repo.save_layout(values,expected_revision=owner.snapshot['revision'])
+                saved.update(values)
             return {}
         if method=='commandSearch':
             _shape(p, ('group','page','text'))
@@ -255,16 +281,21 @@ class DesktopViews:
             _shape(p, ())
         if method in ('appearanceState','settingsState'):
             from .bridge_settings import appearance, REMINDERS
-            prefs = appearance(SimpleNamespace(settings={'theme':'slate'}))
+            prefs = appearance(SimpleNamespace(settings={'theme':'slate',**saved}))
             if method=='appearanceState':
                 return prefs
             from .reminders.reminder_engine import normalize_config
             config = normalize_config(owner.snapshot['config'])
-            return dict(version=cursor['session'], appearance=prefs, provider={}, remote={},
+            return dict(version=self.settings_version, appearance=prefs, provider={}, remote={},
                         reminders={k:config[k] for k in (*REMINDERS,'brief')}, storage='SQLite')
         categories = [dict(id=c.id,name=c.name,color=c.color) for c in owner.snapshot['categories']]
         if method=='workspaceState':
-            return dict(self.layout,theme='slate',categories=categories)
+            mode = saved.get('web_global_view',saved.get('global_display_mode'))
+            width = saved.get('web_sidebar_width')
+            return dict(mode=mode if mode in ('week','timeline') else 'flow',
+                        width=width if type(width) is int and 100<=width<=800 else 260,
+                        opened=saved.get('web_sidebar_open',True) is not False,
+                        theme=saved.get('theme','slate'),categories=categories)
         now = datetime.now(timezone.utc)
         day = timedelta(days=1)
         pinned, regular, completed, boundaries = [], [], [], []
@@ -312,7 +343,8 @@ class DesktopViews:
             return dict(cursor=cursor,more=len(deadlines)>start+32,rows=deadlines[start:start+32])
         def group(rows):
             return dict(total=len(rows),rows=[r for _,_,r in sorted(rows)[:4]])
-        return dict(cursor=cursor,theme='slate',categories=categories,agendaOpen=True,
+        return dict(cursor=cursor,theme=saved.get('theme','slate'),categories=categories,
+                    agendaOpen=saved.get('agenda_open',True),
                     pinned=group(pinned),regular=group(regular),
                     nextBoundary=min(boundaries).timestamp()*1000 if boundaries else None)
 

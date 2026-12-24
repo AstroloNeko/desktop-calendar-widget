@@ -22,6 +22,9 @@ from .. import quick_memos
 from .time_conversion import _check_layout, _lease
 from .time_records import Aggregate, Context, Stored, require, unique
 
+DISPLAY_KEYS = frozenset(('theme','appearance_mode','compact_density','agenda_open','show_holidays'))
+LAYOUT_KEYS = frozenset(('web_sidebar_width','web_sidebar_open','web_global_view','global_display_mode'))
+
 
 @dataclass(frozen=True)
 class TimeRevision(SnapshotToken):
@@ -215,7 +218,9 @@ class TimeRepository:
             if scheduling:
                 from .time_series import read_series
                 result['series'] = read_series(ctx, records)
-                result.update(config=ctx.config, ledger=self._ledger(db), notified=set(raw['notified']))
+                prefs = {k:v for k,v in raw['settings'].items() if k in DISPLAY_KEYS | LAYOUT_KEYS}
+                result.update(config=ctx.config, ledger=self._ledger(db), notified=set(raw['notified']),
+                              preferences=prefs)
             for table,model in (('routines',RoutineItem),('categories',EventCategory)):
                 result[table] = [model.from_dict(row) for row in raw[table]]
                 require([asdict(item) for item in result[table]]==raw[table],'invalid_auxiliary_rows')
@@ -352,6 +357,52 @@ class TimeRepository:
         from ..time_contract import _day
         require(_day(start) <= _day(end) and status in DATE_STATUSES, 'invalid_date_status')
         return self._execute('day_status', operation_id, expected_revision, None, (start, end, status))
+
+    def save_layout(self, values, *, expected_revision):
+        # Private presentation state, independent of event history and editor cursors.
+        with self._transaction(write=True) as db:
+            _match(self._token(db)==expected_revision,'stale_revision')
+            self._stage_settings(db,'layout',values)
+            self._guard()
+            db.commit()
+
+    def save_settings(self, kind, values, *, expected_revision, operation_id):
+        require(kind in ('appearance','reminders') and type(values) is dict and values,
+                'invalid_settings')
+        return self._execute('settings',operation_id,expected_revision,None,(kind,deepcopy(values)))
+
+    def _stage_settings(self, db, kind, values):
+        from .time_backup import validate_contents
+        from ..reminders.reminder_rules import CONFIG_KEY
+        from ..reminders.time_settings import prepare
+        if kind=='reminders':
+            records, document = validate_contents(db)
+            ledger = self._ledger(db)
+            config = prepare(Context(db).config,ledger,values,records,document,self.calendar_zone)
+            if config is None:
+                return False
+            self._write_ledger(db,ledger)
+            values = {CONFIG_KEY:config}
+        else:
+            require(values.keys() <= (DISPLAY_KEYS if kind=='appearance' else LAYOUT_KEYS),'invalid_settings')
+        changed = False
+        for key,value in values.items():
+            row = db.execute('SELECT value_json FROM preferences WHERE calendar_id=? AND key=?',
+                             (self._calendar,key)).fetchone()
+            if row and row[0]==encoded(value):
+                continue
+            db.execute('INSERT INTO preferences VALUES(?,?,?,?) ON CONFLICT(calendar_id,key) '
+                       'DO UPDATE SET value_json=excluded.value_json',
+                       (self._calendar,preference_scope(key),key,encoded(value)))
+            changed = True
+        if changed:
+            if kind=='reminders':
+                validate_contents(db)
+            for key,value in values.items():
+                check = db.execute('SELECT value_json FROM preferences WHERE calendar_id=? AND key=?',
+                                   (self._calendar,key)).fetchone()
+                _match(check and check[0]==encoded(value),'settings_mismatch')
+        return changed
 
     def save_routine(self, item, *, expected_revision, operation_id):
         return self._execute('routine',operation_id,expected_revision,None,asdict(item))
@@ -525,7 +576,10 @@ class TimeRepository:
                 stack = self._undo if action=='undo' else self._redo
                 _match(self._head==actual.generation and stack and stack[-1].operation==target,'history_conflict')
                 history = stack[-1]
-            if action == 'routine' or isinstance(history,_RoutineCommand):
+            if action == 'settings':
+                changed = self._stage_settings(db,*target)
+                affected = dict(events=[],table='preferences',kind=target[0])
+            elif action == 'routine' or isinstance(history,_RoutineCommand):
                 changed, command = self._stage_routine(db,actual.generation+1,op,target,history,action=='undo')
                 affected = dict(events=[],table='routines',routines=[command.after['id']])
             elif action == 'auxiliary':
@@ -577,6 +631,8 @@ class TimeRepository:
                     self._undo.append(command if action=='routine' else _Command(op,before,after))
                     del self._undo[:-100]
                     self._redo.clear()
+                elif action=='settings':
+                    pass  # Settings have no event history entry.
                 elif action=='undo':
                     self._redo.append(self._undo.pop())
                 else:

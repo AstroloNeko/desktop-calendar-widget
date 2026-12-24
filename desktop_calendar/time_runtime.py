@@ -167,7 +167,7 @@ class TimeRuntime:
         if method == 'workspace':
             return self.desktop.schedule(self.snapshot,cursor,self.zone_id,params)
         if method in ('workspaceState','setDisplay','setSidebar','compactInfo','appearanceState','commandSearch',
-                      'settingsState','briefPreview'):
+                      'settingsState','saveAppearance','saveReminders','briefPreview'):
             return self.desktop.presentation(self,cursor,method,params)
         if method == 'workspaceSearch':
             _shape(params, ('text',))

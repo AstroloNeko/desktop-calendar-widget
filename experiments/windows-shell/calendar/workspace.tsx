@@ -204,7 +204,7 @@ export default function Workspace(){
     if(mode===next||!m)return
     chosenModeSession.current=session
     transition(next,()=>{setMode(next);setPage(0);select('');msg('')})
-    if(next!=='week')void api.setDisplay({mode:next,cursor:m.cursor}).catch(e=>msg(String(e)))
+    if(next!=='week'||import.meta.env.MODE==='te8')void api.setDisplay({mode:next,cursor:m.cursor}).catch(e=>msg(String(e)))
   }
   const saveSidebar=(size:number,show:boolean)=>{
     if(m)void api.setSidebar({width:String(size),open:show?'yes':'no',cursor:m.cursor}).catch(e=>msg(String(e)))

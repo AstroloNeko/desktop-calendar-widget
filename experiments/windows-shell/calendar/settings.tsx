@@ -492,7 +492,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const snoozedCount=reminderRows.filter(r=>r.snoozed).length
   const attentionCount=reminderRows.filter(r=>!r.snoozed&&isAttentionStatus(r.status)).length
   const upcomingCount=Math.max(0,reminderRows.length-snoozedCount-attentionCount)
-  const canSave=Boolean(!timeLab&&v&&tab!=='外观'&&tab!=='天气'&&tab!=='日期'&&tab!=='集成'&&tab!=='数据'&&tab!=='帮助')
+  const canSave=Boolean(v&&tab!=='外观'&&tab!=='天气'&&tab!=='日期'&&tab!=='集成'&&tab!=='数据'&&tab!=='帮助')
   const instantTab=tab==='外观'||tab==='天气'||tab==='日期'||tab==='集成'
   const currentTheme=normalizeTheme(v?.appearance.theme)
   const currentAppearanceMode=normalizeAppearanceMode(v?.appearance.appearance_mode)
@@ -522,7 +522,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
       <div className="settings-shell">
         <nav className="settings-sidebar" aria-label="设置分类">
           {TABS.map(t=>{
-            if(timeLab&&t!=='提醒'&&t!=='日期')return null
+            if(timeLab&&t!=='外观'&&t!=='提醒'&&t!=='日期')return null
             const TabIcon=TAB_META[t].Icon
             return (
               <button
@@ -553,7 +553,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
               className="settings-form"
               onSubmit={e=>{
                 e.preventDefault()
-                if(timeLab)return
+                if(timeLab&&tab!=='提醒')return
                 const form=e.currentTarget
                 if(tab==='外观'||tab==='快捷键'){
                   const appearanceFields=collect(form,v.appearance)
@@ -567,7 +567,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                 if(tab==='提醒'){
                   const fields=collect(form,v.reminders)
                   const briefFields=brief?collect(form,brief,'brief-'):{}
-                  const risk=!!(fields.qq||briefFields.qq||(v.reminders.private&&!fields.private))
+                  const risk=!timeLab&&!!(fields.qq||briefFields.qq||(v.reminders.private&&!fields.private))
                   if(risk&&!confirm('这些设置可能向已绑定的 QQ 通道发送私人日历内容。授权保存？'))return
                   void run(()=>client.save('saveReminders',v.version,{...fields,brief:briefFields,authorized:risk}))
                 }
@@ -595,7 +595,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                     <div className="settings-page-head">
                       <div className="settings-page-head-text" key={tab}>
                         <h3>{meta.title}</h3>
-                        <p>{timeLab?(tab==='提醒'?'隔离档案 · 上海时区。仅预览早晚简报，不保存设置或发送通知。':'修改日期标记会中断事项撤销历史。请用「恢复正常」清除标记。'):meta.desc}</p>
+                        <p>{timeLab?(tab==='提醒'?'隔离档案 · 上海时区。设置仅在本次隔离档案中保存，不实际发送通知。':tab==='外观'?'仅保存隔离窗口的显示偏好。':'修改日期标记会中断事项撤销历史。请用「恢复正常」清除标记。'):meta.desc}</p>
                       </div>
                       {tab==='远程'&&(
                         <label className="remote-enable-toggle">
@@ -683,6 +683,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                             {OPTION_ITEMS.compact_density.map(([val,text])=><option key={val} value={val}>{text}</option>)}
                           </select>
                         </label>
+                        {!timeLab&&<>
                         <label className="setting-row">
                           <span className="setting-label">窗口材质</span>
                           <select className="setting-select" name="material" value={v.appearance.material??'solid'}
@@ -715,8 +716,9 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                             {OPTION_ITEMS.opacity.map(([val,text])=><option key={val} value={val}>{text}</option>)}
                           </select>
                         </label>
+                        </>}
                       </section>
-                      <section className="bento-card">
+                      {!timeLab&&<section className="bento-card">
                         <div className="bento-card-head"><h3>启动与窗口行为</h3></div>
                         <WindowControls/>
                         <label className="setting-check">
@@ -724,7 +726,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                             onChange={e=>applyAppearanceNow({window_mode:e.target.checked?'pinned':'desktop'})}/>
                           <span>Compact 始终置顶</span>
                         </label>
-                      </section>
+                      </section>}
 
                       <section className="bento-card">
                         <div className="bento-card-head">
@@ -749,7 +751,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                             />
                             <span>显示节假日与常用节日</span>
                           </label>
-                          <label className="setting-check">
+                          {!timeLab&&<label className="setting-check">
                             <input
                               name="global_pinned"
                               type="checkbox"
@@ -757,7 +759,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                               onChange={e=>applyAppearanceNow({global_pinned:e.target.checked})}
                             />
                             <span>Global 工作台置顶</span>
-                          </label>
+                          </label>}
                         </div>
                       </section>
                     </div>
@@ -991,7 +993,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
 
               {tab==='提醒'&&(
                 <>
-                  {!timeLab&&<div className="bento-grid-2">
+                  <div className="bento-grid-2">
                     <section className="bento-card">
                       <div className="bento-card-head">
                         <h3>日程提醒规则</h3>
@@ -1008,7 +1010,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                       </label>
                       <SelectField name="general_days" label="一般 / 紧急提前" value={v.reminders.general_days} optionKey="general_days"/>
                       <SelectField name="ddl_days" label="DDL / 末日 DDL 提前" value={v.reminders.ddl_days} optionKey="ddl_days"/>
-                      <p className="bento-desc">仅控制使用默认规则的事项，单事项自定义规则独立生效。</p>
+                      <p className="bento-desc">{timeLab?'控制默认提醒和精确时段提醒，旧事项的独立规则保留。':'仅控制使用默认规则的事项，单事项自定义规则独立生效。'}</p>
                     </section>
 
                     <section className="bento-card">
@@ -1017,7 +1019,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                       </div>
                       <div className="check-stack">
                         <CheckField name="windows" label="Windows 系统通知" checked={Boolean(v.reminders.windows)}/>
-                        <CheckField name="qq" label="QQ 主动推送" checked={Boolean(v.reminders.qq)}/>
+                        {!timeLab&&<CheckField name="qq" label="QQ 主动推送" checked={Boolean(v.reminders.qq)}/>}
                       </div>
                       <hr className="bento-divider"/>
                       <div className="check-stack">
@@ -1026,7 +1028,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                         <CheckField name="private" label="隐私保护：隐藏通知事项标题及详情" checked={Boolean(v.reminders.private)}/>
                       </div>
                     </section>
-                  </div>}
+                  </div>
 
                   {brief&&(
                     <div className="bento-grid-2">
@@ -1081,7 +1083,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                           <span className="setting-label">简报通道</span>
                           <div className="inline-checks">
                             <CheckField name="brief-windows" label="Windows" checked={Boolean(brief.windows)}/>
-                            <CheckField name="brief-qq" label="QQ" checked={Boolean(brief.qq)}/>
+                            {!timeLab&&<CheckField name="brief-qq" label="QQ" checked={Boolean(brief.qq)}/>}
                           </div>
                         </div>
                       </section>
@@ -1099,7 +1101,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                               onClick={async e=>{
                                 const form=e.currentTarget.form!
                                 const briefPatch=collect(form,brief,'brief-')
-                                const priv=timeLab?Boolean(v.reminders.private):(form.elements.namedItem('private') as HTMLInputElement).checked
+                                const priv=(form.elements.namedItem('private') as HTMLInputElement).checked
                                 try{
                                   const r=await client.preview(slot,briefPatch,priv)
                                   if(active.current){
