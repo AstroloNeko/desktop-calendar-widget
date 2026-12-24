@@ -9,12 +9,113 @@ class ViewTests(unittest.TestCase):
     setUp = fixture.RuntimeTests.setUp
     runtime = fixture.RuntimeTests.runtime
 
+    def test_isolated_brief_preview_is_private_and_read_only(self):
+        from unittest.mock import patch
+        from datetime import datetime
+        with self.runtime() as rt:
+            before = rt.repo.read_calendar_snapshot(scheduling=True)
+            state = rt.request('settingsState', {})
+            self.assertNotIn('events', state['reminders'])
+            self.assertEqual(state['provider'], {})
+            self.assertEqual(state['remote'], {})
+            def preview(private):
+                draft = dict(brief={'time':'08:30'}, private=private, zone='America/New_York')
+                return rt.request('briefPreview', dict(slot='morning', payload=json.dumps(draft)))
+            with patch('desktop_calendar.time_desktop.datetime', wraps=datetime) as clock:
+                clock.now.return_value = datetime(2027, 1, 1, 9, tzinfo=rt.zone)
+                public = preview(False)
+                self.assertEqual(public['at'], '2027-01-01T08:30')
+                self.assertIn('Legacy', str(public['titles']))
+                self.assertEqual(preview(True)['titles'], [])
+                with patch.dict(rt.snapshot['config'], private=True):
+                    self.assertEqual(preview(False)['titles'], [])
+                clock.now.assert_called_with(rt.zone)
+            self.assertEqual(before, rt.repo.read_calendar_snapshot(scheduling=True))
+            self.assertFalse(self.sent or self.changes)
+
+    def test_desktop_quick_history_and_native_completion(self):
+        with self.runtime() as rt:
+            def write(method,operation,**params):
+                return rt.request(method, dict(cursor=rt.request('health',{})['cursor'],
+                                              operation=operation,**params))
+            created = write('create','quick-add',title='Synthetic',date='2027-01-01',kind='ddl')
+            key, = created['ids']
+            def command(group,text=''):
+                return rt.request('commandSearch',dict(group=group,text=text,page='0'))['rows']
+            self.assertIn(key,[r['id'] for r in command('search','Synthetic')])
+            self.assertEqual(next(r['date'] for r in command('ddl') if r['id']==key),'2027-01-01')
+            self.assertIsInstance(command('week'),list)
+            self.assertIn(key,[r['id'] for group in ('regular','pinned')
+                               for r in rt.request('compactInfo',{})[group]['rows']])
+            self.assertEqual(rt.records[key].fields['event_type'],'ddl')
+            self.assertEqual(rt.request('receipt',dict(operation='quick-add'))['committedRevision'],
+                             created['committedRevision'])
+            self.assertTrue(write('undo','undo-quick')['changed'])
+            self.assertNotIn(key,rt.records)
+            self.assertTrue(write('redo','redo-quick')['changed'])
+            self.assertIn(key,rt.records)
+            fixture.RuntimeTests.add(self,rt)
+            timing = rt.records['task'].timing
+            payload = json.dumps(dict(ids=['task'],action='complete',done=True))
+            with self.assertRaisesRegex(ValueError,'unsupported_bulk'):
+                write('bulkEvents','wrong-id',id='old',payload=payload)
+            write('bulkEvents','mark-done',id='task',payload=payload)
+            self.assertTrue(rt.records['task'].fields['done'])
+            self.assertEqual(rt.records['task'].timing,timing)
+            write('undo','undo-done')
+            self.assertFalse(rt.records['task'].fields['done'])
+
+    def test_desktop_identity_and_paging(self):
+        with self.runtime() as rt:
+            date = '2027-01-01'
+            cur = rt.request('subscribe', {})['cursor']
+            changes = {str(i):fixture.native(str(i)) for i in range(129)}
+            cur = rt.apply(changes,cursor=cur,operation='desktop-seed')['cursor']
+            first = rt.request('renderMonth',dict(date=date,page='0'))
+            self.assertIn('conflict_limit',first['issues'])
+            second = rt.request('renderMonth',dict(date=date,page=first['next']))
+            self.assertEqual(second['metrics']['projections'],0)
+            rows = first['rows'] + second['rows']
+            self.assertEqual({r['id'] for r in rows},set(changes)|{'old'})
+            self.assertTrue(all(r['id']==r['eventId'] for r in rows))
+            query = dict(date=date,page='0',mode='timeline',filter='null')
+            timeline = rt.request('workspace',query)
+            self.assertEqual(len(timeline['rows']),32)
+            self.assertEqual(rt.request('workspace',dict(query,filter='[]'))['total'],0)
+            flow = rt.request('workspace',dict(query,mode='flow',filter='[]',focus='old'))
+            self.assertEqual(flow['total'],1)
+            self.assertEqual(flow['weeks'][0]['blocks'][0]['item']['id'],'old')
+            rt.request('timePatch',dict(eventId='old',fields=dict(title='edited'),cursor=cur,operation='edit'))
+            patch = rt.request('renderEvent',dict(id='old',date=date))
+            self.assertEqual(patch['row']['title'],'edited')
+            self.assertEqual(patch['metrics']['expansions'],1)
+            self.assertEqual(patch['metrics']['scans'],0)
+            self.assertIn('conflict_limit',patch['issues'])
+            self.assertEqual(rt.request('workspaceSearch',dict(text='edited'))['rows'][0]['id'],'old')
+
     def read(self, rt, mode, day='2027-01-01'):
         cursor = rt.request('subscribe', {})['cursor']
         result = rt.request('timeViews',dict(cursor=cursor, date=day, mode=mode))
         self.assertEqual(result['cursor'],cursor)
         self.assertNotIn('secret', json.dumps(result))
         return result
+
+    def test_desktop_calls_share_the_same_calendar(self):
+        with self.runtime() as rt:
+            date = '2027-01-01'
+            cursor = rt.request('dayStatus',dict(date=date))['cursor']
+            updated = rt.request('setDayStatus',dict(date=date,end=date,status='leave',
+                                                     cursor=cursor,operation='leave'))
+            self.assertEqual(rt.request('holidayLabels',dict(date=date))[date],'请假')
+            params = dict(cursor=updated['cursor'],zone='America/New_York',page=0)
+            for mode in ('compact','flow','timeline'):
+                result = rt.request('timeViews', dict(params,date=date,mode=mode))
+                self.assertEqual(result['cursor'],updated['cursor'])
+            self.assertEqual(rt.request('timeSearch',dict(params,text='Legacy'))['rows'][0]['eventId'],'old')
+            with self.assertRaisesRegex(ValueError,'stale_cursor'):
+                rt.request('timeSearch',dict(params,text='Legacy',cursor=cursor))
+            with self.assertRaisesRegex(ValueError,'unknown_zone'):
+                rt.request('timeSearch',dict(params,text='Legacy',zone='Invalid'))
 
     def test_paging_and_patch(self):
         from unittest.mock import patch

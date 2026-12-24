@@ -144,7 +144,15 @@ test('memo IPC restricted to Global main frame, exact requests and five named me
     ipcRenderer:new EventEmitter(),contextBridge:{exposeInMainWorld:(key,value)=>{worlds[key]=value}}}
   class Bridge extends EventEmitter {
     online=true
-    async request(method,p){calls.push(method); return true}
+    hello={contract:2}
+    async request(method,p){
+      calls.push(method)
+      if(method==='setDayStatus'){
+        assert.match(p.operation,/^[a-f0-9-]{36}$/)
+        return {changed:false}
+      }
+      return true
+    }
   }
   const mod={exports:{}}
   const context={module:mod,__dirname:dir,process:{resourcesPath:dir,argv:['--calendar-product','--global-client']},
@@ -196,7 +204,11 @@ test('memo IPC restricted to Global main frame, exact requests and five named me
     await invoke(method,request)
     assert.ok(calls.includes(method))
   }
+  const day={date:range.fromDate,end:range.fromDate,status:'leave',cursor:range.cursor}
+  assert.equal(await invoke('setDayStatus',day),false)
+  await assert.rejects(invoke('setDayStatus',{...day,operation:'injected'}),/invalid_params/)
   range.cursor.revision.handle='bad'
+  await assert.rejects(invoke('setDayStatus',day),/invalid_cursor/)
   await assert.rejects(invoke('timeRange',range),/invalid_cursor/)
   assert.equal(calls.filter(m=>m==='timeRange').length,2)
 })

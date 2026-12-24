@@ -1,6 +1,6 @@
 """Worker-Token transport for the proposed Antigravity proactive notice endpoint."""
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 import queue
 import threading
@@ -40,19 +40,38 @@ class VerifiedBinding:
         return identity(self.url, self.account)
 
 
+def _brief_window_utc(notice):
+    from ..time_contract import _zone
+    if notice.manual_test:
+        # A preview's configured hour is not the actual send time.
+        start = notice.when.astimezone(timezone.utc)
+        return start, start + (notice.expires - notice.when)
+    start = notice.time_brief.generated_at.astimezone(timezone.utc)
+    zone = _zone(notice.time_brief.zone)
+    limit = start + (notice.expires - notice.when)
+    # Use the first occurrence of a repeated cutoff. If the cutoff lies
+    # inside a gap, expire at the transition, never past the elapsed TTL.
+    wall = notice.expires
+    end = wall.replace(tzinfo=zone, fold=0).astimezone(timezone.utc)
+    if end.astimezone(zone).replace(tzinfo=None) != wall:
+        lo, hi = start, min(end, limit)
+        while hi - lo > timedelta(seconds=1):
+            mid = lo + timedelta(seconds=(hi - lo).total_seconds() // 2)
+            if mid.astimezone(zone).replace(tzinfo=None) < wall:
+                lo = mid
+            else:
+                hi = mid
+        end = hi
+    return start, min(end, limit)
+
+
 def notice_payload(notice, binding, private):
     if notice.time_brief is not None:
         from .time_brief import build_qq_payload
-        from .time_plans import _wall
         brief = notice.time_brief
         if private and not brief.private:
             raise ValueError("隐私策略已更新")
-        if notice.manual_test:
-            triggered = notice.when.astimezone()
-            expiry = triggered + (notice.expires - notice.when)
-        else:
-            triggered = brief.generated_at
-            expiry = _wall(notice.expires.date(),notice.expires.time(),brief.zone).instant
+        triggered, expiry = _brief_window_utc(notice)
         return build_qq_payload(brief,binding,notification_id=notice.key,triggered_at=triggered,
                                 expires_at=expiry,attempt=notice.attempt,manual_test=notice.manual_test)
     private = private or notice.kind == "test"
@@ -191,7 +210,11 @@ class QQReminderBackend:
             self.events.put((event_id, notice.attempt, *result))
 
     def submit(self, notice, binding, payload, *, private=None):
-        if datetime.now() >= notice.expires:
+        if notice.time_brief is not None:
+            expired = datetime.now(timezone.utc) >= _brief_window_utc(notice)[1]
+        else:
+            expired = datetime.now() >= notice.expires
+        if expired:
             return "expired", "通知已过期"
         worker = binding.worker
         with worker.condition:

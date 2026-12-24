@@ -1,0 +1,80 @@
+const {app,BrowserWindow,ipcMain}=require('electron')
+const {spawn}=require('node:child_process')
+const path=require('node:path'),fs=require('node:fs'),os=require('node:os')
+const {pathToFileURL}=require('node:url')
+const shell=path.resolve(__dirname,'../../experiments/windows-shell')
+const smoke=process.argv.includes('--smoke')
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'te8-shell-'))
+const html=path.resolve(__dirname,'../../build/te8/client/index.html')
+app.setPath('userData',root)
+app.setPath('sessionData',root)
+const {Bridge}=require(path.join(shell,'bridge'))
+const bridge=new Bridge(null,{launch:(exe,_,options)=>
+  spawn(exe,['-I','-B',path.resolve(__dirname,'../te6/session.py')],
+    {...options,env:{...options.env,APPDATA:root,LOCALAPPDATA:root}})})
+const methods=new Set(['connect','health','renderMonth','renderEvent','compactInfo','appearanceState','weatherState',
+  'workspace','workspaceState','workspaceSearch','commandSearch','setSidebar','setDisplay','dayStatus','setDayStatus',
+  'holidayLabels','settingsState','briefPreview','settingsWindow',
+  'create','bulkEvents','receipt','undo','redo','timeViews','timeRange','timeSearch',
+  'memoState','memoCreate','memoUpdate','memoDelete','memoReceipt'])
+const windows=[]
+let stopping=false
+async function stop(code){
+  if(stopping)return
+  stopping=true
+  try{await bridge.stop()}catch{code=1}
+  app.exit(code)
+}
+if(smoke)setTimeout(()=>stop(2),25000)
+function owner(e){
+  const win=windows.find(w=>!w.isDestroyed()&&w.webContents===e.sender)
+  if(!win||e.senderFrame!==e.sender.mainFrame||e.senderFrame?.url!==pathToFileURL(html).href)
+    throw Error('invalid_frame')
+  return win
+}
+app.whenReady().then(async()=>{
+  const panel=require(path.join(shell,'bridge-panel')).bridgePanel(root,null,false,null,{bridge,html,methods,offscreen:smoke})
+  const hello=await bridge.start()
+  if(hello.contract!==2||hello.readOnly!==false)throw Error('unexpected_owner')
+  ipcMain.handle('te8-editor',async(e,name,p)=>{
+    owner(e)
+    const api={read:'timeEditorRead',preview:'timeEditorPreview',save:'timeEditorSave',grid:'timeGridDraft',remove:'timeDelete'}
+    if(!Object.hasOwn(api,name)||bridge.hello?.contract!==2)throw Error('invalid_request')
+    try{return {result:await bridge.request(api[name],p)}}
+    catch(err){return {error:/^[a-z_]{1,64}$/.test(err.message)?err.message:'execution_uncertain'}}
+  })
+  ipcMain.handle('lab-active',e=>owner(e).isVisible()||smoke)
+  ipcMain.on('lab-action',(e,action)=>{
+    const win=owner(e)
+    if(action==='layer-state')return e.sender.send('lab-layer',{pinned:false,autoLower:false})
+    if(smoke)return
+    if(action==='quit')return stop(0)
+    if(action==='hide')win.minimize()
+    if(action==='maximize')win.isMaximized()?win.unmaximize():win.maximize()
+    if(action==='switch'){
+      windows.find(w=>w!==win).show()
+      win.hide()
+    }
+  })
+  for(const mode of ['global','compact']){
+    const global=mode==='global'
+    const win=new BrowserWindow({show:false,width:global?1280:440,height:850,
+      title:'TE-8C · 隔离合成档案 · 关闭后清空',webPreferences:{sandbox:true,contextIsolation:true,
+        nodeIntegration:false,offscreen:smoke,backgroundThrottling:!smoke,
+        preload:path.join(shell,'bridge-preload.js'),additionalArguments:['--calendar-lab','--te8-isolated','--'+mode+'-client']}})
+    windows.push(win)
+    if(global)panel.attachGlobal(win)
+    else panel.attachCompact(win)
+    win.removeMenu()
+    win.on('page-title-updated',e=>e.preventDefault())
+    win.on('close',()=>stop(0))
+    for(const event of ['show','hide','minimize','restore'])
+      win.on(event,()=>win.webContents.send('lab-active',win.isVisible()&&!win.isMinimized()))
+    win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+    win.webContents.on('will-navigate',e=>e.preventDefault())
+    if(smoke)win.webContents.on('paint',()=>{})
+  }
+  await Promise.all(windows.map(w=>w.loadFile(html)))
+  if(smoke){await require('./smoke.cjs')(windows,panel);await stop(0)}
+  else windows[0].show()
+}).catch(err=>{console.error(err);stop(1)})

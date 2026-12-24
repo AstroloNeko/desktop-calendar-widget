@@ -455,10 +455,13 @@ def _compute_wire_projection(
             if instance_key in seen_keys:
                 continue
             seen_keys.add(instance_key)
-            counts[wire_group] += 1
+            # Today's minute-level deadline can already have elapsed. Keep
+            # its section for local display, but use the correct v1 QQ tier.
+            group = "overdue" if section_name == "today_deadlines" and entry.overdue else wire_group
+            counts[group] += 1
             items.append(
                 {
-                    "group": wire_group,
+                    "group": group,
                     "title": entry.title[:200],
                     "date": entry.date,
                     "time": entry.start_clock,
@@ -1628,9 +1631,16 @@ def build_qq_payload(
         brief_counts = dict(brief._wire_counts or {"timed": 0, "untimed": 0, "unfinished": 0, "upcoming": 0, "overdue": 0})
         used = dict.fromkeys(BRIEF_GROUP_QUOTAS, 0)
         selected: list[dict[str, Any]] = []
+        # v1 combines today's and later deadlines in one tier. Reserve one
+        # preview row only when a later deadline actually survives dedup.
+        today = brief.brief_date.isoformat()
+        reserve = any(i["group"] == "upcoming" and i["date"] > today for i in brief._wire_items)
         for item in brief._wire_items:
             group = item["group"]
-            if used[group] < BRIEF_GROUP_QUOTAS[group]:
+            limit = BRIEF_GROUP_QUOTAS[group]
+            if reserve and group == "upcoming" and item["date"] == today:
+                limit -= 1
+            if used[group] < limit:
                 used[group] += 1
                 selected.append(item)
         wire_items = [

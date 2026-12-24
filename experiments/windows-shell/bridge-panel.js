@@ -4,7 +4,8 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { Bridge } = require('./bridge')
 
-function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
+function bridgePanel(root, onConnected, agentFixture=false, shellSettings, isolated) {
+  if(isolated && app.isPackaged!==false)throw Error('development_only')
   const manifest = require('./package.json')
   const product = app?.isPackaged && manifest.main === 'product-main.js' && !manifest.phase5EntrySmoke
   const preloadMode = product ? '--calendar-product' : '--calendar-lab'
@@ -12,7 +13,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   const bundledBackend = app?.isPackaged
     ? path.join(product?path.join(process.resourcesPath,'..','_internal'):path.join(process.resourcesPath,'helpers'),helper,helper+'.exe')
     : undefined
-  const bridge = new Bridge(product ? null : path.join(root,'bridge-profile'),{agentFixture,bundledBackend,product,
+  const bridge = isolated?.bridge ?? new Bridge(product ? null : path.join(root,'bridge-profile'),{agentFixture,bundledBackend,product,
     confirmUpgrade:source=>require('electron').dialog.showMessageBoxSync({
       type:'warning',buttons:['退出','备份并升级到 SQLite'],defaultId:0,cancelId:0,
       message:'此版本需要先升级旧 JSON 档案',
@@ -21,7 +22,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
   })
   const file = path.join(__dirname, 'bridge.html')
   const url = pathToFileURL(file).href
-  const calendarFile = path.join(__dirname,'calendar','dist','index.html')
+  const calendarFile = isolated?.html ?? path.join(__dirname,'calendar','dist','index.html')
   const calendarUrl = pathToFileURL(calendarFile).href
   const iconFile = product && process.resourcesPath ? path.join(process.resourcesPath,'app','calendar.ico') : path.join(__dirname,'../../assets/calendar.ico')
   const windowIcon = fs.existsSync(iconFile) ? iconFile : undefined
@@ -219,6 +220,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
     agentConfirm:[...session,'operation','revision'],agentCancel:[...session,'operation','revision']})
   for (const [method, required] of Object.entries(shapes)) {
     ipcMain.handle('bridge-' + method, async (event, p = {}) => {
+      if(isolated && !isolated.methods.has(method))throw Error('isolated_session')
       const trusted = (window, address) => window && event.sender === window.webContents &&
         event.senderFrame === window.webContents.mainFrame && event.senderFrame.url === address
       if (!trusted(panel,url) && !trusted(calendar,calendarUrl) && !trusted(compact,calendarUrl) &&
@@ -255,7 +257,8 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
           }else if(typeof p[k]!=='string'||!/^[0-9a-f]{32}$/.test(p[k]))throw new Error('invalid_params')
         }else if (k === 'cursor') {
           const c = p.cursor
-          const timed=timedRead && c?.revision && Object.keys(c.revision).length===4 &&
+          const timed=(timedRead || ((isolated||method==='setDayStatus') && bridge.hello?.contract===2)) &&
+            c?.revision && Object.keys(c.revision).length===4 &&
             c.revision.handle===c.session && c.revision.epoch===c.epoch && c.epoch!==null
           if (!c || Object.keys(c).length !== 4 || !/^[a-f0-9]{32}$/.test(c.session) ||
               !Number.isSafeInteger(c.seq) || c.seq < 0 || !(c.epoch === null || /^[a-f0-9]{32}$/.test(c.epoch)) ||
@@ -269,6 +272,12 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
         if(method==='weatherSearch'&&(!p.query.trim()||[...p.query].length>64))throw new Error('invalid_params')
       }
       if(maintaining)throw new Error('档案操作进行中')
+      if(method==='setDayStatus' && bridge.hello?.contract===2){
+        const operation=require('node:crypto').randomUUID()
+        const result=await bridge.request(method,{...p,operation})
+        if(typeof result?.changed!=='boolean')throw new Error('execution_uncertain')
+        return result.changed
+      }
       if(method==='timeRange'){
         const days=(Date.parse(p.toDateExclusive)-Date.parse(p.fromDate))/86400000
         if(![p.fromDate,p.toDateExclusive].every(d=>/^\d{4}-\d\d-\d\d$/.test(d))||
@@ -401,12 +410,14 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
       if(date)settingsWindow.webContents.send('settings-date',date)
       if(batch)settingsWindow.webContents.send('notification-target',{kind:'batch',key:batch})
       if(settingsWindow.isMinimized())settingsWindow.restore()
-      settingsWindow.show();settingsWindow.focus();return
+      if(!isolated?.offscreen){settingsWindow.show();settingsWindow.focus()}
+      return
     }
     const appState = shellSettings?.windowAppearance?.()
     const bg = appState?.backgroundColor || '#f3f1ec'
     settingsWindow=new BrowserWindow({title:'设置中心 · 桌面月历',icon:windowIcon,width:820,height:640,minWidth:680,minHeight:500,frame:false,show:false,backgroundColor:bg,
       webPreferences:{preload:path.join(__dirname,'bridge-preload.js'),sandbox:true,
+        ...(isolated?.offscreen?{offscreen:true,backgroundThrottling:false}:{}),
         contextIsolation:true,nodeIntegration:false,additionalArguments:[preloadMode,'--settings-client',...(date?['--settings-date='+date]:[]),...(batch?['--reminder-batch='+batch]:[]),...appearanceArgs(appState)]}})
     bgCache.set(settingsWindow,bg)
     shellSettings?.syncAuxiliaryMaterial?.()
@@ -416,7 +427,8 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings) {
     settingsWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}))
     settingsWindow.webContents.on('will-navigate',event=>event.preventDefault())
     settingsWindow.on('closed',()=>{cancelSettingsReveal?.();cancelSettingsReveal=null;settingsWindow=null;shellSettings?.syncAuxiliaryMaterial?.()})
-    cancelSettingsReveal = revealWhenReady(settingsWindow)
+    if(isolated?.offscreen)settingsWindow.webContents.on('paint',()=>{})
+    else cancelSettingsReveal = revealWhenReady(settingsWindow)
     settingsWindow.loadFile(calendarFile)
   }
   function openChat(sid) {

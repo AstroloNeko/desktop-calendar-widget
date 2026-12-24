@@ -47,6 +47,52 @@ class ExternalTimes(unittest.TestCase):
     def decide(self, ticket, allow=True, ack=False):
         return self.api.desktop('toolsDecision',dict(ticket=ticket,approve=allow,warningsAccepted=ack))
 
+    def test_memo_isolated_receipts(self):
+        args = dict(content='private-memo')
+        op = uuid4().hex
+        before = self.owner.request('subscribe', {})
+        with self.assertRaisesRegex(ValueError, 'denied'):
+            self.call('memos_create', args, op)
+        client = self.grant(['memos.create'])
+        result = self.call('memos_create', args, op, client)
+        self.assertEqual(result['status'], 'committed')
+        self.assertEqual(set(result['data']), {'id','undo'})
+        self.assertFalse(result['data']['undo'])
+        self.assertEqual(result, self.call('memos_create', args, op, client))
+        self.assertEqual(before, self.owner.request('subscribe', {}))
+        self.assertNotIn(args['content'], repr((self.messages,self.owner.snapshot)))
+        self.assertEqual(self.owner.request('memoState', {})['revision'], 1)
+        with self.assertRaisesRegex(ValueError, 'denied'):
+            self.call('memoState', {}, client=client)
+        with self.assertRaisesRegex(ValueError, 'not_found'):
+            self.call('operations_get', dict(operationId=op))
+        self.assertFalse(self.changes)
+
+    def test_shared_desktop_revision_and_approval(self):
+        with self.assertRaisesRegex(ValueError,'denied'):
+            self.call('categories_list',{})
+        reader = self.grant(['categories.read'])
+        result = self.call('categories_list',{},client=reader)['data']
+        self.assertEqual(result['items'],self.owner.request('subscribe',{})['categories'])
+        with self.assertRaisesRegex(ValueError,'denied'):
+            self.call('time_range',{},client=reader)
+        query = dict(date='2027-01-01',page='0')
+        month = self.owner.request('renderMonth',query)
+        op, ticket = self.propose()
+        key = self.decide(ticket)['data']['id']
+        row = self.owner.request('renderEvent',dict(date=query['date'],id=key))['row']
+        self.assertEqual(row['title'],self.args['title'])
+        with self.assertRaisesRegex(ValueError,'stale_cursor'):
+            self.owner.request('undo',dict(cursor=month['cursor'],operation='stale-undo'))
+        _, ticket = self.propose(args=dict(self.args,title='second'))
+        self.owner.request('undo',dict(cursor=self.changes[-1]['cursor'],operation='operator-undo'))
+        self.assertNotIn(key,self.owner.records)
+        with self.assertRaises(ValueError):
+            self.decide(ticket,ack=True)
+        self.assertEqual(self.call('time_create',self.args,op)['status'],'committed')
+        self.assertNotIn(key,self.owner.records)
+        self.assertEqual(len(self.changes),2)
+
     def test_create_move_undo(self):
         op,t = self.propose()
         self.assertFalse(self.changes)

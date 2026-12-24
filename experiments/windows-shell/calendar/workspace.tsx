@@ -101,13 +101,17 @@ export default function Workspace(){
   },[view])
   useEffect(()=>{void view.load(month+'-01')},[view,month,retry])
   const lastSession=useRef('')
+  const chosenModeSession=useRef('')
   if(m)lastSession.current=m.cursor.session+'/'+m.cursor.epoch
   const session=lastSession.current
   useEffect(()=>{
     if(!session)return
     let active=true
     api.workspaceState().then(s=>{if(active){
-      configure(s);setMode(old=>old==='week'?old:globalView(s.mode));setWidth(clampSidebarWidth(s.width));open(s.opened)
+      configure(s)
+      // Invalidation can read the previous mode before setDisplay completes.
+      if(chosenModeSession.current!==session)setMode(globalView(s.mode))
+      setWidth(clampSidebarWidth(s.width));open(s.opened)
     }}).catch(e=>{if(active)msg(String(e))})
     return ()=>{active=false}
   },[session,retry,view.settingsVersion])
@@ -190,6 +194,7 @@ export default function Workspace(){
   }),[])
   const changeMode=(next:ViewMode)=>{
     if(mode===next||!m)return
+    chosenModeSession.current=session
     transition(next,()=>{setMode(next);setPage(0);select('');msg('')})
     if(next!=='week')void api.setDisplay({mode:next,cursor:m.cursor}).catch(e=>msg(String(e)))
   }
@@ -556,7 +561,7 @@ export default function Workspace(){
                     <span className="status-msg">{view.error||message}</span>
                     <button type="button" className="btn-quiet-sm" onClick={()=>{msg('');again()}}>刷新 / 重连</button>
                   </div>
-                : <span className="status-tip">{timeMode?'只读时间表 · 点击日期切换日周':'Ctrl+单击多选 · Shift+单击连选 · Esc 取消 · 双击编辑 · 右键菜单'}</span>}
+                : <span className="status-tip">{timeMode?(import.meta.env.MODE==='te8'?'拖动调整时段 · 点击日期切换日周':'只读时间表 · 点击日期切换日周'):'Ctrl+单击多选 · Shift+单击连选 · Esc 取消 · 双击编辑 · 右键菜单'}</span>}
           </div>
           <span className="work-stats tabular-nums">
             {!timeMode

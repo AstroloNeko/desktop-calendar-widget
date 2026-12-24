@@ -1,71 +1,1045 @@
+/* ==========================================================================
+   Desktop Calendar — Time-Aware Day & Week Grid (TE-UI-1)
+   Consumes tokens.css variables exclusively across all 4 quadrants x 2 materials:
+     Modern / Slate  x  Light / Dark  x  Solid / Frosted
+   Zero backdrop-filter, zero hardcoded colors, layout-only transitions.
+   ========================================================================== */
+
 .time-grid {
-  display:flex; flex-direction:column; flex:1; min-height:0; min-width:0;
-  font-size:var(--text-xs); font-variant-numeric:tabular-nums;
-  --tg-line:var(--border-subtle);
-  --tg-paper:color-mix(in srgb,var(--surface-card) 76%,var(--surface-canvas));
+  --tg-head-h: 44px;
+  --tg-axis-w: 54px;
+  --tg-line: var(--border-grid);
+  --tg-line-strong: var(--border-subtle);
+  --tg-hour-line: var(--border-grid);
+  --tg-half-line: color-mix(in srgb, var(--border-grid) 44%, transparent);
+  --tg-paper: var(--surface-card);
+  --tg-now-ring: var(--surface-canvas);
+  --tg-chip-border-mix: 24%;
+
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
 }
-.time-grid button {background:transparent;border:0;color:inherit;font:inherit;cursor:pointer;border-radius:var(--radius-sm)}
-.time-grid button:hover {background:var(--state-hover)}
-.tg-tools,.tg-toggle,.tg-day,.tg-label,.tg-corner {display:flex;align-items:center;justify-content:center;gap:6px}
-.tg-tools {padding:6px 12px;border-bottom:1px solid var(--tg-line)}
-.tg-tools small,.tg-day small {color:var(--text-muted);font-size:var(--text-xs)}
-.tg-tools [role=status] {color:var(--danger-fg)}
-.tg-toggle {margin-left:auto;gap:2px;background:var(--surface-secondary);padding:2px;border-radius:var(--radius-sm)}
-.tg-toggle button {padding:3px 12px}
-.tg-toggle button[aria-pressed=true] {background:var(--surface-card);color:var(--accent-text);box-shadow:var(--shadow-card)}
-.tg-scroll {position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
-.tg-sheet {display:grid;width:100%;background:var(--surface-canvas-dim);align-items:start}
-.time-grid .tg-day,.tg-corner,.tg-rail,.tg-label,.tg-axis {
-  position:sticky;background:var(--surface-header);color:var(--text-secondary)
+
+.time-grid button {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard),
+    scale var(--motion-release, 560ms) var(--motion-soft, ease);
 }
-.time-grid .tg-day,.tg-corner {top:0;height:36px;z-index:4;border-radius:0;border-bottom:1px solid var(--tg-line)}
-.tg-corner,.tg-axis,.tg-label {left:0}
-.tg-corner {z-index:6}
-.time-grid .tg-day {border-left:1px solid var(--tg-line)}
-.time-grid .tg-day[aria-current] {box-shadow:inset 0 -2px var(--accent);color:var(--accent-text)}
-.tg-day b {line-height:24px;min-width:24px;border-radius:50%;font-size:var(--text-sm)}
-.tg-day[data-today=true] b {background:var(--accent);color:var(--text-on-accent)}
-.tg-rail {grid-column:1/-1;display:grid;top:36px;z-index:3;max-height:min(220px,35vh);padding-block:4px;overflow-y:auto;scrollbar-width:thin;border-bottom:1px solid var(--tg-line)}
-.tg-label {z-index:1;top:0;min-height:28px;align-self:start}
-.time-grid .tg-more {color:var(--accent-text);justify-self:start;padding:3px 8px}
-.tg-stripes {position:absolute;inset:0;pointer-events:none;
-  background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--slot) 9%,transparent) 0 2px,transparent 2px 10px),
-    color-mix(in srgb,var(--slot) 4%,transparent)}
-.tg-axis {z-index:2;text-align:right}
-.tg-axis span,.tg-offset {position:absolute;right:7px;font-size:11px;line-height:16px}
-.tg-track {position:relative;min-width:0;border-left:1px solid var(--tg-line);
-  background:repeating-linear-gradient(to bottom,var(--tg-line) 0 1px,transparent 1px 30px,
-    color-mix(in srgb,var(--tg-line) 50%,transparent) 30px 31px,transparent 31px 60px),var(--surface-canvas)}
-.tg-track[data-selected=true] {background-color:color-mix(in srgb,var(--accent) 5%,var(--surface-canvas))}
-.tg-offset {color:var(--accent-text)}
-.tg-chip,.tg-card {min-width:0;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;
-  background:color-mix(in srgb,var(--slot) 14%,var(--tg-paper));color:var(--text-primary);
-  border-left:3px solid var(--slot);border-radius:var(--radius-sm);padding:1px 5px;line-height:17px}
-.tg-chip {display:flex;align-items:center;gap:5px;white-space:nowrap;margin:2px 3px;
-  padding:0 8px;font-size:13px;font-weight:500;background:color-mix(in srgb,var(--slot) 11%,var(--tg-paper))}
-.tg-chip[data-busy=true] {background:color-mix(in srgb,var(--slot) 34%,var(--tg-paper));
-  font-weight:650;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--slot) 50%,transparent)}
-.tg-name {overflow:hidden;text-overflow:ellipsis}
-.tg-deadline {margin-left:auto;font-size:11px;font-weight:600;color:var(--danger-fg)}
-.tg-urgent {display:inline-block;flex:none;width:15px;line-height:15px;text-align:center;
-  background:var(--urgent-bg);color:var(--urgent-fg);border:1px solid var(--urgent-border);border-radius:50%;font-weight:800}
-.tg-card .tg-urgent {margin-right:3px}
-.time-grid .tg-card {position:absolute;display:block;margin:0 0 0 1px;white-space:nowrap}
-.time-grid .tg-card[data-tall=true] {padding-top:3px;white-space:normal}
-.tg-card[data-tall=true] time {display:block;color:var(--text-secondary)}
-.tg-card[data-tall=true][data-short=true] b {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tg-card[data-free=true] {border-left-style:dashed}
-.tg-card[data-kind=ddl] {color:var(--danger-fg);border-color:var(--danger-fg);background:var(--danger-bg)}
-.tg-card time {font-size:11px;white-space:nowrap}
-.tg-card b {font-weight:600;overflow-wrap:anywhere}
-.tg-card[data-done=true] b,.tg-chip[data-done=true] {text-decoration:line-through;color:var(--text-secondary)}
-.tg-now {position:absolute;left:0;right:0;border-top:2px solid var(--danger-solid);pointer-events:none}
-.tg-now::before {content:"";position:absolute;left:-3px;top:-4px;width:7px;height:7px;border-radius:50%;background:var(--danger-solid)}
+
+.time-grid button:hover:not(:disabled) {
+  background: var(--state-hover);
+}
+
+.time-grid button:active:not(:disabled) {
+  scale: var(--motion-pop, 0.96);
+  transition-duration: var(--dur-fast);
+}
+
+.time-grid button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+
+/* --- Sub-toolbar: Date span, IANA Zone Pill, Status & Day/Week Segmented --- */
+.tg-tools {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 40px;
+  padding: 5px 12px 5px 14px;
+  background: var(--surface-header);
+  border-bottom: 1px solid var(--tg-line-strong);
+  transition: box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+.time-grid[data-refreshing="true"] .tg-tools {
+  box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.time-grid[data-refreshing="true"] .tg-scroll {
+  pointer-events: none;
+  opacity: 0.84;
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+
+.tg-tools-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.tg-tools-meta strong {
+  font-size: var(--text-base);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.tg-zone {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-secondary);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tg-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--urgent-bg);
+  border: 1px solid var(--urgent-border);
+  color: var(--urgent-fg);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tg-toggle {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: var(--surface-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.tg-toggle button {
+  min-width: 36px;
+  height: 24px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-sm) - 2px);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.tg-toggle button:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--surface-card) 55%, transparent);
+}
+
+.tg-toggle button[aria-pressed="true"] {
+  background: var(--surface-card);
+  border-color: var(--border-subtle);
+  color: var(--accent-text);
+  font-weight: 600;
+  box-shadow: var(--shadow-card);
+}
+
+/* --- Scroll Viewport & Unified CSS Grid Sheet --- */
+.tg-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.tg-sheet {
+  display: grid;
+  width: 100%;
+  overflow-x: clip;
+  background: var(--surface-canvas-dim);
+  align-items: start;
+}
+
+/* --- Sticky Headers & Time Axis --- */
+.time-grid .tg-day,
+.tg-corner,
+.tg-rail,
+.tg-label,
+.tg-axis {
+  position: sticky;
+  background: var(--surface-header);
+  color: var(--text-secondary);
+}
+
+.time-grid .tg-day,
+.tg-corner {
+  top: 0;
+  height: var(--tg-head-h);
+  z-index: 6;
+  border-radius: 0;
+  border-bottom: 1px solid var(--tg-line-strong);
+  box-sizing: border-box;
+}
+
+.tg-corner,
+.tg-axis,
+.tg-label {
+  left: 0;
+}
+
+.tg-corner {
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid var(--tg-line-strong);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.time-grid .tg-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 6px;
+  border-left: 1px solid var(--tg-line);
+}
+
+.time-grid .tg-day:hover:not(:disabled) {
+  background: var(--state-hover);
+  color: var(--text-primary);
+}
+
+.tg-day-main {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.tg-weekday {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.tg-day b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-md);
+  font-weight: 650;
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+.time-grid .tg-day[data-weekend="true"] {
+  background: color-mix(in srgb, var(--bg-weekend-col) 78%, var(--surface-header));
+}
+
+.time-grid .tg-day[data-weekend="true"] .tg-weekday,
+.time-grid .tg-day[data-weekend="true"] b {
+  color: var(--weekend-fg);
+}
+
+.time-grid .tg-day[aria-current="date"] {
+  background: color-mix(in srgb, var(--state-selected) 68%, var(--surface-header));
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.time-grid .tg-day[aria-current="date"] .tg-weekday,
+.time-grid .tg-day[aria-current="date"] b {
+  color: var(--accent-text);
+}
+
+.time-grid .tg-day[data-today="true"] {
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-header));
+}
+
+.time-grid .tg-day[data-today="true"] b {
+  background: var(--accent);
+  color: var(--text-on-accent);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.tg-dst {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* --- All-Day & Multi-Day Sticky Rail --- */
+.tg-rail {
+  grid-column: 1 / -1;
+  display: grid;
+  top: var(--tg-head-h);
+  z-index: 5;
+  max-height: min(192px, 32vh);
+  padding: 4px 0 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--tg-line-strong);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow) 28%, transparent);
+}
+
+.tg-label {
+  z-index: 2;
+  top: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 0 4px;
+  background: var(--surface-panel);
+  border-right: 1px solid var(--tg-line);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.tg-label button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+.tg-rail-btn-label {
+  line-height: 1.2;
+}
+
+.tg-rail-chevron {
+  flex: 0 0 auto;
+  transition: transform var(--dur-panel, 220ms) var(--ease-enter, ease-out);
+}
+
+.tg-rail[data-expanded="true"] .tg-rail-chevron {
+  transform: rotate(180deg);
+}
+
+.tg-done-icon {
+  flex: 0 0 auto;
+  color: var(--text-done);
+  opacity: 0.85;
+  vertical-align: -1px;
+}
+
+.tg-card .tg-done-icon {
+  margin-right: 3px;
+}
+
+.tg-conflict {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: var(--radius-xs);
+  background: var(--urgent-bg);
+  border: 1px solid var(--urgent-border);
+  color: var(--urgent-fg);
+}
+
+.tg-card[data-tall="true"] .tg-conflict {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+}
+
+.tg-card[data-tall="true"][data-conflict="true"] time {
+  padding-right: 18px;
+}
+
+.tg-chip[data-conflict="true"],
+.tg-card[data-conflict="true"] {
+  box-shadow: inset -2.5px 0 0 color-mix(in srgb, var(--urgent-fg) 68%, var(--urgent-border)), var(--shadow-card);
+}
+
+.time-grid .tg-more {
+  color: var(--accent-text);
+  justify-self: start;
+  padding: 2px 8px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.tg-chip,
+.tg-card {
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tg-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  height: 22px;
+  margin: 2px 3px;
+  padding: 0 7px 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--slot) var(--tg-chip-border-mix), transparent);
+  border-left: 3px solid var(--slot);
+  background: color-mix(in srgb, var(--slot) var(--block-tint-mix, 12%), var(--tg-paper));
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1;
+  transition: background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.tg-chip:hover {
+  background: color-mix(in srgb, var(--slot) calc(var(--block-tint-mix, 12%) + 6%), var(--tg-paper));
+  border-color: color-mix(in srgb, var(--slot) 40%, transparent);
+}
+
+.tg-chip[data-busy="true"] {
+  background: color-mix(in srgb, var(--slot) 22%, var(--tg-paper));
+  border-color: color-mix(in srgb, var(--slot) 46%, transparent);
+  border-left-width: 3.5px;
+  font-weight: 600;
+  box-shadow: var(--shadow-card);
+}
+
+.tg-chip[data-urgent="true"]:not([data-done="true"]) {
+  border-color: color-mix(in srgb, var(--urgent-border) 78%, color-mix(in srgb, var(--slot) 30%, transparent));
+}
+
+.tg-chip[data-done="true"] {
+  background: var(--surface-card-done);
+  border-color: var(--border-subtle);
+  border-left-color: var(--dot-done);
+  color: var(--text-done);
+  opacity: 0.8;
+  box-shadow: none;
+}
+
+.tg-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tg-chip[data-done="true"] .tg-name {
+  text-decoration: line-through;
+}
+
+.tg-deadline {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--ddl-bg);
+  border: 1px solid var(--ddl-border);
+  color: var(--ddl-fg);
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1.1;
+}
+
+.tg-chip[data-span="single"] .tg-deadline {
+  padding: 1px 5px;
+}
+
+.tg-urgent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-pill);
+  background: var(--urgent-bg);
+  color: var(--urgent-fg);
+  border: 1px solid var(--urgent-border);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  vertical-align: text-bottom;
+}
+
+.tg-card .tg-urgent {
+  margin-right: 4px;
+}
+
+/* --- Left Time Axis & Hourly / Half-Hour Grid --- */
+.tg-axis {
+  z-index: 4;
+  text-align: right;
+  border-right: 1px solid var(--tg-line-strong);
+  user-select: none;
+}
+
+.tg-axis span,
+.tg-offset {
+  position: absolute;
+  right: 9px;
+  font-size: var(--text-xs);
+  line-height: 1;
+  color: var(--text-muted);
+}
+
+.tg-axis span {
+  font-weight: 500;
+  transform: translateY(2px);
+}
+
+.tg-axis span[data-zero="true"] {
+  top: 3px !important;
+  transform: none;
+}
+
+.tg-axis span::after {
+  content: "";
+  position: absolute;
+  right: -9px;
+  top: -2px;
+  width: 5px;
+  border-top: 1px solid var(--tg-line-strong);
+}
+
+.tg-axis span[data-zero="true"]::after {
+  display: none;
+}
+
+.tg-track {
+  position: relative;
+  min-width: 0;
+  border-left: 1px solid var(--tg-line);
+  background-color: var(--surface-canvas);
+  background-image: linear-gradient(
+    to bottom,
+    var(--tg-hour-line) 0 1px,
+    transparent 1px 30px,
+    var(--tg-half-line) 30px 31px,
+    transparent 31px 60px
+  );
+  background-size: 100% 60px;
+  background-repeat: repeat-y;
+}
+
+.tg-track[data-weekend="true"] {
+  background-color: var(--bg-weekend-col);
+}
+
+.tg-track[data-today="true"] {
+  background-color: color-mix(in srgb, var(--accent) 4.5%, var(--surface-canvas));
+}
+
+.tg-track[data-selected="true"] {
+  background-color: color-mix(in srgb, var(--accent) 6.5%, var(--surface-canvas));
+}
+
+.tg-offset {
+  color: var(--accent-text);
+  font-weight: 600;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* --- All-Day Busy Diagonal Hatching (subtle, high contrast safe) --- */
+.tg-stripes {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--slot) 9%, transparent) 0 2px,
+      transparent 2px 11px
+    ),
+    color-mix(in srgb, var(--slot) 3.5%, transparent);
+}
+
+/* --- Timed Event Cards, Overlap Readability, Cross-Midnight, Point & DDL --- */
+.time-grid .tg-card {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 0 1px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--slot) 26%, var(--border-subtle));
+  border-left: 3px solid var(--slot);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--slot) 13%, var(--tg-paper));
+  color: var(--text-primary);
+  line-height: 1.35;
+  box-shadow: var(--shadow-card);
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+.time-grid .tg-card:hover {
+  z-index: 5;
+  background: color-mix(in srgb, var(--slot) 19%, var(--tg-paper));
+  border-color: color-mix(in srgb, var(--slot) 52%, transparent);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--shadow) 65%, transparent);
+}
+
+.time-grid .tg-card[data-tall="true"] {
+  display: block;
+  padding: 4px 7px;
+  white-space: normal;
+}
+
+.time-grid .tg-card[data-multi="true"] {
+  padding-inline: 5px;
+}
+
+.time-grid .tg-card[data-multi="true"][data-tall="true"] {
+  padding: 3px 5px;
+}
+
+.tg-card time {
+  flex: 0 0 auto;
+  font-size: var(--text-xs);
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: color-mix(in srgb, var(--slot) 44%, var(--text-secondary));
+}
+
+.tg-card[data-tall="true"] time {
+  display: block;
+  margin-bottom: 1px;
+  line-height: 1.25;
+}
+
+.tg-card b {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.tg-card:not([data-tall="true"]) b {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tg-card[data-tall="true"] b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+
+.tg-card[data-tall="true"][data-short="true"] b {
+  display: block;
+  -webkit-line-clamp: unset;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Cross-midnight continuity */
+.time-grid .tg-card[data-before="true"] {
+  border-top-left-radius: 1px;
+  border-top-right-radius: 1px;
+  border-top: 1.5px dashed color-mix(in srgb, var(--slot) 72%, transparent);
+  background-image: linear-gradient(to bottom, color-mix(in srgb, var(--slot) 16%, transparent) 0, transparent 16px);
+}
+
+.time-grid .tg-card[data-after="true"] {
+  border-bottom-left-radius: 1px;
+  border-bottom-right-radius: 1px;
+  border-bottom: 1.5px dashed color-mix(in srgb, var(--slot) 72%, transparent);
+  background-image: linear-gradient(to top, color-mix(in srgb, var(--slot) 16%, transparent) 0, transparent 16px);
+}
+
+/* Free availability */
+.time-grid .tg-card[data-free="true"] {
+  background: color-mix(in srgb, var(--slot) 7%, var(--tg-paper));
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--slot) 42%, var(--border-subtle));
+  border-left: 3px dashed var(--slot);
+  box-shadow: none;
+}
+
+.time-grid .tg-card[data-free="true"]:hover {
+  background: color-mix(in srgb, var(--slot) 12%, var(--tg-paper));
+  box-shadow: var(--shadow-card);
+}
+
+/* Single instant point marker */
+.time-grid .tg-card[data-kind="point"] {
+  gap: 5px;
+  background: color-mix(in srgb, var(--slot) 11%, var(--tg-paper));
+  border-color: color-mix(in srgb, var(--slot) 36%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--slot) 36%, transparent);
+  border-radius: var(--radius-sm);
+  padding-inline: 7px;
+}
+
+.time-grid .tg-card[data-kind="point"]::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--slot);
+}
+
+/* Urgent highlight */
+.time-grid .tg-card[data-urgent="true"]:not([data-kind="ddl"]):not([data-done="true"]) {
+  border-color: color-mix(in srgb, var(--urgent-border) 82%, var(--slot));
+}
+
+/* DDL milestone */
+.time-grid .tg-card[data-kind="ddl"] {
+  background: var(--ddl-bg);
+  border-color: var(--ddl-border);
+  border-left: 3px solid var(--ddl-ring);
+  color: var(--ddl-fg);
+}
+
+.time-grid .tg-card[data-kind="ddl"] time,
+.time-grid .tg-card[data-kind="ddl"] b {
+  color: var(--ddl-fg);
+}
+
+/* Done state unified with workspace/schedule */
+.time-grid .tg-card[data-done="true"] {
+  background: var(--surface-card-done);
+  border-color: var(--border-subtle);
+  border-left-color: var(--dot-done);
+  box-shadow: none;
+  opacity: 0.78;
+}
+
+.time-grid .tg-card[data-done="true"] time {
+  color: var(--text-muted);
+}
+
+.time-grid .tg-card[data-done="true"] b {
+  color: var(--text-done);
+  text-decoration: line-through;
+}
+
+/* --- Current Time Indicator --- */
+.tg-now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  border-top: 2px solid var(--danger-solid);
+  pointer-events: none;
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--danger-solid) 30%, transparent);
+}
+
+.tg-now::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger-solid);
+  box-shadow: 0 0 0 2px var(--tg-now-ring);
+}
+
+/* ==========================================================================
+   Slate Theme Quiet Border Overrides (Light & Dark Solid)
+   ========================================================================== */
+[data-theme="slate"] .time-grid .tg-zone,
+[data-theme="slate"] .time-grid .tg-toggle,
+[data-theme="slate"] .time-grid .tg-toggle button[aria-pressed="true"],
+[data-theme="slate"] .time-grid .tg-chip:not([data-busy="true"]):not([data-done="true"]):not(:hover),
+[data-theme="slate"] .time-grid .tg-card[data-kind="block"]:not([data-free="true"]):not([data-urgent="true"]):not([data-done="true"]):not(:hover):not([data-drag-origin="true"]):not([data-linked-hover="true"]) {
+  border-top-color: transparent;
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+}
+
+[data-theme="slate"] .time-grid .tg-card[data-after="true"] {
+  border-bottom-style: dashed;
+  border-bottom-color: color-mix(in srgb, var(--slot) 65%, transparent);
+}
+
+[data-theme="slate"] .time-grid .tg-card[data-before="true"] {
+  border-top-style: dashed;
+  border-top-color: color-mix(in srgb, var(--slot) 65%, transparent);
+}
+
+[data-theme="slate"][data-color-mode="dark"] .time-grid .tg-toggle {
+  background: var(--surface-subtle);
+}
+
+[data-theme="slate"][data-color-mode="dark"] .time-grid .tg-toggle button[aria-pressed="true"] {
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
+
+[data-theme="slate"][data-color-mode="dark"] .time-grid .tg-card time {
+  color: var(--text-secondary);
+}
+
+/* Linked hover/focus across cross-midnight & multi-block slices */
+.time-grid .tg-card[data-linked-hover="true"]:not([data-done="true"]) {
+  z-index: 5;
+  background: color-mix(in srgb, var(--slot) 20%, var(--tg-paper));
+  border-color: color-mix(in srgb, var(--slot) 56%, transparent);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--shadow) 68%, transparent);
+}
+
+[data-theme="slate"] .time-grid .tg-card[data-linked-hover="true"][data-after="true"] {
+  border-bottom-style: dashed;
+}
+
+[data-theme="slate"] .time-grid .tg-card[data-linked-hover="true"][data-before="true"] {
+  border-top-style: dashed;
+}
+
+/* ==========================================================================
+   Frosted Material Layer — All 4 Quadrants (Modern/Slate x Light/Dark)
+   Zero backdrop-filter. Single stabilized reading veil on grid, opaque sticky
+   headers/axis/rail so scrolling events never bleed behind sticky labels.
+   ========================================================================== */
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .time-grid {
+  --tg-line: var(--frosted-grid-border);
+  --tg-line-strong: var(--frosted-chrome-border);
+  --tg-hour-line: var(--frosted-grid-border);
+  --tg-half-line: color-mix(in srgb, var(--frosted-grid-border) 50%, transparent);
+  --tg-now-ring: var(--surface-canvas);
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-tools {
+  background: var(--frosted-chrome);
+  border-bottom-color: var(--frosted-chrome-border);
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-zone {
+  background: var(--frosted-control-subtle);
+  border-color: var(--frosted-card-border);
+  color: var(--frosted-hint, var(--text-secondary));
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-toggle {
+  background: var(--frosted-control-subtle);
+  border-color: var(--frosted-card-border);
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-toggle button[aria-pressed="true"] {
+  background: var(--frosted-card-hover);
+  border-color: var(--frosted-card-border);
+  color: var(--accent-text);
+  box-shadow: var(--shadow-card);
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-sheet {
+  background: var(--frosted-canvas);
+}
+
+/* Sticky headers & time axis keep solid --frosted-sticky to avoid scroll ghosting */
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-corner,
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-day,
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-axis {
+  background: var(--frosted-sticky);
+  border-color: var(--frosted-grid-border);
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-corner,
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-day {
+  border-bottom-color: var(--frosted-chrome-border);
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-corner,
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-axis {
+  border-right-color: var(--frosted-chrome-border);
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-day[data-weekend="true"] {
+  background: var(--bg-weekend-col);
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-day[data-today="true"] {
+  background: color-mix(in srgb, var(--accent) 11%, var(--frosted-sticky));
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-day[aria-current="date"] {
+  background: var(--state-selected);
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-rail,
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-label {
+  background: var(--frosted-sticky-panel);
+  border-bottom-color: var(--frosted-chrome-border);
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-track {
+  background-color: transparent;
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-track[data-weekend="true"] {
+  background-color: var(--frosted-weekend);
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-track[data-today="true"] {
+  background-color: var(--frosted-today);
+}
+
+:is([data-theme][data-color-mode][data-material="frosted"],
+    [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-track[data-selected="true"] {
+  background-color: color-mix(in srgb, var(--accent) 6.5%, transparent);
+}
+
+/* Slate Light Frosted: luminous pastel cards & crisp stripes */
+[data-theme="slate"][data-color-mode="light"][data-material="frosted"] .tg-axis span {
+  color: var(--frosted-hint);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .tg-chip:not([data-busy="true"]):not([data-done="true"]),
+[data-theme="slate"][data-color-mode][data-material="frosted"] .tg-card[data-kind="block"]:not([data-free="true"]):not([data-done="true"]):not(:hover):not([data-drag-origin="true"]):not([data-linked-hover="true"]) {
+  background: color-mix(in srgb, color-mix(in srgb, var(--slot) 15%, var(--surface-card)) 88%, transparent);
+}
+
+[data-theme="slate"][data-color-mode="light"][data-material="frosted"] .tg-stripes {
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--slot) 13%, transparent) 0 2px,
+      transparent 2px 11px
+    ),
+    color-mix(in srgb, var(--slot) 4.5%, transparent);
+}
+
+[data-theme][data-color-mode="dark"][data-material="frosted"] .tg-stripes {
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--slot) 15%, transparent) 0 2px,
+      transparent 2px 11px
+    ),
+    color-mix(in srgb, var(--slot) 5.5%, transparent);
+}
+
+[data-theme="slate"][data-color-mode="dark"][data-material="frosted"] .tg-toggle button[aria-pressed="true"] {
+  color: var(--text-primary);
+}
+
+/* --- Subtle Restrained Selection Feedback & Reduced Motion --- */
+@media (prefers-reduced-motion: no-preference) {
+  .time-grid .tg-day[aria-current="date"] b {
+    animation: tg-pick var(--motion-release, 560ms) var(--motion-soft, ease);
+  }
+  @keyframes tg-pick {
+    from { scale: 0.86; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .time-grid button,
+  .time-grid .tg-chip,
+  .time-grid .tg-card,
+  .time-grid .tg-rail-chevron,
+  .time-grid .tg-tools,
+  .time-grid .tg-scroll,
+  .time-grid .tg-day[aria-current="date"] b {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* --- Preserved Responsive Global Header Adaptations (from base stylesheet) --- */
 @media (max-width: 1140px) {
-  .workspace .view-switch .view-tab {padding-inline:5px}
-  .workspace .view-switch .view-tab svg {display:none}
+  .workspace .view-switch .view-tab {
+    padding-inline: 5px;
+  }
+  .workspace .view-switch .view-tab svg {
+    display: none;
+  }
 }
+
 @media (max-width: 900px) {
-  .workspace > header.work-header {flex-wrap:wrap;height:auto;min-height:76px;row-gap:0;padding-block:4px}
-  .workspace .work-header .header-center {order:3;flex-basis:100%;justify-content:space-between;overflow-x:auto;padding-top:4px}
+  .workspace > header.work-header {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 76px;
+    row-gap: 0;
+    padding-block: 4px;
+  }
+  .workspace .work-header .header-center {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: space-between;
+    overflow-x: auto;
+    padding-top: 4px;
+  }
 }

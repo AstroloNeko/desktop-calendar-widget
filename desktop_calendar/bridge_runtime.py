@@ -1,7 +1,7 @@
 """Leased, isolated composition for the Electron experiment. No GUI imports."""
 from calendar import Calendar
 from dataclasses import asdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import logging
 from pathlib import Path
 import re
@@ -426,7 +426,7 @@ class BridgeRuntime(HeadlessRuntime):
                     raise ValueError('设置已变化或通道无效')
                 if any(row['status']=='pending' and row['channel']==p['channel'] for row in self.delivery_tests.values()):
                     raise ValueError('上一条试发仍在处理中')
-                now=datetime.now()
+                now=datetime.now(timezone.utc) if summary is not None and p['channel']=='qq' else datetime.now()
                 is_channel_test = p['slot']=='test'
                 notice_key = uuid4().hex if is_channel_test else uuid4().hex+uuid4().hex
                 notice=Notice(notice_key,'test' if is_channel_test else 'brief',now,now+timedelta(minutes=2),

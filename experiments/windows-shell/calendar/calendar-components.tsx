@@ -130,12 +130,13 @@ export const Agenda=memo(function Agenda({date,rows,i,reserved,reservedHeight,co
               : r.kind==='todo'
                 ? {cls:'todo',text:'待办'}
                 : null
+        const timeLabel=r.times?.[i]??r.timeLabel
         const metaParts=timeRight
           ? [r.progress?.[i], r.deadline===i&&r.kind!=='ddl'?'末日截止':''].filter(Boolean)
-          : [r.timeLabel, r.progress?.[i], r.deadline===i&&r.kind!=='ddl'?'末日截止':''].filter(Boolean)
+          : [timeLabel, r.progress?.[i], r.deadline===i&&r.kind!=='ddl'?'末日截止':''].filter(Boolean)
         const side=<div className="agenda-side">
           {badge&&<span className={'kind-badge kind-'+badge.cls}>{badge.text}</span>}
-          {timeRight&&r.timeLabel&&<time className="agenda-time tabular-nums">{r.timeLabel}</time>}
+          {timeRight&&timeLabel&&<time className="agenda-time tabular-nums">{timeLabel}</time>}
           <div className="agenda-actions">
             <button type="button" className="icon-act" title="编辑" aria-label={'编辑 '+r.title} onClick={()=>edit(r)}><EditIcon size={12}/></button>
             {!routine&&<button type="button" className="icon-act danger" title="删除" aria-label={'删除 '+r.title} onClick={()=>remove(r)}><TrashIcon size={12}/></button>}
@@ -209,7 +210,7 @@ export const Agenda=memo(function Agenda({date,rows,i,reserved,reservedHeight,co
                 ? {cls:'todo',text:'待办'}
                 : null
         const metaParts=[
-          r.timeLabel, r.progress?.[i],
+          r.times?.[i]??r.timeLabel, r.progress?.[i],
           r.deadline===i&&r.kind!=='ddl'?'今日截止':'',
           !badge&&!done&&!r.span?'一般':''
         ].filter(Boolean)

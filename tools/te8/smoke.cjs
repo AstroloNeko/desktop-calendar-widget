@@ -1,0 +1,118 @@
+const assert=require('node:assert/strict')
+const wait=ms=>new Promise(r=>setTimeout(r,ms))
+module.exports=async (windows,panel)=>{
+  const [global,compact]=windows.map(win=>s=>win.webContents.executeJavaScript(s))
+  async function visible(text){
+    for(let i=0;i<60;i++){
+      if((await Promise.all([global,compact].map(run=>run('document.body.innerText.includes('+JSON.stringify(text)+')')))).every(Boolean))return
+      await wait(100)
+    }
+    for(const run of [global,compact])console.error(await run('document.body.innerText.slice(0,450)'))
+    throw Error('missing '+text)
+  }
+  await visible('完整新增')
+  const hello=await global('window.bridge.connect()')
+  assert.equal(hello.contract,2)
+  assert.equal(hello.readOnly,false)
+  const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date())
+  const p={eventId:null,cursor:hello.cursor,operation:'te8-offscreen-create',draft:{
+    title:'TE8验证',priority:'general',estimateMinutes:null,deadline:{mode:'none'},
+    placement:{kind:'date',startDate:day,endDate:day}}}
+  const saved=await global('window.timeDesktop.save('+JSON.stringify(p)+')')
+  assert.equal(saved.changed,true)
+  const read=await compact('window.timeDesktop.read('+JSON.stringify({cursor:saved.cursor,eventId:saved.eventId})+')')
+  assert.deepEqual(read.draft,p.draft)
+  await visible(p.draft.title)
+  for(const group of ['search','week','ddl']){
+    const result=await global('window.bridge.commandSearch('+JSON.stringify({group,page:'0',
+      text:group==='search'?p.draft.title:''})+')')
+    if(group!=='ddl')assert(result.rows.some(r=>r.id===saved.eventId))
+    else assert(result.rows.length>0)
+  }
+  const until=async expr=>{
+    for(let i=0;i<60;i++){
+      if(await global(expr))return
+      await wait(100)
+    }
+    throw Error('timeout '+expr)
+  }
+  await global(`{const b=document.querySelector('[aria-label="完整新增事项"]');b.focus();b.click()}`)
+  await until('!!document.querySelector("dialog[open] .te-editor")')
+  await global(`document.querySelector('.te-editor footer button').click()`)
+  await until('document.activeElement?.getAttribute("aria-label")==="完整新增事项"')
+  await global(`[...document.querySelectorAll('.view-tab')].find(b=>b.textContent.includes('周')).click()`)
+  await until('document.querySelectorAll(".tg-day").length===7 && !!document.querySelector(".tg-card[data-event]")')
+  await global(`document.querySelector(".tg-card[data-event]").dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`)
+  await until('!!document.querySelector("dialog[open] .te-editor")')
+  await global(`document.querySelector('.te-editor footer button').click()`)
+  const removed=await compact('window.timeDesktop.remove('+JSON.stringify({cursor:saved.cursor,eventId:saved.eventId,
+    confirm:true,operation:'te8-offscreen-remove'})+')')
+  assert.equal(removed.changed,true)
+  await until('document.querySelectorAll(".tg-day").length===7 && !document.body.innerText.includes("TE8验证")')
+  const undo=await global('window.bridge.undo('+JSON.stringify({cursor:removed.cursor,operation:'te8-offscreen-undo'})+')')
+  assert.equal(undo.changed,true)
+  const restored=await compact('window.timeDesktop.read('+JSON.stringify({cursor:undo.cursor,eventId:saved.eventId})+')')
+  assert.deepEqual(restored.draft,p.draft)
+  await until('document.querySelectorAll(".tg-day").length===7 && document.body.innerText.includes("TE8验证")')
+  console.log('TE8 editor and interactive grid OK')
+  console.log('TE8 shared runtime, create, read and dual refresh OK')
+  const call=(run,name,args)=>run('window.'+name+'('+JSON.stringify(args)+')')
+  const legacy={eventId:'legacy-book',cursor:undo.cursor}
+  const original=await call(global,'timeDesktop.read',legacy)
+  assert.equal(original.legacy,true)
+  const local=original.draft.placement.startDate
+  const at=clock=>({local:local+'T'+clock,zone:'Asia/Shanghai'})
+  const draft={...original.draft,placement:{kind:'timed',start:at('16:00'),end:at('16:30'),availability:'busy'}}
+  const edit={...legacy,draft,operation:'te8-offscreen-convert'}
+  await assert.rejects(call(compact,'timeDesktop.save',edit),/explicit_conversion_required/)
+  const converted=await call(global,'timeDesktop.save',{...edit,convertLegacy:true})
+  assert.equal(converted.eventId,legacy.eventId)
+  const updated=await call(compact,'timeDesktop.read',{...legacy,cursor:converted.cursor})
+  assert.deepEqual(updated.draft,draft)
+  await assert.rejects(call(compact,'timeDesktop.save',{...edit,operation:'te8-stale',convertLegacy:true}),/stale_cursor/)
+  const memo=await global('window.calendarMemos.memoState()')
+  const key={session:memo.session,epoch:memo.epoch,operation:require('node:crypto').randomUUID().replaceAll('-','')}
+  const params={...key,expectedRevision:memo.revision,content:'TE8 synthetic note'}
+  const created=await call(global,'calendarMemos.memoCreate',params)
+  assert.equal((await call(global,'calendarMemos.memoCreate',params)).replayed,true)
+  assert.equal((await call(global,'calendarMemos.memoReceipt',key)).id,created.id)
+  const reverted=await call(compact,'bridge.undo',{cursor:converted.cursor,operation:'te8-revert-convert'})
+  const previous=await call(global,'timeDesktop.read',{...legacy,cursor:reverted.cursor})
+  assert.equal(previous.legacy,true)
+  assert.deepEqual(previous.draft,original.draft)
+  const after=await global('window.calendarMemos.memoState()')
+  assert.equal(after.items.filter(item=>item.id===created.id).length,1)
+  console.log('TE8 legacy conversion, stale draft rejection, undo and independent memo receipt OK')
+  await global('window.calendarSettings.openWindow('+JSON.stringify(day)+')')
+  const [settings]=panel.auxiliaryWindows()
+  assert.equal(settings.isVisible(),false)
+  const run=s=>settings.webContents.executeJavaScript(s)
+  for(let i=0;i<50&&!await run('!!document.querySelector(".brief-preview-box")');i++)await wait(100)
+  assert.deepEqual(await run('[...document.querySelectorAll(".settings-nav-item")].map(b=>b.innerText.trim())').then(a=>a.sort()),['提醒','日期'])
+  assert.equal(await run('!!document.querySelector("button[form=settings-form][type=submit]")'),false)
+  for(const name of ['晨间简报','晚间简报']){
+    await run(`[...document.querySelectorAll("button")].find(b=>b.innerText.trim()==="预览${name}").click()`)
+    for(let i=0;i<30&&!await run(`document.querySelector(".brief-preview-box").innerText.includes("${name}预览")`);i++)await wait(100)
+    assert.ok(await run(`document.querySelector(".brief-preview-box").innerText.includes("${name}预览")`))
+  }
+  assert.equal(settings.isVisible(),false)
+  console.log('TE8 isolated Settings and morning/evening preview OK')
+  await run(`[...document.querySelectorAll(".settings-nav-item")].find(b=>b.innerText.trim()==="日期").click()`)
+  for(let i=0;i<40&&!await run('!!document.querySelector(".btn-date-leave")');i++)await wait(100)
+  const status=()=>call(compact,'calendarSettings.dayStatus',{date:day})
+  assert.equal((await status()).status,'normal')
+  await run('document.querySelector(".btn-date-leave").click()')
+  for(let i=0;i<40&&(await status()).status!=='leave';i++)await wait(100)
+  const marked=await status()
+  assert.equal(marked.status,'leave')
+  // A date policy change is a history boundary, not an event command.
+  const blocked=await call(global,'bridge.undo',{cursor:marked.cursor,operation:'te8-undo-date'})
+  assert.equal(blocked.changed,false)
+  assert.deepEqual(await status(),marked)
+  assert.deepEqual((await call(global,'timeDesktop.read',{...legacy,cursor:marked.cursor})).draft,original.draft)
+  for(let i=0;i<40&&!await run('!!document.querySelector(".date-action-bar button:last-child:enabled")');i++)await wait(100)
+  await run('document.querySelector(".date-action-bar button:last-child").click()')
+  for(let i=0;i<40&&(await status()).status!=='normal';i++)await wait(100)
+  assert.equal((await status()).status,'normal')
+  console.log('TE8 Settings leave marker/reset, Compact read and history boundary OK')
+}

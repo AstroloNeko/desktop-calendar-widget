@@ -127,7 +127,7 @@ class Tools:
         if command == 'toolsGrant':
             if self.timed:
                 check(isinstance(p['scopes'],list) and set(p['scopes']) <=
-                      {'events.read','events.create','events.update'})
+                      {'events.read','events.create','events.update','memos.create','categories.read'})
             check(p['kind'] in ('cli','mcp') and re.fullmatch(r'[\w .-]{1,48}', p['label']))
             check(isinstance(p['scopes'], list) and p['scopes'] and set(p['scopes']) <= set(SCOPES.values()))
             if {'events.update','events.complete'}.intersection(p['scopes']):
@@ -185,8 +185,14 @@ class Tools:
             check(asdict(snapshot['revision']) == self.cursor()['revision'], 'stale_cursor')
             return time_range(snapshot, revision, client, a)
 
-        check(not self.timed,'unsupported_version')
-        store = self.r._store
+        if self.timed:
+            # Category identity survives conversion. A v1 event row cannot
+            # represent the complete time contract, even on a mixed profile.
+            check(method=='categories_list','unsupported_version')
+            from .time_desktop import QuickContext
+            store = QuickContext(self.r.snapshot)
+        else:
+            store = self.r._store
 
         def row(e):
             check(e is not None, 'not_found')
@@ -234,14 +240,12 @@ class Tools:
                 from .time_external import proof
                 return proof(self.r,rec)
             return dict(status='unknown')
-        if self.timed:
-            return dict(status='unknown')
         if rec['method']=='memos_create':
-            c = self.r.cursor()
+            c = self.cursor()
             proof = self.r._request('memoReceipt',dict(session=c['session'],epoch=c['epoch'],operation=rec['key']))
             if proof['committedRevision'] is not None:
                 return dict(status='committed',data=dict(id=proof['id'],undo=False))
-        else:
+        elif not self.timed:
             key = 'bridge:'+str(self.identity[1])+':'+rec['key']
             proof = self.r._store.repository.receipt(key)
             if proof and proof['changed']:
@@ -288,11 +292,12 @@ class Tools:
             check(self.timed,'unsupported_version')
             from .time_external import propose
             return propose(self,client,op,method,a,digest)
-        check(not self.timed,'unsupported_version')
         if method=='memos_create':
+            check(not self.timed or not self.r.snapshot['series'],'series_read_only')
             check(set(a)=={'content'})
             check(quick_memos._content(a['content']))
         else:
+            check(not self.timed,'unsupported_version')
             new = method=='events_create'
             if new:
                 check(set(a)<=FIELDS and {'title','date'}<=set(a))
@@ -314,9 +319,10 @@ class Tools:
                 review = self._review(current, candidate, method, op)
         rec = self.reserve(g,op,method,digest)
         if method=='memos_create':
-            c = self.r.cursor()
+            c = self.cursor()
+            repo = self.r.repo if self.timed else self.r._store.repository
             self.r._request('memoCreate',dict(content=a['content'],session=c['session'],epoch=c['epoch'],
-                expectedRevision=self.r._store.repository.read_memos()['revision'],operation=rec['key']))
+                expectedRevision=repo.read_memos()['revision'],operation=rec['key']))
             self.emit(dict(method='tools.memo',params={}))
             return self.proof(rec)
         if new:

@@ -40,6 +40,7 @@ import {
 } from './icons'
 
 const TABS=['外观','天气','快捷键','日期','提醒','AI','集成','远程','数据','帮助'] as const
+const timeLab=import.meta.env.MODE==='te8'
 type TabId=(typeof TABS)[number]
 
 const TAB_META:Record<TabId,{title:string;desc:string;Icon:ComponentType<{size?:number;className?:string}>}>={
@@ -289,7 +290,7 @@ type BriefPreviewData={slot:string;at:string;count:number;titles:string[];progre
 type DeliveryResult={channel:string;status:string;detail:string}
 
 export default function Settings({close,date,standalone=false}:{close:()=>void;date:string;standalone?:boolean}){
-  const [state,set]=useState<SettingsState>(),[tab,pick]=useState<TabId>('外观'),[message,setMessage]=useState(''),[messageTone,setMessageTone]=useState<Exclude<StatusTone,'neutral'>>(),[busy,wait]=useState(false)
+  const [state,set]=useState<SettingsState>(),[tab,pick]=useState<TabId>(timeLab?'提醒':'外观'),[message,setMessage]=useState(''),[messageTone,setMessageTone]=useState<Exclude<StatusTone,'neutral'>>(),[busy,wait]=useState(false)
   function notice(text:string,tone?:Exclude<StatusTone,'neutral'>){setMessage(text);setMessageTone(tone)}
   const systemDark=useSystemDark()
   const [startDate,setStartDate]=useState(date),[end,setEnd]=useState(date)
@@ -459,7 +460,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const snoozedCount=reminderRows.filter(r=>r.snoozed).length
   const attentionCount=reminderRows.filter(r=>!r.snoozed&&isAttentionStatus(r.status)).length
   const upcomingCount=Math.max(0,reminderRows.length-snoozedCount-attentionCount)
-  const canSave=Boolean(v&&tab!=='外观'&&tab!=='天气'&&tab!=='日期'&&tab!=='集成'&&tab!=='数据'&&tab!=='帮助')
+  const canSave=Boolean(!timeLab&&v&&tab!=='外观'&&tab!=='天气'&&tab!=='日期'&&tab!=='集成'&&tab!=='数据'&&tab!=='帮助')
   const instantTab=tab==='外观'||tab==='天气'||tab==='日期'||tab==='集成'
   const currentTheme=normalizeTheme(v?.appearance.theme)
   const currentAppearanceMode=normalizeAppearanceMode(v?.appearance.appearance_mode)
@@ -489,6 +490,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
       <div className="settings-shell">
         <nav className="settings-sidebar" aria-label="设置分类">
           {TABS.map(t=>{
+            if(timeLab&&t!=='提醒'&&t!=='日期')return null
             const TabIcon=TAB_META[t].Icon
             return (
               <button
@@ -519,6 +521,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
               className="settings-form"
               onSubmit={e=>{
                 e.preventDefault()
+                if(timeLab)return
                 const form=e.currentTarget
                 if(tab==='外观'||tab==='快捷键'){
                   const appearanceFields=collect(form,v.appearance)
@@ -560,7 +563,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                     <div className="settings-page-head">
                       <div className="settings-page-head-text" key={tab}>
                         <h3>{meta.title}</h3>
-                        <p>{meta.desc}</p>
+                        <p>{timeLab?(tab==='提醒'?'隔离档案 · 上海时区。仅预览早晚简报，不保存设置或发送通知。':'修改日期标记会中断事项撤销历史。请用「恢复正常」清除标记。'):meta.desc}</p>
                       </div>
                       {tab==='远程'&&(
                         <label className="remote-enable-toggle">
@@ -956,7 +959,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
 
               {tab==='提醒'&&(
                 <>
-                  <div className="bento-grid-2">
+                  {!timeLab&&<div className="bento-grid-2">
                     <section className="bento-card">
                       <div className="bento-card-head">
                         <h3>日程提醒规则</h3>
@@ -991,7 +994,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                         <CheckField name="private" label="隐私保护：隐藏通知事项标题及详情" checked={Boolean(v.reminders.private)}/>
                       </div>
                     </section>
-                  </div>
+                  </div>}
 
                   {brief&&(
                     <div className="bento-grid-2">
@@ -1064,7 +1067,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                               onClick={async e=>{
                                 const form=e.currentTarget.form!
                                 const briefPatch=collect(form,brief,'brief-')
-                                const priv=(form.elements.namedItem('private') as HTMLInputElement).checked
+                                const priv=timeLab?Boolean(v.reminders.private):(form.elements.namedItem('private') as HTMLInputElement).checked
                                 try{
                                   const r=await client.preview(slot,briefPatch,priv)
                                   if(active.current){
@@ -1107,6 +1110,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                     </div>
                   )}
 
+                  {!timeLab&&<>
                   <section className="bento-card">
                     <div className="bento-card-head">
                       <h3>通道试发与回执</h3>
@@ -1289,6 +1293,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                       <p className="bento-desc">点击「查看提醒状态」读取当前调度计划、渠道回执与稍后提醒条目。</p>
                     )}
                   </section>
+                  </>}
                 </>
               )}
 

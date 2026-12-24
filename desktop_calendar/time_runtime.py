@@ -6,10 +6,12 @@ from datetime import timezone
 import json
 
 from calendar_executor import SerialExecutor
+from . import quick_memos
 from desktop_storage_startup import open_time_storage
 from .time_contract import _check, _shape, _zone, Moment
 from .time_projection import DayPolicy, decode_item, project
 from .time_views import ViewCache
+from .time_desktop import DesktopViews
 from .reminders.time_plans import plan, due
 
 
@@ -56,6 +58,7 @@ class TimeRuntime:
         self.sequence = 0
         self.snapshot = None
         self.views = ViewCache()
+        self.desktop = DesktopViews()
         self.plans = {}
         self.review = set()
         self.executor = SerialExecutor(None, capacity=32)
@@ -70,6 +73,7 @@ class TimeRuntime:
 
     def _refresh(self, ids=None, previous=None, revision=None):
         self.views.invalidate(ids)
+        self.desktop.invalidate(ids)
         if ids is None:
             snap = self.repo.read_calendar_snapshot(scheduling=True)
             policy = DayPolicy(snap['date_states'])
@@ -126,15 +130,30 @@ class TimeRuntime:
     def _request(self, method, params):
         self._ensure()
         cursor = self._cursor()
+        if method in quick_memos.METHODS:
+            return quick_memos.request_for(self.repo, cursor, method, params)
+        if method == 'health':
+            _shape(params, ())
+            return dict(cursor=cursor,storage='sqlite',contract=2)
+        if method == 'weatherState':
+            _shape(params, ())
+            return dict(version=cursor['session'],enabled=False,city='',retryAfter=0,visible=False,status='disabled')
+        if method in ('create','bulkEvents','undo','redo','receipt'):
+            from .time_desktop import command
+            return command(self,cursor,method,params)
         if method == 'subscribe':
             _shape(params, ())
             return dict(cursor=cursor, contract=2, readOnly=bool(self.snapshot['series']),
                         categories=[dict(id=c.id,name=c.name) for c in self.snapshot['categories']],
                         reminderReview=len(self.review))
-        if method == 'dayStatus':
+        if method in ('dayStatus', 'holidayLabels'):
             from .time_contract import _day
             _shape(params, ('date',))
-            return dict(status=self.policy.date_status(_day(params['date'])) or 'normal', cursor=cursor)
+            day = _day(params['date'])
+            if method == 'holidayLabels':
+                from .bridge_settings import holidays
+                return holidays(self.policy, day)
+            return dict(status=self.policy.date_status(day) or 'normal', cursor=cursor)
         if method == 'setDayStatus':
             _shape(params, ('date','end','status','cursor','operation'))
             _check(not self.snapshot['series'], 'series_read_only')
@@ -142,15 +161,31 @@ class TimeRuntime:
                                 params['date'], params['end'], params['status'])
         if method == 'timeRange':
             return deepcopy(project(self.snapshot, params, cursor))
-        if method == 'timeViews':
-            _shape(params, ('cursor','date','mode'), ('page',))
+        if method in ('renderMonth','renderEvent'):
+            return self.desktop.render(self.snapshot,cursor,self.zone_id,method,params)
+        if method == 'workspace':
+            return self.desktop.schedule(self.snapshot,cursor,self.zone_id,params)
+        if method in ('workspaceState','setDisplay','setSidebar','compactInfo','appearanceState','commandSearch',
+                      'settingsState','briefPreview'):
+            return self.desktop.presentation(self,cursor,method,params)
+        if method == 'workspaceSearch':
+            _shape(params, ('text',))
+            found = self.views.search(self.snapshot,cursor,self.zone_id,params['text'],0)
+            return dict(cursor=cursor,rows=[dict(id=r['eventId'],title=r['title'],date=r['date'])
+                                           for r in found['rows'][:20] if not r['series']])
+        if method in ('timeViews','timeSearch'):
+            if method == 'timeSearch':
+                _shape(params, ('cursor','text','page'), ('zone',))
+            else:
+                _shape(params, ('cursor','date','mode'), ('page','zone'))
             _check(params['cursor']==cursor, 'stale_cursor')
-            return self.views.read(self.snapshot, cursor, params['date'], params['mode'], self.zone_id,
+            zone = params.get('zone', self.zone_id)
+            _check(type(zone) is str and 0 < len(zone) <= 128, 'unknown_zone')
+            _zone(zone)
+            if method == 'timeSearch':
+                return self.views.search(self.snapshot, cursor, zone, params['text'], params['page'])
+            return self.views.read(self.snapshot, cursor, params['date'], params['mode'], zone,
                                    params.get('page',0))
-        if method == 'timeSearch':
-            _shape(params, ('cursor','text','page'))
-            _check(params['cursor']==cursor, 'stale_cursor')
-            return self.views.search(self.snapshot, cursor, self.zone_id, params['text'], params['page'])
         if method == 'timeBrief':
             from .reminders.time_summary import preview
             _shape(params, ('cursor','date','slot'))

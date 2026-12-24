@@ -8,6 +8,7 @@ import re
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from calendar_core import Event, Store
 import desktop_calendar.reminders.time_brief as time_brief_mod
@@ -20,7 +21,8 @@ from desktop_calendar.reminders.time_brief import (
     render_windows_summary,
     to_preview_dict,
 )
-from desktop_calendar.reminders.qq_reminders import VerifiedBinding
+from desktop_calendar.reminders.notification_model import Notice
+from desktop_calendar.reminders.qq_reminders import QQReminderBackend, VerifiedBinding, notice_payload
 from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRepository
 from desktop_calendar.time_contract import decode_timing
 from desktop_calendar.time_recurrence import ExceptionChange, Rule
@@ -184,6 +186,38 @@ def _binding(*, ctx_ver: int = 1, actions=("view_today", "view_week", "view_ddl"
 
 
 class TimeBriefTests(unittest.TestCase):
+    def test_qq_expiry_uses_first_cutoff_and_never_extends_elapsed_window(self):
+        for day, cutoff, expected in (
+            ("2027-03-14", "02:30", "07:00"),
+            ("2027-11-07", "01:30", "05:30"),
+            ("2027-11-07", "04:00", "08:00"),
+            ("2027-01-01", "04:00", "09:00"),
+        ):
+            with self.subTest(day=day, cutoff=cutoff):
+                start = datetime.fromisoformat(day)
+                utc = datetime.fromisoformat(day + ("T04:00Z" if day == "2027-11-07" else "T05:00Z"))
+                brief = build_time_brief(_snap(), utc, NY)
+                notice = Notice("a"*64, "brief", start, datetime.fromisoformat(day+"T"+cutoff),
+                                (), time_brief=brief)
+                payload = notice_payload(notice, _binding(), False)
+                expiry = datetime.fromisoformat(day+"T"+expected+"Z")
+                self.assertEqual(datetime.fromisoformat(payload["expires_at"]), expiry)
+                self.assertEqual(datetime.fromisoformat(payload["triggered_at"]), utc)
+                with patch("desktop_calendar.reminders.qq_reminders.datetime", wraps=datetime) as clock:
+                    clock.now.return_value = expiry
+                    backend = QQReminderBackend(lambda: None)
+                    self.assertEqual(backend.submit(notice, _binding(), b"")[0], "expired")
+                    clock.now.assert_called_once_with(timezone.utc)
+
+    def test_qq_manual_test_uses_actual_instant_across_fall_back(self):
+        now = datetime.fromisoformat("2027-11-07T05:59:00+00:00")
+        brief = build_time_brief(_snap(), now + timedelta(hours=7), NY)
+        notice = Notice("b"*64, "brief", now, now+timedelta(minutes=2), (),
+                        time_brief=brief, manual_test=True)
+        payload = notice_payload(notice, _binding(), False)
+        self.assertEqual(payload["triggered_at"], "2027-11-07T01:59:00-04:00")
+        self.assertEqual(payload["expires_at"], "2027-11-07T01:01:00-05:00")
+
     def test_plain_date_and_point_items_never_create_busy_time(self):
         day = "2027-01-06"
         now = datetime(2027, 1, 6, 8, 0, tzinfo=timezone(timedelta(hours=8)))
@@ -357,6 +391,12 @@ class TimeBriefTests(unittest.TestCase):
         by_id2 = {e.event_id: e for e in after_cutoff.sections["today_deadlines"]}
         self.assertTrue(by_id2["fixed-min"].overdue)
         self.assertFalse(by_id2["linked-date"].overdue)
+        for brief,expected in ((at_cutoff,"upcoming"),(after_cutoff,"overdue")):
+            groups = {r["title"]:r["group"] for r in brief._wire_items}
+            self.assertEqual(groups["分钟级截止"],expected)
+            self.assertEqual(groups["仅日期末日截止"],"upcoming")
+            self.assertEqual(brief._wire_counts["overdue"],1 + int(expected=="overdue"))
+            self.assertEqual(sum(brief._wire_counts.values()),3)
 
     def test_multi_block_same_item_dedup_and_self_overlap(self):
         day = "2027-01-06"
@@ -538,6 +578,20 @@ class TimeBriefTests(unittest.TestCase):
                 )
                 self.assertTrue(_validate_proactive_request(payload))
                 self.assertEqual(payload["count"], 0)
+
+    def test_v1_deadline_preview_reserves_one_future_row_only_if_needed(self):
+        now = datetime(2027, 1, 6, 0, tzinfo=timezone.utc)
+        for future in (False, True):
+            dates = ["2027-01-06"]*5 + (["2027-01-07"] if future else [])
+            events = [_native_record(f"d{i}", f"Deadline {i}", deadline={
+                "mode":"fixed", "date":day, "time":"17:00", "zone":SH,
+            }) for i, day in enumerate(dates)]
+            brief = build_time_brief(_snap(*events), now, SH)
+            payload = build_qq_payload(brief, _binding(), notification_id="a"*64,
+                                       triggered_at=now, expires_at=now+timedelta(hours=4))
+            self.assertEqual([r["date"] for r in payload["items"]], dates[:3]+dates[-1:])
+            self.assertEqual(payload["brief_counts"]["upcoming"], len(dates))
+            self.assertTrue(_validate_proactive_request(payload))
 
     def test_large_volume_truncation_and_qq_v1_schema_compliance(self):
         day = "2027-01-06"

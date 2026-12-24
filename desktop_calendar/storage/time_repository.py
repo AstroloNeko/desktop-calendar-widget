@@ -17,7 +17,8 @@ from calendar_core import DATA_DIR, EventCategory, MutationUncertainError, Routi
 from . import sqlite_schema_v2 as schema
 from .calendar_repository import RepositoryCommit, RepositoryConflictError, SnapshotToken
 from .sqlite_calendar_repository import SqliteCalendarRepository, encoded
-from .sqlite_calendar_schema import APPLICATION_ID
+from .sqlite_calendar_schema import APPLICATION_ID, preference_scope
+from .. import quick_memos
 from .time_conversion import _check_layout, _lease
 from .time_records import Aggregate, Context, Stored, require, unique
 
@@ -152,6 +153,50 @@ class TimeRepository:
     def revision(self):
         with self._transaction(range_read=True) as db:
             return self._token(db)
+
+    def _memo_document(self, db):
+        self._token(db)
+        row = db.execute('SELECT value_json FROM preferences WHERE calendar_id=? AND key=?',
+                         (self._calendar, quick_memos.KEY)).fetchone()
+        return quick_memos.decode(row[0] if row else None)
+
+    def read_memos(self):
+        with self._transaction(range_read=True) as db:
+            return self._memo_document(db)
+
+    def commit_memo(self, method, params):
+        from .time_backup import validate_contents
+        with self._transaction(write=True) as db:
+            if params['session'] != self._session or params['epoch'] != self._epoch:
+                raise quick_memos.MemoError('memo_stale_session')
+            doc = self._memo_document(db)
+            rec, replayed = quick_memos.apply(doc, method, params)
+            if not replayed:
+                data = encoded(doc)
+                reserve = (quick_memos.HISTORY - len(doc['recent_operations'])) * 256
+                if len(data.encode('utf8')) + reserve > quick_memos.MAX_BYTES:
+                    raise quick_memos.MemoError('memo_limit')
+                db.execute('INSERT INTO preferences VALUES(?,?,?,?) ON CONFLICT(calendar_id,key) '
+                           'DO UPDATE SET value_json=excluded.value_json',
+                           (self._calendar, preference_scope(quick_memos.KEY), quick_memos.KEY, data))
+                validate_contents(db)
+                require(self._memo_document(db) == doc, 'memo_invalid_document')
+                self._guard()
+                try:
+                    self._commit(db)
+                except Exception as exc:
+                    if db.in_transaction:
+                        raise
+                    self._uncertain = True
+                    try:
+                        doc = self.read_memos()
+                    except Exception as error:
+                        raise quick_memos.MemoError('execution_uncertain') from error
+                    if rec not in doc['recent_operations']:
+                        raise quick_memos.MemoError('execution_uncertain') from exc
+                    self._uncertain = False
+            return dict(id=rec['id'], committedRevision=rec['revision'],
+                        revision=doc['revision'], replayed=replayed)
 
     def read_calendar_snapshot(self, *, scheduling=False):
         with self._transaction(range_read=scheduling) as db:
@@ -330,6 +375,12 @@ class TimeRepository:
                 require(self.calendar_zone, 'missing_calendar_zone')
                 plan(item, legacy, policy, snapshot, self.calendar_zone)
         return True
+
+    def history_target(self, action, revision):
+        require(action in ('undo','redo'),'invalid_history_action')
+        with self._lock:
+            stack = self._undo if action=='undo' else self._redo
+            return stack[-1].operation if stack and self._head==revision.generation else None
 
     def undo(self, *, expected_revision, operation_id, expected_operation):
         return self._execute('undo',operation_id,expected_revision,None,expected_operation)

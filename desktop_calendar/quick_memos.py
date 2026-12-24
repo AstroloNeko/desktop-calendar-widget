@@ -107,9 +107,11 @@ def apply(doc, method, p):
 
 def request(runtime, method, p):
     """Serialized by CalendarRuntime. The session/epoch fence is independent of calendar edits."""
-    cursor = runtime.cursor()
+    return request_for(runtime._store.repository, runtime.cursor(), method, p)
+
+
+def request_for(repo, cursor, method, p):
     session, epoch = cursor['session'], cursor['epoch']
-    repo = runtime._store.repository
     if method == 'memoState' and p == {}:
         doc = repo.read_memos()
         return dict(session=session, epoch=epoch, revision=doc['revision'], items=doc['items'])

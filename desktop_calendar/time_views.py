@@ -171,14 +171,18 @@ class ViewCache:
         self.changed = set()
         self.index = None
 
-    def search(self, snapshot, cursor, zone, text, page):
-        _check(type(text) is str and 0<len(text.strip())<=200 and type(page) is int and
-               0<=page<=1000000, 'invalid_search')
+    def search_index(self, snapshot, cursor, zone):
         if self.index is None or self.search_key != (cursor, zone):
             self.index = _search_index(snapshot, zone)
             self.search_key = (cursor, zone)
+        return self.index
+
+    def search(self, snapshot, cursor, zone, text, page):
+        _check(type(text) is str and 0<len(text.strip())<=200 and type(page) is int and
+               0<=page<=1000000, 'invalid_search')
+        index = self.search_index(snapshot, cursor, zone)
         start = page*32
-        hits = [r.document for r in self.index.query(text,limit=start+33) if r.document]
+        hits = [r.document for r in index.query(text,limit=start+33) if r.document]
         return dict(cursor=deepcopy(cursor), more=len(hits)>start+32, rows=[
             dict(eventId=d.event_id,title=d.title,date=str(d.start),done=d.completed,
                  series=d.event_id in snapshot.get('series',{})) for d in hits[start:start+32]])
@@ -191,20 +195,35 @@ class ViewCache:
         elif self.data:
             self.changed.update(ids)
 
-    def read(self, snapshot, cursor, day, mode, zone, page=0):
+    def read(self, snapshot, cursor, day, mode, zone, page=0, *, desktop=False, selection=None):
         _check(type(page) is int and 0<=page<=1000000, 'invalid_page')
         dates = _period(day, mode)
-        key = (mode, dates[0], zone, cursor['session'], cursor['epoch'])
+        key = (mode, dates[0], zone, cursor['session'], cursor['epoch'], desktop, selection)
         old = self.data if self.data and self.key==key else None
         if not old or old['cursor']!=cursor:
-            partial = (old and self.changed and not snapshot.get('series') and not old['incomplete']
-                       and not old['warnings'])
+            # Desktop rows are complete even when pair enumeration was capped.
+            # Keep that warning until the next full calculation.
+            partial = bool(old and self.changed and not snapshot.get('series') and not old['warnings']
+                           and (not old['incomplete'] or desktop and old['issues']==['conflict_limit']))
             records = snapshot['events']
+            if desktop:
+                # Never substitute a parent event ID for a recurrence instance.
+                _check(not snapshot.get('series'), 'series_read_only')
+            if selection is not None:
+                categories, reveal = selection
+                records = [v for v in records if _fields(v)['category_id'] in categories
+                           or _fields(v)['id']==reveal]
             if partial:
                 records = [v for v in records if _fields(v)['id'] in self.changed]
             result, sources, warnings = calculate_range(dict(snapshot,events=records),
                 str(dates[0]), str(dates[-1]+DAY), zone)
             rows = _rows(result.days, sources, _zone(zone))
+            if desktop:
+                # Pair enumeration can be capped without losing any day rows.
+                _check(not set(result.issues)-{'conflict_limit'} and not warnings, 'incomplete_projection')
+                for row in rows:
+                    _check(row['occurrenceId'] is None, 'series_read_only')
+                    row['id'] = row['eventId']
             touched = None
             if partial:
                 previous = [r for r in old['entries'] if 'eventId' in r]
@@ -214,10 +233,14 @@ class ViewCache:
                 order = {_fields(v)['id']:i for i,v in enumerate(snapshot['events'])}
                 rows.sort(key=lambda r:(r['days'][0],order[r['eventId']]))
                 rows = [dict(r,order=i) for i,r in enumerate(rows)]
-            self.data = _display(snapshot, cursor, mode, dates, rows, result.issues, warnings,
+            issues = old['issues'] if partial and old['issues'] else result.issues
+            self.data = _display(snapshot, cursor, mode, dates, rows, issues, warnings,
                                  old.get('weeks') if partial else None, touched)
+            self.last_partial = bool(partial)
             self.key = key
             self.changed.clear()
+        if desktop:
+            return self.data
         start = page*64
         data = self.data
         result = dict(data, entries=data['entries'][start:start+64],

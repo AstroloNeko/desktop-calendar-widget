@@ -1,6 +1,15 @@
 const {contextBridge, ipcRenderer} = require('electron')
 const lab = process.argv.includes('--calendar-lab') && !process.argv.includes('--calendar-product')
 const api = {}
+if(lab && process.argv.includes('--te8-isolated')){
+  const editor={}
+  for(const method of ['read','save','preview','grid','remove'])
+    editor[method]=p=>ipcRenderer.invoke('te8-editor',method,p).then(reply=>{
+      if(reply.error)throw Error(reply.error)
+      return reply.result
+    })
+  contextBridge.exposeInMainWorld('timeDesktop',editor)
+}
 if(process.argv.some(arg=>['--compact-client','--global-client','--settings-client'].includes(arg))){
   const weather={
     weatherState:()=>ipcRenderer.invoke('bridge-weatherState',{}),
