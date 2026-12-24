@@ -2,7 +2,7 @@ import {scheduleGhost} from './schedule-ghost'
 import {lazy,Suspense,useCallback,useEffect,useRef,useState,type MouseEvent,type PointerEvent} from 'react'
 import {equal,type Cursor} from './model'
 import './editor.css'
-import {history,quickAdd,save,schedule,type Kind,type QuickAddOptions,type Request} from './editor-client'
+import {history,quickAdd,save,schedule,scheduleErrorMessage,type Kind,type QuickAddOptions,type Request} from './editor-client'
 import {CheckIcon,ClockIcon,CloseIcon,EditIcon,ListChecksIcon,TrashIcon} from './icons'
 const Editor=lazy(()=>import('./editor'))
 const TimeDialog=import.meta.env.MODE==='te8'?lazy(()=>import('./time-desktop-editor')):null
@@ -12,9 +12,14 @@ function cellAt(x:number,y:number){
   if(hit?.closest('.axis-name'))return ''
   const grid=hit?.closest('.flow-week,.axis')
   if(!grid)return ''
-  for(const cell of grid.querySelectorAll<HTMLElement>('[data-axis-day]')){
+  const cells=Array.from(grid.querySelectorAll<HTMLElement>('[data-axis-day]'))
+  for(const cell of cells){
     const rect=cell.getBoundingClientRect()
-    if(x<rect.right)return {cell,rect}
+    if(x>=rect.left&&x<rect.right)return {cell,rect}
+  }
+  for(const cell of cells){
+    const rect=cell.getBoundingClientRect()
+    if(x>=rect.left-0.5&&x<=rect.right+0.5)return {cell,rect}
   }
   return ''
 }
@@ -23,6 +28,9 @@ export function useManagement(cursor:Cursor|undefined,day:string,report:(s:strin
   const [ids,setIds]=useState<string[]>([]),[menu,setMenu]=useState<{request:Request;done:boolean;x:number;y:number}|null>(null)
   const anchorId=useRef(''), menuRef=useRef<HTMLDivElement>(null)
   const drag=useRef<AbortController|null>(null),pending=useRef(false),suppress=useRef(false)
+  const mounted=useRef(true),activeGhost=useRef<ReturnType<typeof scheduleGhost>|null>(null)
+  const abortReason=useRef<''|'stale'>(''),prevCursor=useRef<Cursor|undefined>(cursor)
+  const suppressTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
   const root=useRef<HTMLElement>(null)
   const live=useRef({cursor,day,report});live.current={cursor,day,report}
   const open=useCallback((kind:Kind,id='new',selected?:string[])=>{
@@ -50,9 +58,24 @@ export function useManagement(cursor:Cursor|undefined,day:string,report:(s:strin
   },[])
   const clearSelection=useCallback(()=>setIds([]),[])
   useEffect(()=>{
-    anchorId.current='';setIds(old=>old.length?[]:old);setMenu(null);drag.current?.abort()
-    return ()=>drag.current?.abort()
-  },[cursor?.session,cursor?.epoch,cursor?.seq,day,scope])
+    mounted.current=true
+    return ()=>{
+      mounted.current=false
+      drag.current?.abort()
+      activeGhost.current?.finish(false)
+      activeGhost.current=null
+      if(suppressTimer.current)clearTimeout(suppressTimer.current)
+    }
+  },[])
+  useEffect(()=>{
+    anchorId.current='';setIds(old=>old.length?[]:old);setMenu(null)
+    if(drag.current&&!drag.current.signal.aborted){
+      if(prevCursor.current&&(!cursor||!equal(prevCursor.current,cursor)))abortReason.current='stale'
+      drag.current.abort()
+      abortReason.current=''
+    }
+    prevCursor.current=cursor
+  },[cursor?.session,cursor?.epoch,cursor?.seq,cursor?.revision?.generation,day,scope])
   useEffect(()=>{
     if(!ids.length||!root.current)return
     const selectors=ids.map(id=>'[data-entity="event"][data-record="'+CSS.escape(id)+'"]')
@@ -126,13 +149,16 @@ export function useManagement(cursor:Cursor|undefined,day:string,report:(s:strin
     const emptyWeek=e.target instanceof Element?e.target.closest<HTMLElement>('.flow-week'):null
     const el=record??emptyWeek
     suppress.current=false
+    if(suppressTimer.current){clearTimeout(suppressTimer.current);suppressTimer.current=null}
     if(!cursor||pending.current||(!el||record&&!record.dataset.schedule)||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey)return
     const start=cellAt(e.clientX,e.clientY)
     if(!start)return
     const anchor=start.cell.dataset.axisDay!
     const box=el.getBoundingClientRect(),origin=[e.clientX,e.clientY],id=e.pointerId
-    const edge=el.dataset.start==='true'&&e.clientX-box.left<=6?'start':
-      el.dataset.end==='true'&&box.right-e.clientX<=6?'end':'move'
+    const handle=e.target instanceof Element?e.target.closest<HTMLElement>('.flow-resize-edge,.axis-resize-edge'):null
+    const edgePx=Math.min(6,Math.max(3,Math.floor(box.width*0.25)))
+    const edge=el.dataset.start==='true'&&(handle?.classList.contains('is-start')||e.clientX-box.left<=edgePx)?'start':
+      el.dataset.end==='true'&&(handle?.classList.contains('is-end')||box.right-e.clientX<=edgePx)?'end':'move'
     const source={kind:'event' as const,id:record?.dataset.record??'new',day,cursor}
     drag.current?.abort()
     const controller=new AbortController(), options={signal:controller.signal}
@@ -141,21 +167,30 @@ export function useManagement(cursor:Cursor|undefined,day:string,report:(s:strin
     const capture=record??(e.target as Element)
     capture.setPointerCapture(id)
     let ghost:ReturnType<typeof scheduleGhost>|undefined
-    let releasing=false
+    let handlingRelease=false
     const show=(x:number,y:number)=>{
       if(!active&&Math.hypot(x-origin[0],y-origin[1])<5)return
       active=true
       const hit=cellAt(x,y)
       last=hit?hit.cell.dataset.axisDay!:''
       if(record){
-        ghost??=scheduleGhost(record,box,edge,origin,start.rect)
+        ghost??=(activeGhost.current=scheduleGhost(record,box,edge,origin,start.rect))
         ghost.move(x,y,hit||null)
       }else el.dataset.preview=last||'移出区域'
     }
     controller.signal.addEventListener('abort',()=>{
       cancelAnimationFrame(frame)
-      if(!releasing)ghost?.finish(false)
+      if(!handlingRelease){
+        const stale=active&&abortReason.current==='stale'
+        ghost?.finish(false,stale?{rejected:true}:undefined)
+        if(ghost&&activeGhost.current===ghost)activeGhost.current=null
+        if(stale)live.current.report(scheduleErrorMessage(new Error('stale_cursor')))
+      }
       suppress.current=active
+      if(active){
+        if(suppressTimer.current)clearTimeout(suppressTimer.current)
+        suppressTimer.current=setTimeout(()=>{suppress.current=false;suppressTimer.current=null},0)
+      }
       delete el.dataset.preview
       if(capture.hasPointerCapture(id))capture.releasePointerCapture(id)
     })
@@ -163,21 +198,54 @@ export function useManagement(cursor:Cursor|undefined,day:string,report:(s:strin
     window.addEventListener('pointerup',ev=>{
       if(ev.pointerId!==id)return
       show(ev.clientX,ev.clientY)
-      releasing=!!(active&&last&&last!==anchor&&live.current.cursor&&equal(source.cursor,live.current.cursor))
+      const droppedOutside=active&&!last
+      const moved=active&&!!last&&last!==anchor
+      const cursorValid=!!(live.current.cursor&&equal(source.cursor,live.current.cursor))
+      handlingRelease=!!(record&&active&&(droppedOutside||moved))
       controller.abort()
-      if(!releasing)return
+      if(record&&droppedOutside){
+        ghost?.finish(false,{rejected:true})
+        if(ghost&&activeGhost.current===ghost)activeGhost.current=null
+        live.current.report('已移出可放置区域，已恢复原位。')
+        return
+      }
+      if(!moved)return
+      if(!cursorValid){
+        if(record){
+          ghost?.finish(false,{rejected:true})
+          if(ghost&&activeGhost.current===ghost)activeGhost.current=null
+          live.current.report(scheduleErrorMessage(new Error('stale_cursor')))
+        }
+        return
+      }
       if(!record){
         const [first,end]=[anchor,last].sort()
         setRequest({...source,day:first,endDay:end})
         return
       }
       pending.current=true
+      live.current.report('')
       ghost?.wait()
-      void schedule(source,edge,anchor,last).then(changed=>ghost?.finish(!!changed))
-        .catch(error=>{ghost?.finish(false);report(String(error))})
-        .finally(()=>{pending.current=false})
+      void schedule(source,edge,anchor,last).then(changed=>{
+        if(!mounted.current)return
+        if(changed){
+          live.current.report('')
+          ghost?.finish(true)
+        }else{
+          ghost?.finish(false)
+          live.current.report('排期未发生变化，已恢复原位。')
+        }
+      }).catch(error=>{
+        if(!mounted.current)return
+        ghost?.finish(false,{rejected:true})
+        live.current.report(scheduleErrorMessage(error))
+      }).finally(()=>{
+        pending.current=false
+        if(ghost&&activeGhost.current===ghost)activeGhost.current=null
+      })
     },options)
     for(const name of ['pointercancel','blur'])window.addEventListener(name,()=>controller.abort(),options)
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)controller.abort()},options)
     capture.addEventListener('lostpointercapture',()=>controller.abort(),options)
   }
   async function shortcut(action:'complete'|'shift'){

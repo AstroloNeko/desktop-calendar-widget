@@ -129,8 +129,8 @@ const session = 'te2', epoch = 'e1'
 const makeCursor = seq => ({session, seq, epoch, revision: {session: 'r', generation: seq, epoch, handle: 'h'}})
 const zone = 'Asia/Shanghai'
 const ticks = Array.from({length: 24}, (_, i) => String(i).padStart(2, '0') + ':00')
-const originFor = d => new Date(Date.parse(d + 'T00:00:00+08:00')).toISOString().replace('.000Z', '+08:00')
-const instAt = (d, mins) => new Date(Date.parse(d + 'T00:00:00+08:00') + mins * 60000).toISOString().replace('.000Z', '+08:00')
+const originFor = d => new Date(Date.parse(d + 'T00:00:00+08:00')).toISOString()
+const instAt = (d, mins) => new Date(Date.parse(d + 'T00:00:00+08:00') + mins * 60000).toISOString()
 
 function buildWeekData(first, cur, opts = {}) {
   const days = Array.from({length: 7}, (_, i) => {
@@ -559,6 +559,173 @@ test('TE-UI-2 spatial continuity, gesture anchors/HUD, midnight linking, banners
   })()`)
   assert.ok(perfSample.frames >= 10, `Expected smooth rAF progression, got ${perfSample.frames} frames`)
 
+  const reducedCheckPerf = perfSample
+
+  // 3b. Cross-column preview isolation using actual computed styles (preventing residue on hidden columns)
+  const inspectPreviews = () => evaluate(`(() => {
+    const isVisible = el => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return cs.display !== 'none' && cs.visibility !== 'hidden' && (r.width > 0 || r.height > 0);
+    };
+    const previews = Array.from(document.querySelectorAll('.te-preview')).map(el => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return {
+        date: el.closest('.tg-track')?.dataset.date || '',
+        hiddenAttr: el.hasAttribute('hidden'),
+        display: cs.display,
+        width: r.width,
+        height: r.height,
+        visible: isVisible(el),
+        before: el.dataset.before || '',
+        after: el.dataset.after || '',
+      };
+    });
+    const tips = Array.from(document.querySelectorAll('.te-drag-tip')).map(el => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return {hiddenAttr: el.hasAttribute('hidden'), display: cs.display, width: r.width, height: r.height, visible: isVisible(el)};
+    });
+    return {
+      totalPreviews: previews.length,
+      visiblePreviews: previews.filter(p => p.visible),
+      hiddenPreviews: previews.filter(p => !p.visible),
+      visibleTips: tips.filter(t => t.visible),
+      hiddenTips: tips.filter(t => !t.visible),
+    };
+  })()`)
+
+  const savesBeforeCrossCol = await evaluate('window.__testState.saveCount')
+  await evaluate(`document.querySelector('.tg-card[data-event="ev-b"]').scrollIntoView({block: 'center'}); true`)
+  await pause(40)
+  const colGeo = await evaluate(`(() => {
+    const card = document.querySelector('.tg-card[data-event="ev-b"]').getBoundingClientRect();
+    const tracks = Array.from(document.querySelectorAll('.tg-track')).map(el => {
+      const r = el.getBoundingClientRect();
+      return {date: el.dataset.date, cx: r.left + r.width / 2};
+    });
+    return {sx: card.left + card.width / 2, sy: card.top + card.height / 2, tracks};
+  })()`)
+  assert.equal(colGeo.tracks.length, 7)
+
+  // Tiny jitter keeps all previews computed display: none
+  await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: colGeo.sx, y: colGeo.sy, button: 'none', buttons: 0})
+  await send('Input.dispatchMouseEvent', {type: 'mousePressed', x: colGeo.sx, y: colGeo.sy, button: 'left', buttons: 1, clickCount: 1})
+  await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: colGeo.sx + 2, y: colGeo.sy + 2, button: 'left', buttons: 1})
+  await pause(30)
+  const jitterSnap = await inspectPreviews()
+  assert.equal(jitterSnap.totalPreviews, 7)
+  assert.equal(jitterSnap.visiblePreviews.length, 0, JSON.stringify(jitterSnap))
+  assert.equal(jitterSnap.visibleTips.length, 0)
+  for (const h of jitterSnap.hiddenPreviews) {
+    assert.equal(h.display, 'none')
+    assert.equal(h.width === 0 && h.height === 0, true)
+  }
+
+  // Single-day item dragged continuously across all 7 columns shows strictly 1 visible preview
+  for (const track of colGeo.tracks) {
+    await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: track.cx, y: colGeo.sy, button: 'left', buttons: 1})
+    await pause(25)
+    const snap = await inspectPreviews()
+    assert.equal(snap.visiblePreviews.length, 1, `Expected 1 visible preview on ${track.date}, got ${JSON.stringify(snap)}`)
+    assert.equal(snap.visiblePreviews[0].date, track.date)
+    assert.equal(snap.hiddenPreviews.length, 6)
+    for (const h of snap.hiddenPreviews) {
+      assert.equal(h.hiddenAttr, true)
+      assert.equal(h.display, 'none', `Hidden preview on ${h.date} must compute display: none`)
+      assert.equal(h.width === 0 && h.height === 0, true, `Hidden preview on ${h.date} must have 0 box size`)
+    }
+  }
+
+  // Rapid back-and-forth reversals leave zero stale visible previews; Escape removes all preview nodes
+  for (const idx of [6, 0, 4, 1, 5]) {
+    const track = colGeo.tracks[idx]
+    await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: track.cx, y: colGeo.sy, button: 'left', buttons: 1})
+    await pause(20)
+    const snap = await inspectPreviews()
+    assert.equal(snap.visiblePreviews.length, 1, `Expected 1 visible preview during reversal to ${track.date}`)
+    assert.equal(snap.visiblePreviews[0].date, track.date)
+  }
+  await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27})
+  await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27})
+  await send('Input.dispatchMouseEvent', {type: 'mouseReleased', x: colGeo.tracks[5].cx, y: colGeo.sy, button: 'left', clickCount: 1})
+  await pause(40)
+  const afterRapidEsc = await inspectPreviews()
+  assert.equal(afterRapidEsc.totalPreviews, 0)
+  assert.equal(afterRapidEsc.visibleTips.length, 0)
+  assert.equal(await evaluate('window.__testState.saveCount'), savesBeforeCrossCol)
+
+  // Cross-midnight item shows only covered day slices while keeping unused columns display: none
+  await evaluate(`document.querySelector('.tg-scroll').scrollTop = 1200; true`)
+  await pause(40)
+  const nightDrag = await evaluate(`(() => {
+    const card = document.querySelector('.tg-card[data-event="ev-night"][data-after="true"]').getBoundingClientRect();
+    const tracks = Array.from(document.querySelectorAll('.tg-track')).map(el => {
+      const r = el.getBoundingClientRect();
+      return {date: el.dataset.date, cx: r.left + r.width / 2};
+    });
+    return {sx: card.left + card.width / 2, sy: card.top + card.height / 2, tracks};
+  })()`)
+  await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: nightDrag.sx, y: nightDrag.sy, button: 'none', buttons: 0})
+  await send('Input.dispatchMouseEvent', {type: 'mousePressed', x: nightDrag.sx, y: nightDrag.sy, button: 'left', buttons: 1, clickCount: 1})
+  // Shift onto day 3 -> covers day 3 (after=true) and day 4 (before=true)
+  await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: nightDrag.tracks[3].cx, y: nightDrag.sy, button: 'left', buttons: 1})
+  await pause(35)
+  const nightMid = await inspectPreviews()
+  assert.equal(nightMid.visiblePreviews.length, 2, JSON.stringify(nightMid))
+  assert.deepEqual(nightMid.visiblePreviews.map(p => p.date), [nightDrag.tracks[3].date, nightDrag.tracks[4].date])
+  assert.equal(nightMid.visiblePreviews[0].after, 'true')
+  assert.equal(nightMid.visiblePreviews[0].before, '')
+  assert.equal(nightMid.visiblePreviews[1].before, 'true')
+  assert.equal(nightMid.visiblePreviews[1].after, '')
+  assert.equal(nightMid.hiddenPreviews.length, 5)
+  for (const h of nightMid.hiddenPreviews) assert.equal(h.display, 'none')
+
+  // Shift onto last visible column (day 6) -> only day 6 slice is inside the week
+  await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: nightDrag.tracks[6].cx, y: nightDrag.sy, button: 'left', buttons: 1})
+  await pause(35)
+  const nightEdge = await inspectPreviews()
+  assert.equal(nightEdge.visiblePreviews.length, 1, JSON.stringify(nightEdge))
+  assert.equal(nightEdge.visiblePreviews[0].date, nightDrag.tracks[6].date)
+  assert.equal(nightEdge.visiblePreviews[0].after, 'true')
+  assert.equal(nightEdge.hiddenPreviews.length, 6)
+  for (const h of nightEdge.hiddenPreviews) assert.equal(h.display, 'none')
+
+  // Blur cancels mid-drag with zero preview residue and zero commit
+  await evaluate('window.dispatchEvent(new Event("blur"))')
+  await send('Input.dispatchMouseEvent', {type: 'mouseReleased', x: nightDrag.tracks[6].cx, y: nightDrag.sy, button: 'left', clickCount: 1})
+  await pause(40)
+  const afterBlur = await evaluate(`({
+    previews: document.querySelectorAll('.te-preview').length,
+    tips: document.querySelectorAll('.te-drag-tip').length,
+    grabbed: document.querySelectorAll('[data-grabbed],[data-drag-origin]').length,
+    saves: window.__testState.saveCount,
+  })`)
+  assert.deepEqual(afterBlur, {previews: 0, tips: 0, grabbed: 0, saves: savesBeforeCrossCol})
+
+  // Cross-column drag and drop release cleans up all previews after commit
+  await evaluate(`document.querySelector('.tg-card[data-event="ev-b"]').scrollIntoView({block: 'center'}); true`)
+  await pause(40)
+  const dropPts = await evaluate(`(() => {
+    const r = document.querySelector('.tg-card[data-event="ev-b"]').getBoundingClientRect();
+    const target = document.querySelectorAll('.tg-track')[4].getBoundingClientRect();
+    return {sx: r.left + r.width / 2, sy: r.top + r.height / 2, ex: target.left + target.width / 2, ey: r.top + r.height / 2};
+  })()`)
+  await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: dropPts.sx, y: dropPts.sy, button: 'none', buttons: 0})
+  await send('Input.dispatchMouseEvent', {type: 'mousePressed', x: dropPts.sx, y: dropPts.sy, button: 'left', buttons: 1, clickCount: 1})
+  await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: dropPts.ex, y: dropPts.ey, button: 'left', buttons: 1})
+  await pause(30)
+  assert.equal((await inspectPreviews()).visiblePreviews.length, 1)
+  await send('Input.dispatchMouseEvent', {type: 'mouseReleased', x: dropPts.ex, y: dropPts.ey, button: 'left', clickCount: 1})
+  await pause(120)
+  const afterDrop = await inspectPreviews()
+  assert.equal(afterDrop.totalPreviews, 0)
+  assert.equal(afterDrop.visibleTips.length, 0)
+  assert.equal(await evaluate('window.__testState.saveCount'), savesBeforeCrossCol + 1)
+  await evaluate(`document.querySelector('.te-grid-banner-close')?.click(); true`)
+  for (let i = 0; i < 30 && await evaluate('document.getAnimations().length > 0'); i++) await pause(30)
+
   // 4. Reduced Motion + Narrow viewport
   await send('Emulation.setDeviceMetricsOverride', {width: 440, height: 780, deviceScaleFactor: 2, mobile: false})
   await send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]})
@@ -566,5 +733,5 @@ test('TE-UI-2 spatial continuity, gesture anchors/HUD, midnight linking, banners
   await pause(50)
   const reducedAnims = await evaluate(`document.getAnimations().length`)
   assert.equal(reducedAnims, 0, 'prefers-reduced-motion must run zero animations')
-  console.log('TE-UI-2 perf sample:', JSON.stringify(perfSample))
+  console.log('TE-UI-2 perf sample:', JSON.stringify(reducedCheckPerf))
 })

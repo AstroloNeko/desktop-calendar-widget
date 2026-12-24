@@ -95,8 +95,8 @@ const FlowWeek=memo(function FlowWeek({week,dayLabels,month,today,selected,date,
     })}
     {week.blocks.map(b=>{
       const spanCols=b.right-b.left+1
-      const isStart=b.start===b.item.start
-      const isEnd=week.days[b.right]===b.item.end
+      const isStart=b.start===b.item.start&&!b.before
+      const isEnd=week.days[b.right]===b.item.end&&!b.after
       return <button
         type="button"
         key={b.item.id+b.start}
@@ -289,8 +289,8 @@ export const Timeline=memo(function Timeline({data,today,selected,date,refreshin
             const endIdx=dayIndex.get(end)??(Number(end.slice(-2))-1)
             const spanDays=Math.max(1,endIdx-startIdx+1)
             const hasDdl=Boolean(item.ddl&&start<=item.ddl&&item.ddl<=end)
-            const isStart=start===item.start
-            const isEnd=end===item.end
+            const isStart=start===item.start&&!item.before
+            const isEnd=end===item.end&&!item.after
             return <button
               type="button"
               data-done={item.done}

@@ -135,5 +135,17 @@ module.exports=async (windows,panel)=>{
   await visible('C1 final')
   await until('document.querySelectorAll(".tg-day").length===7 && !document.body.innerText.includes("时间表暂不可用")')
   console.log('TE8 C1 habit, category and batch across both windows OK')
-
+  const tomorrow=new Date(Date.parse(day+'T00:00:00Z')+86400000).toISOString().slice(0,10)
+  const drag={id:saved.eventId,cursor:(await status()).cursor,
+    payload:JSON.stringify({anchor:day,target:tomorrow,edge:'move'})}
+  const preview=await call(global,'bridge.previewSchedule',drag)
+  assert.equal(preview.startDate,tomorrow)
+  assert.deepEqual((await status()).cursor,drag.cursor)
+  const moved=await call(global,'bridge.commitSchedule',{...drag,operation:'te8-c2a-move'})
+  const readDay=async cursor=>(await call(compact,'timeDesktop.read',{cursor,eventId:drag.id})).draft.placement.startDate
+  assert.equal(await readDay(moved.cursor),tomorrow)
+  const back=await call(compact,'bridge.undo',{cursor:moved.cursor,operation:'te8-c2a-undo'})
+  assert.equal(await readDay(back.cursor),day)
+  await until('document.querySelectorAll(".tg-day").length===7 && document.body.innerText.includes("TE8验证")')
+  console.log('TE8 C2-A schedule preview, commit, cross-window read and undo OK')
 }

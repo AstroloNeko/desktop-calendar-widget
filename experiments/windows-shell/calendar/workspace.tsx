@@ -180,7 +180,7 @@ export default function Workspace(){
     return ()=>{active=false}
   },[connected,view,view.pending,view.date,settings,mode,categoryKey,page,month,session,tick,queryKey,focus])
   const choose=useCallback((day:string)=>{
-    setDate(day);sessionStorage.setItem('global.date',day);select('');setInput('')
+    setDate(day);sessionStorage.setItem('global.date',day);select('');setInput('');msg('')
   },[])
   const pick=useCallback((item:Item,day:string)=>{choose(day);select(item.id);open(true)},[choose])
   const inspectRow=useCallback((r:Row)=>select(r.id),[])
@@ -188,7 +188,7 @@ export default function Workspace(){
     if(value!==chat)transition(value?'to-chat':'to-day',()=>showChat(value))
   }
   const navigate=(day:string)=>transition({month:day.slice(0,7)},()=>{
-    choose(day);locate('');setMonth(day.slice(0,7));sessionStorage.setItem('global.month',day.slice(0,7));setPage(0)
+    choose(day);locate('');setMonth(day.slice(0,7));sessionStorage.setItem('global.month',day.slice(0,7));setPage(0);msg('')
   })
   const move=(n:number)=>{
     if(timeMode){navigate(shift(date,n*(single?1:7)));return}

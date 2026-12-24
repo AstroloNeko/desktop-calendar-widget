@@ -130,7 +130,9 @@
 }
 
 /* The real grid and pointer capture stay in place during schedule gestures. */
-[data-schedule][data-lifted] { opacity: .45 }
+[data-schedule][data-lifted] { opacity: .38 }
+[data-schedule][data-lifted-sibling] { opacity: .45 }
+[data-schedule][data-schedule-pending] { opacity: .55 }
 [data-axis-day][data-drop-target] {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -143,36 +145,107 @@
   pointer-events: none;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   box-sizing: border-box;
   overflow: hidden;
   white-space: nowrap;
-  padding: 4px 6px;
-  border: 1px solid var(--item-color,var(--accent));
-  border-left-width: 4px;
-  background: var(--surface-canvas);
+  padding: 0 7px;
+  border-radius: var(--radius-xs, 6px);
+  border: 1px solid color-mix(in srgb, var(--item-color, var(--accent)) var(--block-border-mix, 36%), var(--border-subtle));
+  border-left: 3px solid var(--item-color, var(--accent));
+  background: color-mix(in srgb, var(--item-color, var(--accent)) calc(var(--block-tint-mix, 14%) + 6%), var(--surface-popover));
   color: var(--text-primary);
-  box-shadow: var(--shadow-card);
-  border-radius: 6px;
-  font-size: 12px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent), var(--shadow-popover, var(--shadow-card));
+  font-size: var(--text-xs, 12px);
+  font-weight: 500;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.schedule-ghost span { flex: 1; overflow: hidden; text-overflow: ellipsis }
-.schedule-ghost b { color: var(--accent) }
+.schedule-ghost[data-schedule="timeline"] {
+  border-radius: var(--radius-pill, 999px);
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--item-color, var(--accent)) 74%, #000000 18%);
+  border-left-width: 1px;
+  background: var(--item-color, var(--accent));
+}
+.schedule-ghost[data-schedule="timeline"][data-ink="light"] { color: #ffffff }
+.schedule-ghost[data-schedule="timeline"][data-ink="dark"] { color: #161822 }
+.schedule-ghost[data-schedule="timeline"][data-start="false"] {
+  border-top-left-radius: var(--radius-xs, 4px);
+  border-bottom-left-radius: var(--radius-xs, 4px);
+}
+.schedule-ghost[data-schedule="timeline"][data-end="false"] {
+  border-top-right-radius: var(--radius-xs, 4px);
+  border-bottom-right-radius: var(--radius-xs, 4px);
+}
+[data-color-mode="dark"] .schedule-ghost[data-schedule="timeline"] {
+  border-color: color-mix(in srgb, var(--item-color, var(--accent)) 76%, #ffffff 22%);
+}
+[data-theme="slate"] .schedule-ghost[data-schedule="timeline"] {
+  background: color-mix(in srgb, var(--item-color, var(--accent)) 26%, var(--surface-popover));
+  border-color: color-mix(in srgb, var(--item-color, var(--accent)) 48%, transparent);
+  color: var(--text-primary);
+}
+[data-theme="slate"][data-color-mode="dark"] .schedule-ghost[data-schedule="timeline"] {
+  background: color-mix(in srgb, var(--item-color, var(--accent)) 32%, var(--surface-popover));
+  border-color: color-mix(in srgb, var(--item-color, var(--accent)) 56%, transparent);
+}
+.schedule-ghost[data-done="true"] {
+  background: var(--surface-card-done);
+  border-color: var(--border-subtle);
+  color: var(--text-done);
+}
+.schedule-ghost[data-schedule="flow"][data-done="true"] {
+  border-left-color: var(--dot-done);
+}
+.schedule-ghost[data-done="true"] span {
+  text-decoration: line-through;
+}
+.schedule-ghost span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.schedule-ghost b {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs, 4px);
+  border: 1px solid var(--accent-border);
+  background: var(--surface-popover);
+  color: var(--accent-text);
+  font-size: var(--text-2xs, 11px);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.schedule-ghost[data-waiting] {
+  border-color: var(--accent);
+}
+.schedule-ghost[data-preview="移出区域"],
+.schedule-ghost[data-rejected="true"] {
+  border-color: var(--danger-border);
+  box-shadow: 0 0 0 1px var(--danger-border), var(--shadow-popover, var(--shadow-card));
+}
+.schedule-ghost[data-preview="移出区域"] b,
+.schedule-ghost[data-rejected="true"] b {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
 .schedule-ghost[data-preview]::after { content: none }
 @media (prefers-reduced-motion: no-preference) {
   .schedule-ghost[data-preview] { animation: schedule-lift var(--motion-release) var(--motion-soft) }
   @keyframes schedule-lift { from { scale: var(--motion-pop) } }
 }
+@media (prefers-reduced-motion: reduce) {
+  .schedule-ghost { animation: none; transition: none }
+}
 
 .schedule-ghost[data-narrow] { overflow: visible }
 .schedule-ghost[data-narrow] b {
   position: absolute;
-  top: 100%;
-  background: var(--surface-canvas);
-  padding: 2px 6px;
-  border-radius: inherit;
-  box-shadow: var(--shadow-card);
+  top: calc(100% + 4px);
+  box-shadow: var(--shadow-popover, var(--shadow-card));
+  z-index: 2;
+}
+.schedule-ghost[data-narrow][data-flip="true"] b {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 
 

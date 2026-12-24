@@ -35,6 +35,17 @@ QQ v1 简报按分钟截止的实际逾期状态分类，近期 DDL 预览有未
 - 旧事项和时间块支持整批完成或恢复、改分类、平移和删除，沿用事项历史。平移按各自墙钟的自然日进行，固定截止不动，关联截止按规则派生。仅有固定截止而无安排、目标时刻缺失或歧义、影响暂缓提醒的操作均需单独处理。
 - 离线验证见 `tests/test_time_management.py`。运行 `node tools/te8/run.cjs --smoke` 验证隐藏双窗。连续写入时旧时间表请求可能返回 `stale_cursor`，检查最终双窗呈现同一新增事项且周网格可用。
 
+## TE-8C-C2-A · 月度排期拖动与 C2-C 交接
+
+仅在 TE-8 隔离入口验证。沿用 `calendar/editor-client.ts` 的 schedule 调用，月度排期和时间轴使用 `data-record` 对应的原始事项 ID。不要传网格切片 ID、屏幕列号或由前端重建的事项。
+
+- `bridge.previewSchedule({id,cursor,payload})` 只读。payload 是 JSON 字符串，例如 `{"edge":"move","anchor":"2027-01-02","target":"2027-01-04"}`。anchor 是抓取日，target 是落点，edge 取 move / start / end。无变化直接结束。
+- `bridge.commitSchedule({id,cursor,payload,operation})` 使用同一个抓取时游标、同一份 payload 及一次性操作号，Python 重新计算，不接受预览结果回填。复用现有回执查询、增量更新和 Undo / Redo。过期草稿刷新后重新拖动，结果未知禁止自动重发。
+- 有效预览含 changed、cursor、ids、startDate、endDate（含末日）、deadlineDate（显示时区）、effectiveDays。后者非空时给出有效日，空时按起止日期展示。不可用作前端自行计算忙闲、提醒或截止的依据。当前客户端在松手时预览，不逐帧请求。
+- 日期事项和全天安排按自然日移动，跳休日沿用有效日计数。单点仅移动。单时间块保留原时区墙钟，午夜结束的最后可见日为前一天。固定截止不随安排移动，关联截止由时间契约重算。冲突不阻止保存。
+- 多块或混合锚点（ambiguous_schedule）、独立截止（deadline_only）、抓取空洞或分离截止（invalid_schedule_anchor）、非真实端点（clipped_schedule_edge）、单点拉伸（point_move_only）、暂缓提醒（snooze_review_required）、显示日错位（display_day_mismatch）、夏令时缺失或歧义均回退原位。系列写入仍关闭。取消手势不得提交。
+- `tests/test_time_schedule.py` 等五组离线测试共 41 项通过。隐藏双窗 `node tools/te8/run.cjs --smoke` 验证预览不写入、跨窗回读、撤销及网格恢复。未验证真实鼠标拖动、动画及视觉反馈，留给 C2-C。未切换正式档案。
+
 ## 还未验收
 
 本轮为日程主流程联调。完整设置、月排期拖动的真实指针交互、外部工具配对与原生审批在同一客户端内的联动仍待接入或复验。保留系列写入限制，不用扁平日期替代时间块。没有执行正式切库、真实投递、桌面 L4 或发布回归。

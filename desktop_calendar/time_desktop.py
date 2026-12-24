@@ -151,6 +151,12 @@ def command(owner, cursor, method, p):
         _shape(p, ('kind','id','date','page'))
         _check(p['kind']!='event' or p['id']=='new','use_time_editor')
         return dict(cursor=cursor, **bridge_editor.read(EditorDraft(owner.snapshot),p,_day(p['date'])))
+    if method == 'previewSchedule':
+        from .time_schedule import schedule
+        _shape(p, ('cursor','id','payload'))
+        _check(p['cursor']==cursor,'stale_cursor')
+        _check(type(p['payload']) is str and len(p['payload'])<=65536,'invalid_payload')
+        return schedule(owner,cursor,p['id'],json.loads(p['payload']))
     operation = p.get('operation')
     _check(type(operation) is str and re.fullmatch(r'[a-zA-Z0-9_-]{8,64}',operation),'invalid_operation')
     key = 'bridge:' + cursor['epoch'] + ':' + operation
@@ -184,6 +190,9 @@ def command(owner, cursor, method, p):
     data = json.loads(p['payload'])
     identifier = p['id']
     _check(type(identifier) is str and identifier.strip(),'invalid_id')
+    if method == 'commitSchedule':
+        from .time_schedule import schedule
+        return schedule(owner,cursor,identifier,data,key)
     if method == 'bulkEvents':
         return _bulk(owner,cursor,key,identifier,data)
     _check(method in bridge_editor.AUXILIARY and type(data) is dict,'invalid_payload')

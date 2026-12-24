@@ -15,7 +15,7 @@ const bridge=new Bridge(null,{launch:(exe,_,options)=>
 const methods=new Set(['connect','health','renderMonth','renderEvent','compactInfo','appearanceState','weatherState',
   'workspace','workspaceState','workspaceSearch','commandSearch','setSidebar','setDisplay','dayStatus','setDayStatus',
   'holidayLabels','settingsState','briefPreview','settingsWindow',
-  'editorRead','saveRoutine','deleteRoutine','completeRoutine','saveCategory','deleteCategory',
+  'previewSchedule','commitSchedule','editorRead','saveRoutine','deleteRoutine','completeRoutine','saveCategory','deleteCategory',
   'create','bulkEvents','receipt','undo','redo','timeViews','timeRange','timeSearch',
   'memoState','memoCreate','memoUpdate','memoDelete','memoReceipt'])
 const windows=[]

@@ -139,7 +139,7 @@ class TimeRuntime:
             _shape(params, ())
             return dict(version=cursor['session'],enabled=False,city='',retryAfter=0,visible=False,status='disabled')
         from .bridge_editor import AUXILIARY
-        if method in AUXILIARY or method in ('editorRead','create','bulkEvents','undo','redo','receipt'):
+        if method in AUXILIARY or method in ('previewSchedule','commitSchedule','editorRead','create','bulkEvents','undo','redo','receipt'):
             from .time_desktop import command
             return command(self,cursor,method,params)
         if method == 'subscribe':

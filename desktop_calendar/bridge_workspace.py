@@ -9,6 +9,7 @@ from timeline_model import _timeline_item, build_month_timeline, timeline_sort_k
 
 def encode_item(item):
     return dict(id=item.id,title=item.title,color=item.color,kind=item.task_type,done=item.completed,
+                before=item.continues_from_previous_period,after=item.continues_to_next_period,
                 start=str(item.start_date),end=str(item.end_date),category=item.category_name,effectiveDays=item.effective_days_count,
                 ddl=str(item.ddl_date) if item.ddl_date else None, notes=item.notes[:500],
                 segments=[[str(s.start_date),str(s.end_date)] for s in item.segments])

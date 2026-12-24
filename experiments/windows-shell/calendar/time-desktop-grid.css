@@ -266,13 +266,18 @@
   right: 4px;
 }
 
+.te-preview[hidden],
+.te-drag-tip[hidden] {
+  display: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .te-grid-banner {
     animation: te-banner-rise var(--motion-surface, 660ms) var(--motion-soft, ease),
       te-banner-fade var(--dur-normal, 130ms) var(--ease-enter, ease-out);
   }
-  .te-preview,
-  .te-drag-tip {
+  .te-preview:not([hidden]),
+  .te-drag-tip:not([hidden]) {
     animation: te-banner-fade var(--dur-fast, 90ms) var(--ease-enter, ease-out);
   }
   @keyframes te-banner-rise {
