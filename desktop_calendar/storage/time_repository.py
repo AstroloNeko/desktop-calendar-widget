@@ -22,8 +22,13 @@ from .. import quick_memos
 from .time_conversion import _check_layout, _lease
 from .time_records import Aggregate, Context, Stored, require, unique
 
-DISPLAY_KEYS = frozenset(('theme','appearance_mode','compact_density','agenda_open','show_holidays'))
-LAYOUT_KEYS = frozenset(('web_sidebar_width','web_sidebar_open','web_global_view','global_display_mode'))
+DISPLAY_KEYS = frozenset(('theme','appearance_mode','compact_density','agenda_open','show_holidays',
+                          'material','opacity','window_mode','global_pinned','keyboard_hotkeys',
+                          'assistant_hotkey','global_view_hotkey'))
+LAYOUT_KEYS = frozenset(('web_sidebar_width','web_sidebar_open','web_global_view','global_display_mode',
+                         'web_window_geometry','weather_v1'))
+# Pre-Electron geometry can be read, never written through the new service.
+LEGACY_GEOMETRY = frozenset(('compact_geometry','global_geometry'))
 
 
 @dataclass(frozen=True)
@@ -218,7 +223,7 @@ class TimeRepository:
             if scheduling:
                 from .time_series import read_series
                 result['series'] = read_series(ctx, records)
-                prefs = {k:v for k,v in raw['settings'].items() if k in DISPLAY_KEYS | LAYOUT_KEYS}
+                prefs = {k:v for k,v in raw['settings'].items() if k in DISPLAY_KEYS | LAYOUT_KEYS | LEGACY_GEOMETRY}
                 result.update(config=ctx.config, ledger=self._ledger(db), notified=set(raw['notified']),
                               preferences=prefs)
             for table,model in (('routines',RoutineItem),('categories',EventCategory)):

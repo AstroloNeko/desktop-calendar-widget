@@ -112,9 +112,8 @@ class WeatherService:
         self.version = uuid4().hex
         self.retry = self.search_after = self.failures = 0
         self.current = self.city = None
-        self.path = cache_path(runtime.storage_session.manager.root, isolated)
-        self.epoch = runtime.storage_session.state['epoch']
-        config = runtime.executor(lambda: runtime._store.settings.get(KEY))
+        root, self.epoch, config = runtime.weather_profile()
+        self.path = cache_path(root, isolated)
         # Restoring/importing a profile must not silently authorize a new network request.
         if isinstance(config, dict) and config.get('epoch') == self.epoch and saved_city(config.get('city')):
             self.city = config['city']
@@ -174,11 +173,8 @@ class WeatherService:
         if choice and choice not in self.choices:
             raise ValueError('weather_invalid_choice')
         city = self.choices.get(choice)
-        def persist():
-            self.runtime._presentation = True
-            self.runtime._store.save_preferences({KEY:dict(city=city, epoch=self.epoch) if city else {}})
         try:
-            self.runtime._call(persist)
+            self.runtime.save_shell_preference(KEY, dict(city=city, epoch=self.epoch) if city else {})
         except Exception:
             # Never keep authorizing traffic after a possibly committed opt-out.
             self.city = self.current = None

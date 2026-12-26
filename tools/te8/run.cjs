@@ -8,7 +8,7 @@ function run(exe,args,windowsHide){
   if(result.error)console.error(result.error.message)
   if(result.status!==0)process.exit(result.status||1)
 }
-run(process.execPath,['node_modules/vite/bin/vite.js','build','--mode','te8',
+run(process.execPath,['node_modules/vite/bin/vite.js','build','--mode','product',
   '--outDir',path.resolve(__dirname,'../../build/te8/client')],true)
 run(require(path.join(shell,'node_modules/electron')),[path.join(__dirname,'main.cjs'),
   ...(smoke?['--smoke']:[])],smoke)

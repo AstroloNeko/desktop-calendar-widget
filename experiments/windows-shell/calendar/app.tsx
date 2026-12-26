@@ -36,6 +36,7 @@ import {
 
 declare global {interface Window {bridge:API}}
 import {useManagement} from './management'
+import {timeSession} from './time-session'
 import {Day,Agenda} from './calendar-components'
 import {iso,today} from './dates'
 import {commits} from './metrics'
@@ -66,7 +67,7 @@ function App(){
   const firstCommit=useRef(0), alive=useRef(false)
   const cold=useRef<Promise<unknown>|null>(null)
   const m=view.month
-  const management=useManagement(view.pending?undefined:m?.cursor,selected,msg)
+  const management=useManagement(view.pending||timeSession(m?.cursor)?.readOnly?undefined:m?.cursor,selected,msg)
   useCalendarMotion(management.root,m?view.date.slice(0,7):'',selected)
   const compact=Boolean(window.compactShell)
   const transition=useSurfaceTransition('calendar',compact&&!!m,view.date.slice(0,7))

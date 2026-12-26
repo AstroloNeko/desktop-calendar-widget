@@ -226,7 +226,8 @@ class DesktopViews:
             _check(type(patch) is dict and patch,'invalid_settings')
             if method=='saveAppearance':
                 _check(patch.keys() <= DISPLAY_KEYS,'invalid_appearance')
-                validated_appearance(self.presentation(owner,cursor,'appearanceState',{}),patch)
+                normalized = validated_appearance(self.presentation(owner,cursor,'appearanceState',{}),patch)
+                patch = {key:normalized[key] for key in patch}
                 kind = 'appearance'
             else:
                 _check(patch.pop('authorized',False) is False,'remote_unavailable')
@@ -286,7 +287,9 @@ class DesktopViews:
                 return prefs
             from .reminders.reminder_engine import normalize_config
             config = normalize_config(owner.snapshot['config'])
+            from version import __version__
             return dict(version=self.settings_version, appearance=prefs, provider={}, remote={},
+                        productVersion=__version__, isolatedTimeZone=owner.zone_id,
                         reminders={k:config[k] for k in (*REMINDERS,'brief')}, storage='SQLite')
         categories = [dict(id=c.id,name=c.name,color=c.color) for c in owner.snapshot['categories']]
         if method=='workspaceState':

@@ -213,6 +213,73 @@ test('memo IPC restricted to Global main frame, exact requests and five named me
   assert.equal(calls.filter(m=>m==='timeRange').length,2)
 })
 
+test('product time editor requires the live writable owner and only accepts named main-frame calls', async()=>{
+  const handlers=new Map(),calls=[]
+  let backend
+  class Bridge extends EventEmitter {
+    constructor(){super();backend=this}
+    online=true
+    hello={version:1}
+    async request(name,p){
+      calls.push(name)
+      if(name==='timeEditorSave')throw Error('execution_uncertain')
+      return p.eventId
+    }
+  }
+  const mod={exports:{}}
+  const main={app:{isPackaged:true},ipcMain:{handle:(name,fn)=>handlers.set(name,fn)}}
+  vm.runInNewContext(read('bridge-panel.js'),{module:mod,__dirname:dir,Buffer,process:{resourcesPath:dir},
+    require:id=>id==='electron'?main:id==='./bridge'?{Bridge}:id==='./package.json'?{main:'product-main.js'}:require(id)})
+  const panel=mod.exports.bridgePanel(dir)
+  const url=require('node:url').pathToFileURL(path.join(dir,'calendar','dist','index.html')).href
+  function client(role){
+    const world={},ipc=new EventEmitter(),frame={url},sender={mainFrame:frame}
+    const win={isDestroyed:()=>false,webContents:sender}
+    const event={sender,senderFrame:frame}
+    ipc.invoke=(key,...args)=>handlers.get(key)(event,...args)
+    const electron={ipcRenderer:ipc,contextBridge:{exposeInMainWorld:(key,value)=>{world[key]=value}}}
+    vm.runInNewContext(read('bridge-preload.js'),{process:{argv:['--calendar-product','--'+role+'-client']},
+      require:id=>id==='electron'?electron:require(id)})
+    return {win,event,ipc,...world}
+  }
+  const global=client('global'),compact=client('compact')
+  panel.attachGlobal(global.win)
+  panel.attachCompact(compact.win)
+  assert.equal(client('settings').timeDesktop,undefined)
+  assert.equal(compact.timeDesktop.grid,undefined)
+  const session='a'.repeat(32), epoch='b'.repeat(32)
+  const cursor={session,epoch,seq:0,revision:{session:'calendar',generation:2,epoch,handle:session}}
+  const p={cursor,eventId:'old'}, api=global.timeDesktop
+  await global.bridge.connect()
+  assert.equal(api.session(),null)
+  await assert.rejects(api.read(p),/time_edit_unavailable/)
+  backend.hello={contract:2,readOnly:true,zone:'Asia/Shanghai',cursor}
+  await global.bridge.connect()
+  assert.equal(api.session().readOnly,true)
+  await assert.rejects(api.save({...p,operation:'save',draft:{}}),/time_edit_unavailable/)
+  backend.hello.readOnly=false
+  await global.bridge.connect()
+  assert.equal(api.session().session,session)
+  const editor=handlers.get('bridge-timeEditor')
+  await assert.rejects(editor({...global.event,senderFrame:{url}},'read',p),/unauthorized_frame/)
+  await assert.rejects(editor(compact.event,'grid',{}),/unauthorized_frame/)
+  await assert.rejects(editor(global.event,'storageApply',{}),/invalid_params/)
+  await assert.rejects(api.read({...p,extra:1}),/invalid_params/)
+  await assert.rejects(api.remove({...p,operation:'remove',confirm:false}),/invalid_params/)
+  await assert.rejects(api.read({...p,cursor:{...cursor,revision:{session:'calendar',generation:2}}}),/invalid_cursor/)
+  const other='c'.repeat(32)
+  await assert.rejects(api.read({...p,cursor:{...cursor,epoch:other,revision:{...cursor.revision,epoch:other}}}),/invalid_cursor/)
+  assert.deepEqual(calls,[])
+  assert.equal(await compact.timeDesktop.read(p),'old')
+  await api.grid({cursor,target:'old',start:0,end:1})
+  await assert.rejects(api.save({...p,draft:{},operation:'save'}),/execution_uncertain/)
+  backend.online=false
+  global.ipc.emit('bridge-offline')
+  assert.equal(api.session(),null)
+  await assert.rejects(api.read(p),/time_edit_unavailable/)
+  assert.deepEqual(calls,['timeEditorRead','timeGridDraft','timeEditorSave'])
+})
+
 test('file operations require native consent, reviewed identity and a single apply',async()=>{
   const calls=[]
   const handlers=new Map()

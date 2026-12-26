@@ -85,7 +85,10 @@ def open_time_storage(options, confirm, *, series_reader=False):
     from desktop_calendar.storage.time_repository import TimeRepository
     manager = options.manager()
     with manager.lease() as lease:
-        prepare_locked(manager,lease,confirm)
+        # Opening an already activated synthetic session is not migration approval.
+        # With no coordinator callback, even an interrupted upgrade stays gated.
+        if confirm is not None:
+            prepare_locked(manager,lease,confirm)
         with closing(TimeRepository.open_active(manager,lease,caller='desktop',
                                                 series_reader=series_reader)) as repo:
             yield repo

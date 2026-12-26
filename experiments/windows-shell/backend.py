@@ -1,7 +1,7 @@
 """Private child entry point. stdout is reserved for JSON-RPC frames."""
 import argparse
 from collections import deque
-from contextlib import closing
+from contextlib import closing, ExitStack
 import json
 import os
 from pathlib import Path
@@ -85,44 +85,28 @@ def _valid_envelope(req):
             and isinstance(req.get('method'), str))
 
 
-def _time_frames(runtime, source, emit, tools=None):
-    """Isolated v2 desktop frames. No access to producer control or storage paths."""
-    hello = False
-    while line := source.readline(LIMIT + 2):
-        if len(line) > LIMIT + 1 or not line.endswith(b'\n'):
-            emit(dict(id=None,error=dict(code=-32600,message='invalid_frame')))
-            return
-        rid = None
-        try:
-            req = json.loads(line.decode('utf8'), parse_constant=invalid_number)
-            if not _valid_envelope(req):
-                raise ValueError('invalid_request')
-            rid, method, params = req['id'], req['method'], req.get('params', {})
-            if type(params) is not dict:
-                raise ValueError('invalid_params')
-            if method == 'hello':
-                hello = type(params.get('version')) is int and params == {'version':1}
-                if not hello:
-                    raise ValueError('incompatible_protocol')
-                result = dict(version=1, **runtime.request('subscribe', {}))
-            elif not hello:
-                raise ValueError('handshake_required')
-            elif tools is not None and method in ('toolsState','toolsGrant','toolsRevoke','toolsDecision'):
-                result = tools.desktop(method,params)
-            elif method == 'shutdown' and not params:
-                emit(dict(id=rid,result={'stopped':True}))
-                return
-            else:
-                result = runtime.request(method, params)
-            emit(dict(id=rid,result=result))
-        except ValueError as exc:
-            reason = str(exc)
-            emit(dict(id=rid,error=dict(code=-32602,message=reason if reason.isascii()
-                      and reason.isidentifier() and len(reason)<64 else 'invalid_request')))
+def _desktop_owner(directory, notify, provider, notification_backend, time_session):
+    """Choose exactly one owner before accepting frames. Never fall back on failure."""
+    if time_session is None:
+        return BridgeRuntime(directory, notify, notification_backend=notification_backend or LabNotifications(),
+                             provider=provider)
+    # The host may supply a synthetic session in-process only. No CLI, environment
+    # variable or renderer message can select a migration or a different profile.
+    if directory is None or provider is not None or notification_backend is not None:
+        raise ValueError('isolated_copy_required')
+    from desktop_calendar.time_runtime import TimeRuntime
+    from desktop_storage_startup import StartupOptions
+    return TimeRuntime.open(StartupOptions(Path(directory)), notify=notify, **time_session)
+
+
+def _geometry(settings):
+    return settings.get('web_window_geometry') or {
+        mode:settings[k] for mode,k in [('compact','compact_geometry'),('global','global_geometry')]
+        if isinstance(settings.get(k),dict)}
 
 
 def serve(directory, source, output, *, provider=None, notification_backend=None,
-          time_session=None, time_protection=None):
+          time_session=None, time_protection=None, weather_transport=None):
     lock = Lock()
     subscribed = False
 
@@ -143,50 +127,46 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
         if subscribed:
             emit(dict(method='weather.changed', params={}))
 
-    if time_session is not None:
-        # Test composition only. Cannot be selected by a renderer or CLI flag.
-        if directory is None:
-            raise ValueError('isolated_copy_required')
-        from desktop_calendar.time_runtime import TimeRuntime
-        from desktop_storage_startup import StartupOptions
-        def changed(change):
-            emit(dict(method='calendar.changed', params=change))
-        with TimeRuntime.open(StartupOptions(Path(directory)), notify=changed, **time_session) as runtime:
-            if time_protection is None:
-                return _time_frames(runtime, source, emit)
-            with closing(Endpoint(runtime,emit,time_protection=time_protection)) as tools:
-                return _time_frames(runtime, source, emit, tools)
-
-    with (ChangeOutput(emit) as changes,
-          BridgeRuntime(directory, notify, notification_backend=notification_backend or LabNotifications(), provider=provider) as runtime,
-          closing(Endpoint(runtime, emit)) as tools,
-          closing(AgentPanel(runtime)) as chat, ThreadPoolExecutor(max_workers=1) as checks,
-          closing(WeatherService(runtime, weather_changed, isolated=directory is not None)) as weather):
+    timed = time_session is not None
+    with ChangeOutput(emit) as changes, ExitStack() as services:
+        runtime = services.enter_context(_desktop_owner(directory, notify, provider, notification_backend, time_session))
+        tools = weather = None
+        if not timed or time_protection is not None:
+            tools = services.enter_context(closing(Endpoint(runtime, emit, time_protection=time_protection)))
+        # A time session remains offline. Only a scripted transport is allowed in QA.
+        if not timed or weather_transport is not None:
+            options = {} if weather_transport is None else {'transport': weather_transport}
+            weather = services.enter_context(closing(WeatherService(
+                runtime, weather_changed, isolated=directory is not None, **options)))
         check_lock = Lock()
-        core = runtime._core
-        runtime.on_notification = lambda action: emit(dict(method='notification.open',params=action))
-        if getattr(provider, 'install_remote_fixture', None):
-            provider.install_remote_fixture(core)
-        def emit_remote():
-            if subscribed:
-                badge, status = core.remote_tray_status()
-                emit(dict(method='remote.changed',params={'badge':badge,'status':status}))
-        core.on_remote_status_change = emit_remote
-        from desktop_calendar.reminders.qq_reminders import QQReminderBackend
-        from desktop_calendar.remote_transport import Client
-        transport = core.remote.client_factory if core.remote else Client
-        runtime.attach_delivery(QQReminderBackend(lambda: core.remote,client_factory=transport), getattr(runtime._reminders.backend,'submissions',None))
-        runtime.start_producers(remote=True)
-        if core.configuration.load()['http_enabled']:
-            from desktop_calendar.assistant.calendar_chat_protocol import ChatError
-            try:
-                core.apply_http()
-            except ChatError:
-                pass  # Keep the settings center reachable if the saved port is occupied.
+        if not timed:
+            chat = services.enter_context(closing(AgentPanel(runtime)))
+            checks = services.enter_context(ThreadPoolExecutor(max_workers=1))
+            core = runtime._core
+            runtime.on_notification = lambda action: emit(dict(method='notification.open',params=action))
+            if getattr(provider, 'install_remote_fixture', None):
+                provider.install_remote_fixture(core)
+            def emit_remote():
+                if subscribed:
+                    badge, status = core.remote_tray_status()
+                    emit(dict(method='remote.changed',params={'badge':badge,'status':status}))
+            core.on_remote_status_change = emit_remote
+            from desktop_calendar.reminders.qq_reminders import QQReminderBackend
+            from desktop_calendar.remote_transport import Client
+            transport = core.remote.client_factory if core.remote else Client
+            runtime.attach_delivery(QQReminderBackend(lambda: core.remote,client_factory=transport), getattr(runtime._reminders.backend,'submissions',None))
+            runtime.start_producers(remote=True)
+            if core.configuration.load()['http_enabled']:
+                from desktop_calendar.assistant.calendar_chat_protocol import ChatError
+                try:
+                    core.apply_http()
+                except ChatError:
+                    pass  # Keep the settings center reachable if the saved port is occupied.
         reviewed = None
         hello = False
         while line := source.readline(LIMIT + 2):
             rid = None
+            method = None
             code = -32700
             try:
                 if len(line) > LIMIT + 1 or not line.endswith(b'\n'):
@@ -204,19 +184,61 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                     hello = subscribed = False
                     if type(params.get('version')) is not int or params != {'version':1}:
                         raise ValueError('incompatible_protocol')
+                    result = dict(version=1, **runtime.request('subscribe' if timed else 'health', {}))
+                    result['assistantHotkey'] = saved_global_shortcuts(runtime.shell_preferences())['assistant']
+                    if timed:
+                        result.update(storage='sqlite', zone=runtime.zone_id)
                     hello = True
-                    result = dict(version=1, assistantHotkey=runtime.executor(lambda: saved_global_shortcuts(runtime._store.settings)['assistant']),
-                                  **runtime.request('health', {}))
                 elif not hello:
                     raise ValueError('handshake_required')
-                elif method in ('toolsState','toolsGrant','toolsRevoke','toolsDecision','toolsAgent'):
+                elif method == 'shutdown' and not params:
+                    subscribed = False
+                    try:
+                        services.close()
+                    except Exception:
+                        emit(dict(id=rid, error=dict(code=-32603, message='shutdown_failed')))
+                        return
+                    emit(dict(id=rid, result={'stopped':True}))
+                    return
+                elif method == 'subscribe' and not params:
+                    subscribed = True
+                    try:
+                        result = runtime.request(method, params)
+                    except Exception:
+                        subscribed = False
+                        raise
+                elif tools is not None and method in ('toolsState','toolsGrant','toolsRevoke','toolsDecision','toolsAgent'):
+                    if timed and method == 'toolsAgent':
+                        raise ValueError('unsupported_method')
                     result = tools.desktop(method,params)
-                elif method in ('weatherState','weatherSearch','weatherRefresh','saveWeather'):
+                elif weather is not None and method in ('weatherState','weatherSearch','weatherRefresh','saveWeather'):
                     def weather_reply(result, error, request_id=rid):
                         emit(dict(id=request_id,error=dict(code=-32000,message=error)) if error else
                              dict(id=request_id,result=result))
                     weather.submit(method, params, weather_reply)
                     continue
+                elif method == 'checkAppearance' and set(params)=={'version','payload'}:
+                    from desktop_calendar.bridge_settings import validated_appearance
+                    current = runtime.request('settingsState',{})
+                    if current['version']!=params['version']:
+                        raise ValueError('设置已变化')
+                    result = validated_appearance(current['appearance'],json.loads(params['payload']))
+                elif method == 'windowGeometry' and not params:
+                    result = _geometry(runtime.shell_preferences())
+                elif method == 'saveGeometry' and set(params)=={'geometry'}:
+                    geometry = params['geometry']
+                    if type(geometry) is not dict or set(geometry)!={'compact','global'}:
+                        raise ValueError('窗口位置无效')
+                    for bounds in geometry.values():
+                        if (type(bounds) is not dict or set(bounds)!={'x','y','width','height'} or
+                                any(type(n) is not int or abs(n)>100000 for n in bounds.values()) or
+                                not 320<=bounds['width']<=6000 or not 315<=bounds['height']<=4000):
+                            raise ValueError('窗口位置无效')
+                    runtime.save_shell_preference('web_window_geometry', geometry)
+                    result = True
+                elif timed:
+                    # No Store-only services, maintenance or producer controls on this path.
+                    result = runtime.request(method, params)
                 elif method == 'resources' and not params:
                     import ctypes
                     import time
@@ -323,33 +345,6 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                         check_lock.release()
                         raise
                     continue
-                elif method == 'checkAppearance' and set(params)=={'version','payload'}:
-                    from desktop_calendar.bridge_settings import validated_appearance
-                    current = runtime.request('settingsState',{})
-                    if current['version']!=params['version']:
-                        raise ValueError('设置已变化')
-                    result = validated_appearance(current['appearance'],json.loads(params['payload']))
-                elif method == 'windowGeometry' and not params:
-                    def geometry_snapshot():
-                        settings=runtime._store.settings
-                        return settings.get('web_window_geometry') or {
-                            mode:settings[k] for mode,k in [('compact','compact_geometry'),('global','global_geometry')]
-                            if isinstance(settings.get(k),dict)}
-                    result = runtime.executor(geometry_snapshot)
-                elif method == 'saveGeometry' and set(params)=={'geometry'}:
-                    geometry = params['geometry']
-                    if type(geometry) is not dict or set(geometry)!={'compact','global'}:
-                        raise ValueError('窗口位置无效')
-                    for bounds in geometry.values():
-                        if (type(bounds) is not dict or set(bounds)!={'x','y','width','height'} or
-                                any(type(n) is not int or abs(n)>100000 for n in bounds.values()) or
-                                not 320<=bounds['width']<=6000 or not 315<=bounds['height']<=4000):
-                            raise ValueError('窗口位置无效')
-                    def save_geometry():
-                        runtime._presentation = True
-                        runtime._store.save_preferences({'web_window_geometry':geometry})
-                    runtime._call(save_geometry)
-                    result = True
                 elif method == 'localToken' and not params:
                     result = core.configuration.load()['token']
                 elif method == 'clearProvider' and set(params)=={'version'}:
@@ -429,27 +424,27 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                              dict(id=request_id,result=result))
                     chat.submit(method,params,reply,lambda: emit(dict(method='agent.changed',params={})))
                     continue
-                elif method == 'shutdown' and not params:
-                    tools.close()
-                    weather.close()
-                    chat.close()
-                    runtime.stop()
-                    emit(dict(id=rid, result={'stopped':True}))
-                    return
                 else:
-                    if method == 'subscribe' and not params:
-                        subscribed = True
                     result = runtime.request(method, params)
                 emit(dict(id=rid,result=result))
-                if method == 'subscribe' and not params:
+                if not timed and method == 'subscribe' and not params:
                     emit_remote()
             except BrokenPipeError:
                 raise
             except OSError as exc:
+                if timed:
+                    emit(dict(id=rid,error=dict(code=-32603,message='internal_error')))
+                    continue
                 if method not in ('storageReview', 'backupTo'):
                     raise
                 emit(dict(id=rid, error=dict(code=-32000, message=f'数据文件操作失败：{exc}'[:200])))
             except Exception as exc:
+                if timed:
+                    reason = str(exc)
+                    valid = isinstance(exc, ValueError) and reason.isascii() and reason.isidentifier() and len(reason)<64
+                    emit(dict(id=rid,error=dict(code=-32602 if valid else -32603,
+                                               message=reason if valid else 'internal_error')))
+                    continue
                 kind = getattr(exc, 'code', None)
                 if kind == 'unknown_method':
                     code = -32601

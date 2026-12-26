@@ -18,6 +18,10 @@ from keyboard_shortcuts import saved_local_shortcuts, validate_shortcuts
 from holiday_data import holiday_for
 
 
+SHELL_KEYS = frozenset(('web_window_geometry','global_geometry','compact_geometry',
+                        'assistant_hotkey','global_view_hotkey','weather_v1'))
+
+
 def appearance(store):
     saved = store.settings
     keys = saved_global_shortcuts(saved)

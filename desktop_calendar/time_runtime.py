@@ -68,6 +68,30 @@ class TimeRuntime:
             self.stop()
             raise
 
+    def shell_preferences(self):
+        from .bridge_settings import SHELL_KEYS
+        def read():
+            self._ensure()
+            return deepcopy({k:v for k,v in self.snapshot['preferences'].items() if k in SHELL_KEYS})
+        return self.executor(read)
+
+    def weather_profile(self):
+        _check(self.isolated_root is not None, 'isolated_copy_required')
+        def read():
+            self._ensure()
+            return (self.isolated_root, self.snapshot['revision'].epoch,
+                    deepcopy(self.snapshot['preferences'].get('weather_v1')))
+        return self.executor(read)
+
+    def save_shell_preference(self, key, value):
+        _check(key in ('web_window_geometry','weather_v1'), 'invalid_settings')
+        values = {key:deepcopy(value)}
+        def persist():
+            self._ensure()
+            self.repo.save_layout(values, expected_revision=self.snapshot['revision'])
+            self.snapshot['preferences'].update(values)
+        self.executor(persist)
+
     def stop(self):
         self.executor.stop(timeout=None)
 

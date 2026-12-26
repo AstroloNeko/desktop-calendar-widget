@@ -14,6 +14,12 @@ module.exports=async (windows,panel)=>{
   const hello=await global('window.bridge.connect()')
   assert.equal(hello.contract,2)
   assert.equal(hello.readOnly,false)
+  assert.equal(hello.zone,'Asia/Shanghai')
+  for(const run of [global,compact]){
+    const owner=await run('window.timeDesktop.session()')
+    assert.deepEqual(owner,{session:hello.cursor.session,epoch:hello.cursor.epoch,zone:hello.zone,readOnly:false})
+    assert.equal(await run('typeof window.timeDesktop.grid'),run===global?'function':'undefined')
+  }
   const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date())
   const p={eventId:null,cursor:hello.cursor,operation:'te8-offscreen-create',draft:{
     title:'TE8验证',priority:'general',estimateMinutes:null,deadline:{mode:'none'},
@@ -53,7 +59,7 @@ module.exports=async (windows,panel)=>{
   assert.equal(undo.changed,true)
   const restored=await compact('window.timeDesktop.read('+JSON.stringify({cursor:undo.cursor,eventId:saved.eventId})+')')
   assert.deepEqual(restored.draft,p.draft)
-  await until('document.querySelectorAll(".tg-day").length===7 && document.body.innerText.includes("TE8验证")')
+  await until(`document.querySelectorAll('.time-grid[data-seq="${undo.cursor.seq}"]:not([data-refreshing]) .tg-day').length===7 && document.body.innerText.includes("TE8验证")`)
   console.log('TE8 editor and interactive grid OK')
   console.log('TE8 shared runtime, create, read and dual refresh OK')
   const call=(run,name,args)=>run('window.'+name+'('+JSON.stringify(args)+')')
@@ -169,6 +175,6 @@ module.exports=async (windows,panel)=>{
   const back=await call(compact,'bridge.undo',{cursor:moved.cursor,operation:'te8-c2a-undo'})
   assert.equal(await readDay(back.cursor),day)
   await visible('TE8验证')
-  await until('document.querySelectorAll(".tg-day").length===7 && document.body.innerText.includes("TE8验证")')
+  await until(`document.querySelectorAll('.time-grid[data-seq="${back.cursor.seq}"]:not([data-refreshing]) .tg-day').length===7 && document.body.innerText.includes("TE8验证")`)
   console.log('TE8 C2-A schedule preview, commit, cross-window read and undo OK')
 }

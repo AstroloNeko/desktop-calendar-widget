@@ -5,7 +5,8 @@ import './editor.css'
 import {history,quickAdd,save,schedule,scheduleErrorMessage,type Kind,type QuickAddOptions,type Request} from './editor-client'
 import {CheckIcon,ClockIcon,CloseIcon,EditIcon,ListChecksIcon,TrashIcon} from './icons'
 const Editor=lazy(()=>import('./editor'))
-const TimeDialog=import.meta.env.MODE==='te8'?lazy(()=>import('./time-desktop-editor')):null
+import {timeSession} from './time-session'
+const TimeDialog=lazy(()=>import('./time-desktop-editor'))
 const target=(el:EventTarget)=>el instanceof Element?el.closest<HTMLElement>('[data-record]'):null
 function cellAt(x:number,y:number){
   const hit=document.elementFromPoint(x,y)
@@ -285,7 +286,7 @@ export function useManagement(cursor:Cursor|undefined,day:string,report:(s:strin
     <button type="button" role="menuitem" onClick={()=>setMenu(null)}>
       <span className="record-menu-item-main"><CloseIcon size={13} className="record-menu-icon"/><span>关闭</span></span>
     </button></div>}
-    {request&&<Suspense fallback={null}>{TimeDialog&&request.kind==='event'?
+    {request&&<Suspense fallback={null}>{request.kind==='event'&&timeSession(request.cursor)?.readOnly===false?
       <TimeDialog key={request.id} request={request} close={()=>setRequest(null)}/>:
       <Editor key={request.kind+request.id} request={request} current={cursor} close={()=>setRequest(null)} open={open}/>}</Suspense>}</>
   return {root,runHistory,open,openRow,removeRow,toggleDone,selectedIds:ids,clearSelection,addQuick,tools,overlay,handlers:{onClickCapture:click,onDoubleClick:(e:MouseEvent)=>{

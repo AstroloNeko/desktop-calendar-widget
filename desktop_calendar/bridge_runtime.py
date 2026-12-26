@@ -54,6 +54,22 @@ class BridgeRuntime(HeadlessRuntime):
             self._reminders.delivery.time_brief = lambda at, prefs, slot, private: desktop_summary(
                 self._store, at, slot, zone, prefs, private)
 
+    def shell_preferences(self):
+        from .bridge_settings import SHELL_KEYS
+        return self._call(lambda: {k:v for k,v in self._store.settings.items() if k in SHELL_KEYS})
+
+    def weather_profile(self):
+        session = self.storage_session
+        return session.manager.root, session.state['epoch'], self.shell_preferences().get('weather_v1')
+
+    def save_shell_preference(self, key, value):
+        if key not in ('web_window_geometry','weather_v1'):
+            raise ValueError('invalid_settings')
+        def persist():
+            self._presentation = True
+            self._store.save_preferences({key:value})
+        self._call(persist)
+
     def attach_delivery(self, qq, submissions):
         self.notice_submissions = submissions
         self._reminders.delivery.qq = qq

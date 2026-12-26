@@ -214,6 +214,44 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings, isola
   const memoShapes = {memoState:[],memoReceipt:['session','epoch','operation'],
     memoCreate:[...memoWrite,'content'],memoUpdate:[...memoWrite,'id','content'],memoDelete:[...memoWrite,'id']}
   Object.assign(shapes,memoShapes)
+  function validCursor(c, allowTime) {
+    const r=c?.revision
+    if (!r || Object.keys(c).length!==4 || !/^[a-f0-9]{32}$/.test(c.session) ||
+        !Number.isSafeInteger(c.seq) || c.seq<0 || !(c.epoch===null || /^[a-f0-9]{32}$/.test(c.epoch)) ||
+        typeof r.session!=='string' || r.session.length>128 || !Number.isSafeInteger(r.generation)) return false
+    if (Object.keys(r).length===2) return true
+    return allowTime && Object.keys(r).length===4 && r.handle===c.session && c.epoch!==null && r.epoch===c.epoch
+  }
+
+  // Only the active desktop owner can advertise editing. A v1 timeRange result
+  // also says contract:2, but conveys no authority to edit time blocks.
+  const editorMethods={
+    read:['timeEditorRead','eventId'], preview:['timeEditorPreview','eventId','draft'],
+    save:['timeEditorSave','eventId','draft','operation'], grid:['timeGridDraft','target','start','end'],
+    remove:['timeDelete','eventId','confirm','operation']
+  }
+  ipcMain.handle('bridge-timeEditor',async(event,name,p)=>{
+    const trusted=win=>win && !win.isDestroyed() && win.webContents===event.sender &&
+      event.senderFrame===event.sender.mainFrame && event.senderFrame?.url===calendarUrl
+    if (!trusted(globalWindow) && !(name!=='grid' && trusted(compact))) throw Error('unauthorized_frame')
+    const hello=bridge.hello
+    if (maintaining || bridge.closing || !bridge.online || (isolated && !isolated.methods.has('timeEditor')) ||
+        hello?.contract!==2 || hello.readOnly!==false || !hello.cursor) throw Error('time_edit_unavailable')
+    if (typeof name!=='string' || !Object.hasOwn(editorMethods,name) ||
+        !p || typeof p!=='object' || Array.isArray(p)) throw Error('invalid_params')
+    const [method,...keys]=editorMethods[name]
+    keys.push('cursor')
+    if (name==='save' && p.convertLegacy===true) keys.push('convertLegacy')
+    if (Object.keys(p).length!==keys.length || !keys.every(k=>Object.hasOwn(p,k)) ||
+        (name==='remove' && p.confirm!==true) ||
+        (keys.includes('operation') && (typeof p.operation!=='string'||!p.operation.trim()||p.operation.length>128)) ||
+        Buffer.byteLength(JSON.stringify(p))>65536) throw Error('invalid_params')
+    const c=p.cursor
+    if (!validCursor(c,true) || c.revision.handle!==c.session || c.session!==hello.cursor.session ||
+        c.epoch!==hello.cursor.epoch || c.revision.session!==hello.cursor.revision.session) throw Error('invalid_cursor')
+    try { return {result:await bridge.request(method,p)} }
+    catch(err){return {error:/^[a-z_]{1,64}$/.test(err.message)?err.message:'execution_uncertain'}}
+  })
   const session=['sid','version']
   Object.assign(shapes,{settingsWindow:['date'],agentWindow:['sid'],agentState:['sid','page'],agentResult:['sid','epoch','kind','ref'],agentNew:session,agentClear:session,
     agentSend:[...session,'message','request'],agentSelect:[...session,'candidate'],
@@ -257,13 +295,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings, isola
           }else if(typeof p[k]!=='string'||!/^[0-9a-f]{32}$/.test(p[k]))throw new Error('invalid_params')
         }else if (k === 'cursor') {
           const c = p.cursor
-          const timed=(timedRead || ((isolated||method==='setDayStatus') && bridge.hello?.contract===2)) &&
-            c?.revision && Object.keys(c.revision).length===4 &&
-            c.revision.handle===c.session && c.revision.epoch===c.epoch && c.epoch!==null
-          if (!c || Object.keys(c).length !== 4 || !/^[a-f0-9]{32}$/.test(c.session) ||
-              !Number.isSafeInteger(c.seq) || c.seq < 0 || !(c.epoch === null || /^[a-f0-9]{32}$/.test(c.epoch)) ||
-              !c.revision || (!timed && Object.keys(c.revision).length !== 2) || typeof c.revision.session !== 'string' ||
-              c.revision.session.length > 128 || !Number.isSafeInteger(c.revision.generation)) throw new Error('invalid_cursor')
+          if (!validCursor(c, timedRead || bridge.hello?.contract===2)) throw new Error('invalid_cursor')
         } else if (typeof p[k] !== 'string' || (!p[k].trim()&&!(method==='commandSearch'&&k==='text')) || p[k].length > (k==='message'?4000:k==='payload'?65536:k==='filter'?8192:200)) throw new Error('invalid_params')
       }
       if(Object.hasOwn(weatherShapes,method)){

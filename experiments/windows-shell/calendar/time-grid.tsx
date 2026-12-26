@@ -7,7 +7,8 @@ import type {WorkspaceAPI} from './workspace-model'
 import {banners,columns,key,monday,shift,type RangeData} from './time-grid-model'
 import './time-grid.css'
 import {lazy,Suspense} from 'react'
-const Interactive=import.meta.env.MODE==='te8'?lazy(()=>import('./time-desktop-grid')):null
+import {timeSession} from './time-session'
+const InteractiveGrid=lazy(()=>import('./time-desktop-grid'))
 
 type ConflictTarget={eventId:string;occurrenceId:string|null;blockId:string|null}
 type ConflictItem={first:ConflictTarget;second:ConflictTarget;start:string;end:string}
@@ -170,7 +171,7 @@ export function Grid({data,date,today,single,select,filters,focus,interactive,re
       el.removeEventListener('pointerleave',leave)
     }
   },[data,single])
-  return <section ref={root} className="time-grid" data-mode={single?'day':'week'}
+  return <section ref={root} className="time-grid" data-mode={single?'day':'week'} data-seq={data.cursor.seq}
     data-refreshing={refreshing?'true':undefined} aria-label={single?'单日时间网格':'周时间网格'}>
     <div className="tg-tools">
       <div className="tg-tools-meta">
@@ -265,7 +266,9 @@ export function Grid({data,date,today,single,select,filters,focus,interactive,re
 
 export function TimeGrid({api,cursor,...props}:Props & {api:WorkspaceAPI;cursor:Cursor}){
   const first=monday(props.date)
-  const zone=Interactive?'Asia/Shanghai':Intl.DateTimeFormat().resolvedOptions().timeZone
+  const owner=timeSession(cursor)
+  const Interactive=owner&&!owner.readOnly?InteractiveGrid:null
+  const zone=owner?.zone??Intl.DateTimeFormat().resolvedOptions().timeZone
   const id=JSON.stringify([first,zone,cursor])
   const [result,setResult]=useState<{id:string;data?:RangeData;message?:string}>()
   const [retry,again]=useState(0)

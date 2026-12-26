@@ -7,7 +7,7 @@ from contextlib import closing
 root = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(root), str(root/'experiments'/'windows-shell')]
 from datetime import datetime, timedelta
-from backend import serve
+from product_backend import serve_desktop
 from calendar_core import Event, Store
 from desktop_calendar.time_runtime import TimeRuntime
 from desktop_calendar.time_editor import prepare
@@ -80,5 +80,4 @@ if __name__ == '__main__':
         with TimeRuntime.open(StartupOptions(directory), confirm=lambda _:True,
                               zone='Asia/Shanghai', notify=lambda *_:None) as runtime:
             sample_week(runtime)
-        serve(directory, sys.stdin.buffer, sys.stdout.buffer,
-              time_session=dict(confirm=lambda _:True, zone='Asia/Shanghai'))
+        serve_desktop(sys.stdin.buffer, sys.stdout.buffer, isolated_directory=directory, zone='Asia/Shanghai')

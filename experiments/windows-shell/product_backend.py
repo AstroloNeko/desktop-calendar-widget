@@ -32,6 +32,23 @@ def prepare(source, protocol):
     return True
 
 
+def serve_desktop(source, protocol, *, executable=None, isolated_directory=None, zone=None):
+    """Select the owner once, before reading any renderer requests."""
+    frozen = getattr(sys, 'frozen', False)
+    if isolated_directory is not None:
+        # Only an in-process source fixture can supply an already activated copy.
+        if frozen or executable is not None or not zone:
+            raise ValueError('isolated_copy_required')
+        return serve(isolated_directory, source, protocol, time_session=dict(confirm=None, zone=zone))
+    if not frozen or executable is None or zone is not None:
+        raise ValueError('invalid_desktop_startup')
+    native = WindowsNotificationBackend(Path(sys._MEIPASS), DATA_FILE, executable=executable)
+    try:
+        return serve(None, source, protocol, notification_backend=native)
+    finally:
+        native.close()
+
+
 if __name__ == '__main__':
     if sys.argv[1:] not in (['--stdio'], ['--desktop-stdio']) or not getattr(sys, 'frozen', False) or sys.stdin.isatty():
         raise SystemExit(2)
@@ -43,8 +60,4 @@ if __name__ == '__main__':
         os.dup2(2, 1)
         if sys.argv[1] == '--desktop-stdio' and not prepare(sys.stdin.buffer, protocol):
             raise SystemExit(0)
-        native = WindowsNotificationBackend(Path(sys._MEIPASS), DATA_FILE, executable=window)
-        try:
-            serve(None, sys.stdin.buffer, protocol, notification_backend=native)
-        finally:
-            native.close()
+        serve_desktop(sys.stdin.buffer, protocol, executable=window)

@@ -23,6 +23,7 @@ export interface Appearance {
 }
 export type Fields=Record<string,string|boolean|number>
 export interface SettingsState {
+  isolatedTimeZone?:string
   productVersion?:string;registered?:Record<string,string>;version:string;appearance:Appearance;provider:Fields;remote:Fields;reminders:Fields&{brief:Fields};storage:string
 }
 export interface UpdateCheckResult {

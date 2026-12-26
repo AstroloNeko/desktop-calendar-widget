@@ -5,8 +5,10 @@ import {equal,type Cursor} from './model'
 import {initialDraft,type Draft,type EditorAPI} from './time-editor-client'
 import {TimeEditor} from './time-editor'
 
+import {timeSession,type TimeSession} from './time-session'
 import type {Proposal} from './time-gesture'
 declare global {interface Window {timeDesktop:EditorAPI & {
+  session?:()=>TimeSession|null
   grid:(p:Proposal&{cursor:Cursor})=>Promise<{cursor:Cursor;draft:Draft}>
   remove:(p:{cursor:Cursor;eventId:string;confirm:true;operation:string})=>Promise<{
     cursor:Cursor;changed:boolean;replayed:boolean;committedRevision:number}>
@@ -16,7 +18,7 @@ export default function TimeDialog({request,close,initial}:{request:Request;clos
   const dialog=useRef<HTMLDialogElement>(null)
   const {cursor,day,id,endDay}=request
   const eventId=id==='new'?null:id
-  const zone='Asia/Shanghai'
+  const zone=timeSession(cursor)?.zone??Intl.DateTimeFormat().resolvedOptions().timeZone
   const [data,set]=useState<{draft:Draft;legacy?:boolean}|null>(null)
   const [failed,fail]=useState(false)
   const [message,report]=useState('')

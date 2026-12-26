@@ -41,7 +41,7 @@ import {
 } from './icons'
 
 const TABS=['外观','天气','快捷键','日期','提醒','AI','集成','远程','数据','帮助'] as const
-const timeLab=import.meta.env.MODE==='te8'
+const fixtureMode=import.meta.env.MODE==='te8'
 type TabId=(typeof TABS)[number]
 
 const TAB_META:Record<TabId,{title:string;desc:string;Icon:ComponentType<{size?:number;className?:string}>}>={
@@ -291,7 +291,8 @@ type BriefPreviewData={slot:string;at:string;count:number;titles:string[];progre
 type DeliveryResult={channel:string;status:string;detail:string}
 
 export default function Settings({close,date,standalone=false}:{close:()=>void;date:string;standalone?:boolean}){
-  const [state,set]=useState<SettingsState>(),[tab,pick]=useState<TabId>(timeLab?'提醒':'外观'),[message,setMessage]=useState(''),[messageTone,setMessageTone]=useState<Exclude<StatusTone,'neutral'>>(),[busy,wait]=useState(false)
+  const [state,set]=useState<SettingsState>(),[tab,pick]=useState<TabId>(fixtureMode?'提醒':'外观'),[message,setMessage]=useState(''),[messageTone,setMessageTone]=useState<Exclude<StatusTone,'neutral'>>(),[busy,wait]=useState(false)
+  const timeLab=fixtureMode||Boolean(state?.isolatedTimeZone)
   function notice(text:string,tone?:Exclude<StatusTone,'neutral'>){setMessage(text);setMessageTone(tone)}
   const systemDark=useSystemDark()
   const [startDate,setStartDate]=useState(date),[end,setEnd]=useState(date)
@@ -391,7 +392,11 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
     active.current=true
     if(!standalone)box.current?.showModal()
     const start=standalone&&window.bridge?.connect?window.bridge.connect().then(()=>client.read()):client.read()
-    start.then(s=>{if(active.current)set(s)}).catch(e=>{if(active.current)notice(String(e),'danger')})
+    start.then(s=>{
+      if(!active.current)return
+      if(s.isolatedTimeZone)pick('提醒')
+      set(s)
+    }).catch(e=>{if(active.current)notice(String(e),'danger')})
     if(!standalone)return ()=>{active.current=false}
     const onKey=(e:KeyboardEvent)=>{
       if(!locked.current&&e.key==='Escape'&&!(e.target instanceof Element&&e.target.closest('input,select,textarea')))close()
@@ -595,7 +600,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                     <div className="settings-page-head">
                       <div className="settings-page-head-text" key={tab}>
                         <h3>{meta.title}</h3>
-                        <p>{timeLab?(tab==='提醒'?'隔离档案 · 上海时区。设置仅在本次隔离档案中保存，不实际发送通知。':tab==='外观'?'仅保存隔离窗口的显示偏好。':'修改日期标记会中断事项撤销历史。请用「恢复正常」清除标记。'):meta.desc}</p>
+                        <p>{timeLab?(tab==='提醒'?`隔离档案 · ${v.isolatedTimeZone??'Asia/Shanghai'}。设置仅在本次隔离档案中保存，不实际发送通知。`:tab==='外观'?'仅保存隔离窗口的显示偏好。':'修改日期标记会中断事项撤销历史。请用「恢复正常」清除标记。'):meta.desc}</p>
                       </div>
                       {tab==='远程'&&(
                         <label className="remote-enable-toggle">

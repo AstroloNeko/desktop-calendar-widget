@@ -1,13 +1,18 @@
 const {contextBridge, ipcRenderer} = require('electron')
 const lab = process.argv.includes('--calendar-lab') && !process.argv.includes('--calendar-product')
 const api = {}
-if(lab && process.argv.includes('--te8-isolated')){
-  const editor={}
-  for(const method of ['read','save','preview','grid','remove'])
-    editor[method]=p=>ipcRenderer.invoke('te8-editor',method,p).then(reply=>{
+let timeSession=null
+if((process.argv.includes('--calendar-product') || (lab && process.argv.includes('--te8-isolated'))) &&
+   process.argv.some(arg=>arg==='--compact-client'||arg==='--global-client')){
+  const editor={session:()=>timeSession}
+  const methods=['read','save','preview','remove']
+  if(process.argv.includes('--global-client'))methods.push('grid')
+  for(const method of methods)
+    editor[method]=p=>ipcRenderer.invoke('bridge-timeEditor',method,p).then(reply=>{
       if(reply.error)throw Error(reply.error)
       return reply.result
     })
+  ipcRenderer.on('bridge-offline',()=>{timeSession=null})
   contextBridge.exposeInMainWorld('timeDesktop',editor)
 }
 if(process.argv.some(arg=>['--compact-client','--global-client','--settings-client'].includes(arg))){
@@ -212,7 +217,13 @@ contextBridge.exposeInMainWorld('calendarSettings',settings)
 api.setSidebar=params=>ipcRenderer.invoke('bridge-setSidebar',params)
 api.commandSearch=params=>ipcRenderer.invoke('bridge-commandSearch',params)
 api.workspaceSearch=params=>ipcRenderer.invoke('bridge-workspaceSearch',params)
-for (const method of ['connect','health','renderMonth','renderEvent','compactInfo','create','undo','redo','editorRead','previewSchedule','saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule','receipt','workspace','workspaceState','setDisplay'])
+api.connect=async params=>{
+  const h=await ipcRenderer.invoke('bridge-connect',params)
+  timeSession=h?.contract===2 && typeof h.readOnly==='boolean' && typeof h.zone==='string' && h.cursor
+    ? {session:h.cursor.session,epoch:h.cursor.epoch,zone:h.zone,readOnly:h.readOnly} : null
+  return h
+}
+for (const method of ['health','renderMonth','renderEvent','compactInfo','create','undo','redo','editorRead','previewSchedule','saveEvent','saveCategory','saveRoutine','completeRoutine','deleteCategory','deleteRoutine','bulkEvents','commitSchedule','receipt','workspace','workspaceState','setDisplay'])
   api[method] = params => ipcRenderer.invoke('bridge-' + method, params)
 for (const [name,channel] of [['changed','bridge-change'],['offline','bridge-offline']]) {
   api[name] = callback => {

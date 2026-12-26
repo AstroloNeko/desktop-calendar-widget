@@ -8,6 +8,7 @@ import {iso,today} from './dates'
 import {View,equal,sameEra,type Row} from './model'
 import {Flow,Timeline} from './schedule'
 import {TimeGrid} from './time-grid'
+import {timeSession} from './time-session'
 import {shift} from './time-grid-model'
 import {categoryFilter,globalViews,globalView,flowLabels,type Item,type ViewMode,type Schedule,type Settings,type WorkspaceAPI} from './workspace-model'
 import {useCalendarKeys} from './shortcuts'
@@ -148,7 +149,8 @@ export default function Workspace(){
   const connected=Boolean(m)
   const queryKey=JSON.stringify([session,month,mode,categoryKey,page,focus])
   const schedule=connected && response?.key===queryKey?response.data:null
-  const canEdit=!view.pending&&(timeMode||(Boolean(schedule)&&response?.tick===tick))
+  const owner=timeSession(m?.cursor)
+  const canEdit=!owner?.readOnly&&!view.pending&&(timeMode||(Boolean(schedule)&&response?.tick===tick))
   const management=useManagement(canEdit?m?.cursor:undefined,date,msg,JSON.stringify([month,mode,page,filters]))
   const scheduleRefreshing=!timeMode&&Boolean(session)&&!schedule&&Boolean(response&&response.session===session&&response.mode===mode&&!view.error&&!message)
   const viewSchedule=schedule??(scheduleRefreshing?response!.data:null)
@@ -204,7 +206,7 @@ export default function Workspace(){
     if(mode===next||!m)return
     chosenModeSession.current=session
     transition(next,()=>{setMode(next);setPage(0);select('');msg('')})
-    if(next!=='week'||import.meta.env.MODE==='te8')void api.setDisplay({mode:next,cursor:m.cursor}).catch(e=>msg(String(e)))
+    if(next!=='week'||owner)void api.setDisplay({mode:next,cursor:m.cursor}).catch(e=>msg(String(e)))
   }
   const saveSidebar=(size:number,show:boolean)=>{
     if(m)void api.setSidebar({width:String(size),open:show?'yes':'no',cursor:m.cursor}).catch(e=>msg(String(e)))
@@ -571,7 +573,7 @@ export default function Workspace(){
                     <span className="status-msg">{view.error||message}</span>
                     <button type="button" className="btn-quiet-sm" onClick={()=>{msg('');again()}}>刷新 / 重连</button>
                   </div>
-                : <span className="status-tip">{timeMode?(import.meta.env.MODE==='te8'?'拖动调整时段 · 点击日期切换日周':'只读时间表 · 点击日期切换日周'):'Ctrl+单击多选 · Shift+单击连选 · Esc 取消 · 双击编辑 · 右键菜单'}</span>}
+                : <span className="status-tip">{timeMode?(owner?.readOnly===false?'拖动调整时段 · 点击日期切换日周':'只读时间表 · 点击日期切换日周'):'Ctrl+单击多选 · Shift+单击连选 · Esc 取消 · 双击编辑 · 右键菜单'}</span>}
           </div>
           <span className="work-stats tabular-nums">
             {!timeMode

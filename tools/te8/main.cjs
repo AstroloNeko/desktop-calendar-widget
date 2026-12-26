@@ -12,7 +12,7 @@ const {Bridge}=require(path.join(shell,'bridge'))
 const bridge=new Bridge(null,{launch:(exe,_,options)=>
   spawn(exe,['-I','-B',path.resolve(__dirname,'../te6/session.py')],
     {...options,env:{...options.env,APPDATA:root,LOCALAPPDATA:root}})})
-const methods=new Set(['connect','health','renderMonth','renderEvent','compactInfo','appearanceState','weatherState',
+const methods=new Set(['connect','health','timeEditor','renderMonth','renderEvent','compactInfo','appearanceState','weatherState',
   'workspace','workspaceState','workspaceSearch','commandSearch','setSidebar','setDisplay','dayStatus','setDayStatus',
   'holidayLabels','settingsState','saveAppearance','saveReminders','briefPreview','settingsWindow',
   'previewSchedule','commitSchedule','editorRead','saveRoutine','deleteRoutine','completeRoutine','saveCategory','deleteCategory',
@@ -37,13 +37,6 @@ app.whenReady().then(async()=>{
   const panel=require(path.join(shell,'bridge-panel')).bridgePanel(root,null,false,null,{bridge,html,methods,offscreen:smoke})
   const hello=await bridge.start()
   if(hello.contract!==2||hello.readOnly!==false)throw Error('unexpected_owner')
-  ipcMain.handle('te8-editor',async(e,name,p)=>{
-    owner(e)
-    const api={read:'timeEditorRead',preview:'timeEditorPreview',save:'timeEditorSave',grid:'timeGridDraft',remove:'timeDelete'}
-    if(!Object.hasOwn(api,name)||bridge.hello?.contract!==2)throw Error('invalid_request')
-    try{return {result:await bridge.request(api[name],p)}}
-    catch(err){return {error:/^[a-z_]{1,64}$/.test(err.message)?err.message:'execution_uncertain'}}
-  })
   ipcMain.handle('lab-active',e=>owner(e).isVisible()||smoke)
   ipcMain.on('lab-action',(e,action)=>{
     const win=owner(e)
