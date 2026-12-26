@@ -251,6 +251,9 @@ class RemoteWorker:
             self.account_name = ''
             self.interaction_version = 0
             self.interaction_capabilities = ()
+            self.proactive_enabled = False
+            self.proactive_actions = ()
+            self.brief_context_version = 0
             self.last_cloud_ok = None
             self.cloud_unavailable = False
             self.processing_id = ''
@@ -285,6 +288,9 @@ class RemoteWorker:
             self.account_name = ''
             self.interaction_version = 0
             self.interaction_capabilities = ()
+            self.proactive_enabled = False
+            self.proactive_actions = ()
+            self.brief_context_version = 0
             self.check_result = ''
             self.status = '远程服务已停止。'
             self.notification_status = ''
@@ -350,6 +356,9 @@ class RemoteWorker:
                 self.account_name = ''
                 self.interaction_version = 0
                 self.interaction_capabilities = ()
+                self.proactive_enabled = False
+                self.proactive_actions = ()
+                self.brief_context_version = 0
                 self.notification_online = False
                 if check_failed or self.check_result == 'checking':
                     self.check_result = 'failed'

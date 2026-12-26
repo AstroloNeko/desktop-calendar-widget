@@ -13,10 +13,11 @@ from desktop_calendar.remote_interaction import CAPABILITY_REQUEST, LEGACY_CAPAB
 from desktop_calendar.remote_transport import Client, StatusError, Unavailable, normalize_url, valid_token
 
 
-NOTIFICATION_CAPABILITY_REQUEST = json.dumps({
-    **json.loads(CAPABILITY_REQUEST),
-    'brief_context_version': 1,
-}, separators=(',', ':')).encode('utf-8')
+from .reminders.qq_brief_v2_adapter import (
+    build_notification_capability_request, parse_negotiated_brief_context_version,
+)
+
+NOTIFICATION_CAPABILITY_REQUEST = build_notification_capability_request(CAPABILITY_REQUEST)
 
 
 def valid_account(account):
@@ -147,8 +148,7 @@ class FirebaseNotificationContract:
                    and isinstance(proactive.get('supported_actions'), list))
         actions = tuple(action for action in ('acknowledge','view_items','snooze_10m','view_today','view_week','view_ddl')
                         if action in proactive['supported_actions']) if enabled and 'proactive_action' in capabilities else ()
-        context = proactive.get('brief_context_version') if enabled else None
-        brief_context_version = 1 if type(context) is int and context == 1 else 0
+        brief_context_version = parse_negotiated_brief_context_version(proactive, proactive_enabled=enabled)
         return NotificationSession(stream_url, data.get('id_token'), now + remaining, now + refresh_after, account,
                                    display_name(data.get('display_name')), version, capabilities, enabled, actions,
                                    brief_context_version)

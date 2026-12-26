@@ -59,17 +59,22 @@ def reminder_fields(receipt, response):
         receipt.update(result_type='message' if query.get('item_details') else 'reminder_query', reminders=rows,
                        reminder_summary={'enabled':query['enabled'],'total':query['total'],'shown':len(rows)})
     if brief := response.get('brief_result'):
-        if brief.get('slot') == 'evening' or brief['scope'] == 'remaining':
+        if brief.get('incomplete') or brief.get('slot') == 'evening' or brief['scope'] == 'remaining':
             # v2 cloud renderers cannot represent completion or the remaining scope.
             # Returning a message keeps the generated local text intact.
             receipt['result_type'] = 'message'
         else:
             projected, counts = legacy_brief_projection(brief['items'], brief['counts'])
+            total = sum(counts.values())
+            if brief['private']:
+                total = brief.get('total', total)
+                projected, counts = [], dict.fromkeys(counts, 0)
             items = [{**{key:item[key] for key in ('group','title','date','time')},'index':index}
                      for index,item in enumerate(projected[:30],1)]
             receipt.update(result_type='brief', brief={
-                **{key:brief[key] for key in ('date','scope','private','agenda_count')},
-                'counts':counts, 'total':sum(counts.values()), 'items':items,
+                **{key:brief[key] for key in ('date','scope','private')},
+                'agenda_count':0 if brief['private'] else brief['agenda_count'],
+                'counts':counts, 'total':total, 'items':items,
             })
     result = response.get('operation_result') or {}
     preview = (response.get('pending_operation') or {}).get('preview',{})

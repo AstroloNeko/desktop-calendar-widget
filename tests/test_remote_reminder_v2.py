@@ -150,6 +150,40 @@ class RemoteReminderV2Tests(TestCase):
         self.assertIn("已核验隐私授权",final["business_receipt"]["summary"])
         self.assertTrue(self.executor(lambda: self.engine.config()["brief"]["qq"]))
 
+    def test_brief_preflight_changes_next_wire_without_direct_resend(self):
+        from datetime import timezone
+        from desktop_calendar.reminders.time_brief import build_time_brief
+        from desktop_calendar.remote_transport import StatusError, Unavailable
+
+        self.enable()
+        self.worker.brief_context_version = 2
+        client = Mock()
+        backend = QQReminderBackend(lambda: self.worker, client_factory=lambda url: client)
+        binding = backend.binding()
+        now = datetime.now(timezone.utc)
+        brief = build_time_brief(dict(events=[], date_states={}, series={}), now, 'UTC')
+        wall = now.replace(tzinfo=None)
+        notice = Notice('a' * 64, 'brief', wall, wall + timedelta(minutes=10), (), time_brief=brief)
+        payload = json.dumps(notice_payload(notice, binding, False)).encode()
+        self.assertEqual(json.loads(payload)['brief_context']['version'], 2)
+        client.request.side_effect = [StatusError(400, {'error':'unsupported_brief_context_version'}),
+                                      Unavailable()]
+        status, detail = backend.submit(notice, binding, payload)
+        self.assertEqual((status, detail.submission, detail.retryable), ('failed', 'preflight', True))
+        self.assertEqual(client.request.call_count, 1)
+        self.assertEqual(backend.binding().brief_context_version, 1)
+        # A different queued notice retains its own identity but loses the obsolete v2 body.
+        from dataclasses import replace
+        queued = replace(notice, key='b' * 64)
+        pending = json.dumps(notice_payload(queued, binding, False)).encode()
+        self.assertEqual(backend.submit(queued, binding, pending)[0], 'unknown')
+        sent = json.loads(client.request.call_args.args[2])
+        self.assertEqual(sent['notification_id'], queued.key)
+        self.assertNotIn('version', sent['brief_context'])
+        backend.set_privacy(True)
+        self.assertEqual(backend.submit(queued, binding, pending)[0], 'cancelled')
+        self.assertEqual(client.request.call_count, 2)
+
     def test_delivery_decisions_require_matching_attempt_and_explicit_retry(self):
         self.enable()
         binding = self.qq.binding.return_value

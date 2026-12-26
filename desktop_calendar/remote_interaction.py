@@ -349,16 +349,45 @@ def execute_proactive(service, record, context, reference_now, worker):
         fail(str(error),'reminder_conflict')
 
 
+def _time_query(gateway, context):
+    import os
+    from .reminders.reminder_engine import CONFIG_KEY, normalize_config
+    from .reminders.qq_brief_v2_adapter import build_remote_brief_result, build_remote_today_result
+    from .reminders.time_brief import build_time_brief
+    from .time_contract import _zone
+
+    store = gateway.store
+    config = normalize_config(store.settings.get(CONFIG_KEY))
+    zone = os.environ.get('DESKTOP_CALENDAR_BRIEF_ZONE') or 'Asia/Shanghai'
+    if context['command'] == 'today':
+        return build_remote_today_result(store, context['start'], zone, done=context.get('done'),
+                                         ddl_only=context['ddl_only'], private=config['private'])
+    now = gateway.reminder_now()
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=_zone(zone))
+    brief = build_time_brief(store, now, zone, config['brief'], scope=context['scope'],
+                             brief_date=context['date'], private=config['private'])
+    return build_remote_brief_result(brief)
+
+
 def execute_interaction(service, journal, scope, record, reference_now, *, context=None, worker=None):
     context = context or record['interaction']
     if context['kind'] == 'quick_query':
-        if context['command'] in ('reminders','brief'):
-            from desktop_calendar.assistant.calendar_reminder_tools import query_brief, query_reminders, row_text
+        if context['command'] == 'brief' or (context['command'] == 'today' and context['start'] == context['end']):
+            result = service.gateway.dispatch(lambda: _time_query(service.gateway, context))
             if context['command'] == 'brief':
-                result = service.gateway.dispatch(lambda: query_brief(
-                    service.gateway,{key:context[key] for key in ('date','scope')},SOURCE))
                 return envelope(record['session_id'],record['request_id'],assistant_message=result['text'],
                                 brief_result=result,plain_reminder=True)
+            events = [] if result['private'] or result['incomplete'] else [
+                dict(row, id=row['event_id']) for row in result['events']]
+            # make_receipt appends numbered candidates itself for legacy text replies.
+            text = result['reply_text']
+            if events:
+                text = text.split('\n', 1)[0]
+            return envelope(record['session_id'], record['request_id'], assistant_message=text,
+                            candidates=events, plain_reminder=result['private'] or result['incomplete'])
+        if context['command'] == 'reminders':
+            from desktop_calendar.assistant.calendar_reminder_tools import query_reminders, row_text
             result = service.gateway.dispatch(lambda: query_reminders(service.gateway,{
                 key:context[key] for key in ('start','end','filter','channel') if key in context},SOURCE))
             text = f"查询到 {result['total']} 条提醒实例。"

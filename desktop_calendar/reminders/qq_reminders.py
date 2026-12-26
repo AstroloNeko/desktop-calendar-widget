@@ -1,5 +1,5 @@
 """Worker-Token transport for the proposed Antigravity proactive notice endpoint."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 import json
 import queue
@@ -67,12 +67,12 @@ def _brief_window_utc(notice):
 
 def notice_payload(notice, binding, private):
     if notice.time_brief is not None:
-        from .time_brief import build_qq_payload
+        from .qq_brief_v2_adapter import build_qq_brief_payload
         brief = notice.time_brief
         if private and not brief.private:
             raise ValueError("隐私策略已更新")
         triggered, expiry = _brief_window_utc(notice)
-        return build_qq_payload(brief,binding,notification_id=notice.key,triggered_at=triggered,
+        return build_qq_brief_payload(brief,binding,notification_id=notice.key,triggered_at=triggered,
                                 expires_at=expiry,attempt=notice.attempt,manual_test=notice.manual_test)
     private = private or notice.kind == "test"
     if len(notice.items) > 500:
@@ -92,7 +92,7 @@ def notice_payload(notice, binding, private):
         if notice.kind in ("event","ddl") and len(notice.items) > 20:
             fallback += f"\n共 {len(notice.items)} 项。知道了作用于本批仍有效的全部提醒。超过 20 项时请按编号引用或到桌面端稍后处理。"
     context = {}
-    if notice.kind == "brief" and binding.brief_context_version == 1 and notice.brief_slot in BRIEF_SLOTS:
+    if notice.kind == "brief" and binding.brief_context_version in (1, 2) and notice.brief_slot in BRIEF_SLOTS:
         context["slot"] = notice.brief_slot
         progress = notice.progress
         if (not private and notice.brief_slot == "evening" and progress is not None
@@ -221,6 +221,10 @@ class QQReminderBackend:
             if (not worker._current(binding.generation) or worker.config[:2] != (binding.url, binding.token)
                     or worker.config[3] != binding.account or getattr(worker, "proactive_enabled", None) is not True):
                 return "cancelled", "发送前远程绑定已变更"
+            version = getattr(worker, "brief_context_version", binding.brief_context_version)
+        if notice.time_brief is not None and version < binding.brief_context_version:
+            binding = replace(binding, brief_context_version=version)
+            payload = json.dumps(notice_payload(notice, binding, private), ensure_ascii=False).encode("utf-8")
         with self.lock:
             if self.closed or (notice.key,notice.attempt) in self.cancelled:
                 return "cancelled", "发送前已取消"
@@ -234,6 +238,14 @@ class QQReminderBackend:
         try:
             response = self.client_factory(binding.url).request(PATH, binding.token, payload)
         except StatusError as error:
+            # Only an explicit preflight refusal can be retried by the delivery queue.
+            from .qq_brief_v2_adapter import classify_brief_version_downgrade
+            if (notice.time_brief is not None and classify_brief_version_downgrade(
+                    error.status, error.body, sent_brief_version=binding.brief_context_version).should_downgrade):
+                with worker.condition:
+                    if worker._current(binding.generation) and getattr(worker, "brief_context_version", 0) == 2:
+                        worker.brief_context_version = 1
+                return "failed", DeliveryDetail("Brief v2 rejected", retryable=True, submission="preflight")
             if error.status == 404:
                 self._observe_capability(binding, False)
             if error.status in (400,401,403,404,413,422,429) or (

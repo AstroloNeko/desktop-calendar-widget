@@ -481,6 +481,7 @@ class NotificationContractTests(unittest.TestCase):
         self.assertEqual((path, token), ('/api/notifications/session', fixture.CONFIG['remote_token']))
         self.assertEqual(json.loads(body), {
             'interaction_schema_version': 2, 'client_version': __version__, 'brief_context_version': 1,
+            'supported_brief_context_versions': [1, 2],
             'capabilities': ['business_receipt', 'action', 'reference', 'quick_query',
                              'proactive_action','reminder_quick_query','reminder_receipt'],
         })
@@ -498,7 +499,7 @@ class NotificationContractTests(unittest.TestCase):
         contract = FirebaseNotificationContract()
         proactive = {"enabled": True, "protocol_version": 1, "endpoint": "/api/notifications/proactive",
                      "supported_actions": []}
-        for value, expected in ((None, 0), (True, 0), ("1", 0), (1, 1), (2, 0)):
+        for value, expected in ((None, 0), (True, 0), ("1", 0), (1, 1), (2, 2), (0, 0), (3, 0), ("2", 0)):
             client.request.return_value = self.document(
                 interaction_schema_version=2, proactive_notifications={**proactive, "brief_context_version": value})
             result = contract.notification_session(client, fixture.CONFIG['remote_token'], 'owner-one')
