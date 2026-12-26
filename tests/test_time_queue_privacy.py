@@ -12,6 +12,43 @@ from desktop_storage_startup import StartupOptions
 
 class QueuePrivacy(unittest.TestCase):
     setUp=fixture.RuntimeTests.setUp
+    def test_binding_at_transport_handoff(self):
+        from desktop_calendar.remote_service import RemoteWorker
+        from desktop_calendar.reminders.notification_model import Notice
+        from datetime import timedelta
+        for change in ('disable', 'account', 'generation', 'capability', 'unchanged'):
+            with self.subTest(change=change):
+                worker = RemoteWorker(Mock(), Mock(), notification_factory=lambda *_:None)
+                worker.config = ('https://example.invalid', 'fake', 'scope', 'qa')
+                worker.account_verified = worker.proactive_enabled = True
+                transport = Mock()
+                transport.request.return_value = {}
+                def factory(_):
+                    if change == 'disable':
+                        worker.configure({'remote_enabled':False})
+                    elif change == 'account':
+                        worker.config = (*worker.config[:3], 'other')
+                    elif change == 'generation':
+                        worker.generation += 1
+                    elif change == 'capability':
+                        worker.proactive_enabled = False
+                    return transport
+                qq = QQReminderBackend(lambda:worker, client_factory=factory)
+                now = datetime.now()
+                notice = Notice('a'*64, 'event', now, now+timedelta(hours=1), ({'title':'synthetic'},))
+                qq.thread = Mock()
+                qq.send(notice, qq.binding(), False)
+                qq.jobs.put(None)
+                qq.run()
+                status = qq.events.get_nowait()[2]
+                if change == 'unchanged':
+                    transport.request.assert_called_once()
+                    self.assertIn(b'synthetic', transport.request.call_args.args[2])
+                    self.assertEqual(status, 'unknown')
+                else:
+                    transport.request.assert_not_called()
+                    self.assertEqual(status, 'cancelled')
+
     def test_policy_at_dispatch(self):
         self.check_policy(False)
 

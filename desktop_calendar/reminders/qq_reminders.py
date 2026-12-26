@@ -217,20 +217,26 @@ class QQReminderBackend:
         if expired:
             return "expired", "通知已过期"
         worker = binding.worker
+        def active():
+            return (worker._current(binding.generation) and worker.config[:2] == (binding.url, binding.token)
+                    and worker.config[3] == binding.account and getattr(worker, "proactive_enabled", None) is True)
+
         with worker.condition:
-            if (not worker._current(binding.generation) or worker.config[:2] != (binding.url, binding.token)
-                    or worker.config[3] != binding.account or getattr(worker, "proactive_enabled", None) is not True):
+            if not active():
                 return "cancelled", "发送前远程绑定已变更"
-            version = getattr(worker, "brief_context_version", binding.brief_context_version)
-        if notice.time_brief is not None and version < binding.brief_context_version:
-            binding = replace(binding, brief_context_version=version)
-            payload = json.dumps(notice_payload(notice, binding, private), ensure_ascii=False).encode("utf-8")
         # TLS setup can take time. Check cancellation and privacy after it,
         # immediately before handoff, without holding the lock over network I/O.
         try:
             client = self.client_factory(binding.url)
         except Unavailable:
             return "unknown", "网络中断，无法确认服务端是否发送"
+        with worker.condition:
+            if not active():
+                return "cancelled", "发送前远程绑定已变更"
+            version = getattr(worker, "brief_context_version", binding.brief_context_version)
+        if notice.time_brief is not None and version < binding.brief_context_version:
+            binding = replace(binding, brief_context_version=version)
+            payload = json.dumps(notice_payload(notice, binding, private), ensure_ascii=False).encode("utf-8")
         with self.lock:
             if self.closed or (notice.key,notice.attempt) in self.cancelled:
                 return "cancelled", "发送前已取消"
@@ -241,6 +247,9 @@ class QQReminderBackend:
                     private = False
             if self.private and not private:
                 return "cancelled", "隐私策略已更新"
+        with worker.condition:
+            if not active():
+                return "cancelled", "发送前远程绑定已变更"
         try:
             response = client.request(PATH, binding.token, payload)
         except StatusError as error:
