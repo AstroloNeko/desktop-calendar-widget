@@ -1,10 +1,10 @@
 """Resume only proven Windows failures from a previous delivery owner."""
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from .notification_dispatch import MAX_ATTEMPTS, TERMINAL
 from .notification_model import identity
 from .reminder_engine import CATCHUP, RETRY
-from .time_plans import _wall
+from .time_plans import stored_instant
 from ..time_contract import _check
 
 
@@ -19,11 +19,7 @@ def _require(ok):
 
 def _instant(value, zone):
     _require(type(value) is str and 'T' in value)
-    stamp = datetime.fromisoformat(value)
-    if stamp.tzinfo is not None:
-        return stamp
-    minute = _wall(stamp.date(), stamp.time(), zone).instant
-    return minute + timedelta(seconds=stamp.second, microseconds=stamp.microsecond)
+    return stored_instant(datetime.fromisoformat(value), zone)
 
 
 def _batch_failure(state, record, trigger, now, zone):

@@ -26,6 +26,14 @@ def _wall(day, clock, zone, fold=None):
     return _moment(raw)
 
 
+def stored_instant(stamp, zone):
+    """v1 ledger timestamps can include seconds, unlike minute-based editor fields."""
+    if stamp.tzinfo is not None:
+        return stamp.astimezone(timezone.utc)
+    minute = _wall(stamp.date(), stamp.time(), zone).instant
+    return minute + timedelta(seconds=stamp.second, microseconds=stamp.microsecond)
+
+
 def resolve(timing, rule):
     """Absolute, elapsed minutes or local calendar days. Never guess a sibling."""
     kind = rule.get('anchor')
@@ -137,7 +145,11 @@ def plan(item, legacy, policy, snapshot, calendar_zone):
     entry = state.get('deliveries', {})
     if snooze:
         _check(snooze.get('base') == base.key, 'snooze_review_required')
+        # Validate the original plan and key. Interpret the persisted time
+        # in the profile zone without going through the host local clock.
         base = snoozed_plan(base, snooze)
+        at = stored_instant(datetime.fromisoformat(snooze['at']), calendar_zone)
+        return Trigger(legacy.id, base.key, at, 'legacy')
     elif legacy.snooze_until and base.key not in entry:
         raise ValueError('snooze_review_required')
     elif f"{legacy.id}:reminder:{base.when.isoformat(timespec='minutes')}" in snapshot['notified']:
@@ -163,10 +175,7 @@ def windows_eligible(trigger, snapshot, zone):
         # Reject ambiguous or missing local times rather than guessing a fold.
         raw = cutovers[name]
         _check(type(raw) is str and 'T' in raw, 'cutover_review_required')
-        boundary = datetime.fromisoformat(raw)
-        if boundary.tzinfo is None:
-            minute = _wall(boundary.date(), boundary.time(), zone).instant
-            boundary = minute + timedelta(seconds=boundary.second, microseconds=boundary.microsecond)
+        boundary = stored_instant(datetime.fromisoformat(raw), zone)
         if trigger.instant < boundary:
             return False
     return True
