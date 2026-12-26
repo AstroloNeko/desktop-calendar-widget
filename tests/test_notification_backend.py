@@ -31,6 +31,19 @@ class NotificationBackendTests(unittest.TestCase):
                 return value
         self.fail("backend did not report " + kind)
 
+    def test_cancel_during_toast_preparation_prevents_dispatch(self):
+        from datetime import timedelta
+        from desktop_calendar.reminders.notification_model import Notice
+        now = datetime.now()
+        notice = Notice("b"*64, "brief", now, now+timedelta(hours=1), ())
+        def prepare(*args):
+            self.backend.remove(notice.tag)
+            return "synthetic"
+        with patch("notification_backend.toast_xml", side_effect=prepare):
+            self.backend.send(notice, "brief", "synthetic", [])
+            self.assertEqual(self.result("notice_delivery")[2], "cancelled")
+        self.transport.show.assert_not_called()
+
     def test_constructor_has_no_registration_side_effect(self):
         self.load.assert_not_called()
         self.register.assert_not_called()

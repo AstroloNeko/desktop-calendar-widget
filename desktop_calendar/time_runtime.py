@@ -166,6 +166,8 @@ class TimeRuntime:
             return self.desktop.render(self.snapshot,cursor,self.zone_id,method,params)
         if method == 'workspace':
             return self.desktop.schedule(self.snapshot,cursor,self.zone_id,params)
+        if method == 'saveReminders' and self.briefs:
+            return self.briefs.save_preferences(cursor, params)
         if method in ('workspaceState','setDisplay','setSidebar','compactInfo','appearanceState','commandSearch',
                       'settingsState','saveAppearance','saveReminders','briefPreview'):
             return self.desktop.presentation(self,cursor,method,params)

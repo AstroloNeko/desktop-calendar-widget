@@ -53,6 +53,40 @@ class BriefOwner(ReminderEngine):
         self.delivery.brief_only = True
         self.delivery.time_brief = self.build
 
+    def save_preferences(self, cursor, params):
+        # The executor owns the snapshot. Hold the same dispatch guards as the
+        # legacy settings path until both queues have seen the committed policy.
+        queue = self.delivery
+        before = self.config()
+        with queue.configuration_guard():
+            try:
+                result = self.runtime.desktop.presentation(self.runtime, cursor, 'saveReminders', params)
+            except Exception:
+                # The repository may have committed but lost its return value.
+                # Re-read without repeating the write or trusting a stale cursor.
+                try:
+                    self.runtime._ensure()
+                except Exception:
+                    self.runtime.snapshot = None
+                raise
+            finally:
+                if self.runtime.snapshot is None:
+                    # A commit may have succeeded before a failed readback.
+                    # Never release unredacted work while the policy is unknown.
+                    if queue.qq is not None:
+                        queue.qq.set_privacy(True)
+                        for task in queue.qq_notices:
+                            queue.qq.cancel(*task)
+                    for tag in queue.current_notices:
+                        self.backend.remove(tag)
+                else:
+                    after = self.config()
+                    if queue.qq is not None:
+                        queue.qq.set_privacy(after['private'])
+                    if before != after:
+                        queue.remove_stale(self._state_view(), refresh_brief=before['brief'] != after['brief'])
+            return result
+
     def build(self, at, prefs, slot, private):
         return scheduled(self.runtime.snapshot,at.date().isoformat(),slot,self.runtime.zone_id,prefs,private,
                          delivery=True)

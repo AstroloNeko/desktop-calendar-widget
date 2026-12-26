@@ -225,6 +225,12 @@ class QQReminderBackend:
         if notice.time_brief is not None and version < binding.brief_context_version:
             binding = replace(binding, brief_context_version=version)
             payload = json.dumps(notice_payload(notice, binding, private), ensure_ascii=False).encode("utf-8")
+        # TLS setup can take time. Check cancellation and privacy after it,
+        # immediately before handoff, without holding the lock over network I/O.
+        try:
+            client = self.client_factory(binding.url)
+        except Unavailable:
+            return "unknown", "网络中断，无法确认服务端是否发送"
         with self.lock:
             if self.closed or (notice.key,notice.attempt) in self.cancelled:
                 return "cancelled", "发送前已取消"
@@ -236,7 +242,7 @@ class QQReminderBackend:
             if self.private and not private:
                 return "cancelled", "隐私策略已更新"
         try:
-            response = self.client_factory(binding.url).request(PATH, binding.token, payload)
+            response = client.request(PATH, binding.token, payload)
         except StatusError as error:
             # Only an explicit preflight refusal can be retried by the delivery queue.
             from .qq_brief_v2_adapter import classify_brief_version_downgrade
