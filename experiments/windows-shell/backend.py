@@ -106,7 +106,7 @@ def _geometry(settings):
 
 
 def serve(directory, source, output, *, provider=None, notification_backend=None,
-          time_session=None, time_protection=None, weather_transport=None):
+          time_session=None, time_protection=None, weather_transport=None, time_delivery=None):
     lock = Lock()
     subscribed = False
 
@@ -128,8 +128,12 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
             emit(dict(method='weather.changed', params={}))
 
     timed = time_session is not None
+    if time_delivery is not None and not timed:
+        raise ValueError('isolated_delivery_required')
     with ChangeOutput(emit) as changes, ExitStack() as services:
         runtime = services.enter_context(_desktop_owner(directory, notify, provider, notification_backend, time_session))
+        if time_delivery is not None:
+            services.enter_context(time_delivery.running(runtime))
         tools = weather = None
         if not timed or time_protection is not None:
             tools = services.enter_context(closing(Endpoint(runtime, emit, time_protection=time_protection)))

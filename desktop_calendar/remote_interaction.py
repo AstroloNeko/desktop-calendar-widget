@@ -8,6 +8,7 @@ from desktop_calendar.assistant.calendar_chat_protocol import (
     ChatError, envelope, fail, fingerprint, require_calendar_write,
 )
 from desktop_calendar.remote_history import describe_response
+from desktop_calendar.time_runtime import TimeRuntime
 from desktop_calendar.remote_reminder_receipt import event_reminder, reminder_fields
 from version import __version__
 
@@ -172,7 +173,8 @@ def build_business_receipt(service, record, response):
     if extended:
         reminder_fields(receipt, response)
         result_type = receipt['result_type']
-    if not record.get('session_id') or not record.get('route'):
+    # The isolated time reader has no legacy action targets or writable references.
+    if not record.get('session_id') or not record.get('route') or isinstance(service.gateway, TimeRuntime):
         return receipt, private
 
     def add(kind, *, deadline=expires, index=None, **binding):
@@ -349,20 +351,27 @@ def execute_proactive(service, record, context, reference_now, worker):
         fail(str(error),'reminder_conflict')
 
 
-def _time_query(gateway, context):
+def _time_query(gateway, context, now=None):
     import os
     from .reminders.reminder_engine import CONFIG_KEY, normalize_config
     from .reminders.qq_brief_v2_adapter import build_remote_brief_result, build_remote_today_result
     from .reminders.time_brief import build_time_brief
     from .time_contract import _zone
 
-    store = gateway.store
-    config = normalize_config(store.settings.get(CONFIG_KEY))
-    zone = os.environ.get('DESKTOP_CALENDAR_BRIEF_ZONE') or 'Asia/Shanghai'
+    if isinstance(gateway, TimeRuntime):
+        gateway._ensure()
+        store = gateway.snapshot
+        config = normalize_config(store['config'])
+        zone = gateway.zone_id
+    else:
+        store = gateway.store
+        config = normalize_config(store.settings.get(CONFIG_KEY))
+        zone = os.environ.get('DESKTOP_CALENDAR_BRIEF_ZONE') or 'Asia/Shanghai'
+        if context['command'] == 'brief':
+            now = gateway.reminder_now()
     if context['command'] == 'today':
         return build_remote_today_result(store, context['start'], zone, done=context.get('done'),
                                          ddl_only=context['ddl_only'], private=config['private'])
-    now = gateway.reminder_now()
     if now.tzinfo is None:
         now = now.replace(tzinfo=_zone(zone))
     brief = build_time_brief(store, now, zone, config['brief'], scope=context['scope'],
@@ -372,9 +381,18 @@ def _time_query(gateway, context):
 
 def execute_interaction(service, journal, scope, record, reference_now, *, context=None, worker=None):
     context = context or record['interaction']
+    timed = isinstance(service.gateway, TimeRuntime)
+    if timed:
+        context = interaction_from_job(context)
+        if context['kind'] != 'quick_query' or not (context['command'] == 'brief' or
+                context['command'] == 'today' and context['start'] == context['end']):
+            raise ChatError('unsupported_version', '当前时间档案尚不支持该远程操作。')
     if context['kind'] == 'quick_query':
         if context['command'] == 'brief' or (context['command'] == 'today' and context['start'] == context['end']):
-            result = service.gateway.dispatch(lambda: _time_query(service.gateway, context))
+            if timed:
+                result = service.gateway.executor(lambda: _time_query(service.gateway, context, reference_now))
+            else:
+                result = service.gateway.dispatch(lambda: _time_query(service.gateway, context))
             if context['command'] == 'brief':
                 return envelope(record['session_id'],record['request_id'],assistant_message=result['text'],
                                 brief_result=result,plain_reminder=True)

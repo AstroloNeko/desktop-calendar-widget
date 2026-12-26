@@ -32,15 +32,17 @@ def prepare(source, protocol):
     return True
 
 
-def serve_desktop(source, protocol, *, executable=None, isolated_directory=None, zone=None):
+def serve_desktop(source, protocol, *, executable=None, isolated_directory=None, zone=None,
+                  time_delivery=None, time_protection=None):
     """Select the owner once, before reading any renderer requests."""
     frozen = getattr(sys, 'frozen', False)
     if isolated_directory is not None:
         # Only an in-process source fixture can supply an already activated copy.
         if frozen or executable is not None or not zone:
             raise ValueError('isolated_copy_required')
-        return serve(isolated_directory, source, protocol, time_session=dict(confirm=None, zone=zone))
-    if not frozen or executable is None or zone is not None:
+        return serve(isolated_directory, source, protocol, time_session=dict(confirm=None, zone=zone),
+                     time_delivery=time_delivery, time_protection=time_protection)
+    if not frozen or executable is None or zone is not None or time_delivery is not None or time_protection is not None:
         raise ValueError('invalid_desktop_startup')
     native = WindowsNotificationBackend(Path(sys._MEIPASS), DATA_FILE, executable=executable)
     try:

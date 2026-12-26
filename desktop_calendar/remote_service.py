@@ -458,6 +458,17 @@ class RemoteWorker:
                         timeout=delay):
                     return
 
+    def _calendar_ready(self):
+        from .time_runtime import TimeRuntime
+        gateway = self.service.gateway
+        if isinstance(gateway, TimeRuntime):
+            # Source-only time sessions support structured read queries only.
+            if gateway.isolated_root is None:
+                return False
+            gateway.executor(gateway._ensure)
+            return True
+        return gateway.dispatch(gateway.writable)
+
     def _run(self):
         previous = None
         unrecorded = None
@@ -502,7 +513,7 @@ class RemoteWorker:
                         backlog.popleft()
                         if self.notifications:
                             continue
-                elif self.service.gateway.dispatch(self.service.gateway.writable) and self._current(generation):
+                elif self._calendar_ready() and self._current(generation):
                     if claim_uncertain:
                         checking_queue = True
                         if client.request('/').get('status') != 'ok':
@@ -690,7 +701,7 @@ class RemoteWorker:
                 self._save(server, record)
                 self._publish(generation, notice=UNCERTAIN)
                 return True
-            if not self.service.gateway.dispatch(self.service.gateway.writable) or not self._current(generation):
+            if not self._calendar_ready() or not self._current(generation):
                 return False
             with self.service.lock:
                 if not self._current(generation):
@@ -711,6 +722,9 @@ class RemoteWorker:
                         undo_reply = (record.get('interaction_version') in (1,2) and
                                       record['text'].strip(' 。！!') in UNDO_REPLIES)
                         interaction = record.get('interaction')
+                        from .time_runtime import TimeRuntime
+                        if not interaction and isinstance(self.service.gateway, TimeRuntime):
+                            raise ChatError('unsupported_version', '当前时间档案只接受结构化只读查询。')
                         if interaction or undo_reply:
                             kind = interaction_capability(interaction) if interaction else 'action'
                             with self.condition:
