@@ -351,7 +351,7 @@ def execute_proactive(service, record, context, reference_now, worker):
         fail(str(error),'reminder_conflict')
 
 
-def _time_query(gateway, context, now=None):
+def _time_query(gateway, context, now=None, *, legacy_text=False):
     import os
     from .reminders.reminder_engine import CONFIG_KEY, normalize_config
     from .reminders.qq_brief_v2_adapter import build_remote_brief_result, build_remote_today_result
@@ -368,6 +368,11 @@ def _time_query(gateway, context, now=None):
         config = normalize_config(store.settings.get(CONFIG_KEY))
         zone = os.environ.get('DESKTOP_CALENDAR_BRIEF_ZONE') or 'Asia/Shanghai'
         if context['command'] == 'brief':
+            # A v1 Store and a text-only peer share the original per-group quotas.
+            # Private replies always use the count-only projection below.
+            if legacy_text and not config['private']:
+                from .assistant.calendar_reminder_tools import query_brief
+                return query_brief(gateway, {k:context[k] for k in ('date','scope')}, SOURCE)
             now = gateway.reminder_now()
     if context['command'] == 'today':
         return build_remote_today_result(store, context['start'], zone, done=context.get('done'),
@@ -392,7 +397,8 @@ def execute_interaction(service, journal, scope, record, reference_now, *, conte
             if timed:
                 result = service.gateway.executor(lambda: _time_query(service.gateway, context, reference_now))
             else:
-                result = service.gateway.dispatch(lambda: _time_query(service.gateway, context))
+                result = service.gateway.dispatch(lambda: _time_query(
+                    service.gateway, context, legacy_text=record.get('reminder_receipt') is not True))
             if context['command'] == 'brief':
                 return envelope(record['session_id'],record['request_id'],assistant_message=result['text'],
                                 brief_result=result,plain_reminder=True)

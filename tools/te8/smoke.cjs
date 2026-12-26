@@ -98,12 +98,26 @@ module.exports=async (windows,panel)=>{
   const readSettings=()=>run('window.calendarSettings.settingsState()')
   const initial=await readSettings()
   const clock=initial.reminders.time==='08:43'?'08:44':'08:43'
-  await run(`document.querySelector('[name=time]').value='${clock}'
+  await run(`if (!document.querySelector('[name=enabled]').checked) document.querySelector('[name=enabled]').click()
+    document.querySelector('[name=time]').value='${clock}'
     document.querySelector('[name=private]').click()
     document.querySelector('button[form=settings-form][type=submit]').click()`)
   for(let i=0;i<40&&(await readSettings()).version===initial.version;i++)await wait(100)
   assert.equal((await readSettings()).reminders.private,!initial.reminders.private)
   assert.equal((await readSettings()).reminders.time,clock)
+  assert.equal((await readSettings()).reminders.enabled,true)
+  assert.equal(await run('document.body.innerText.includes("通道试发与回执")'),false)
+  await run(`[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='查看提醒状态').click()`)
+  const hasPlan=`[...document.querySelectorAll('.reminder-table tbody tr')].some(tr=>
+    tr.innerText.includes("图书馆还书") && tr.innerText.includes("${clock}"))`
+  for(let i=0;i<40&&!await run(hasPlan);i++)await wait(100)
+  assert.ok(await run(hasPlan),'expected the re-planned reminder in the isolated settings window')
+  const schedule=await call(run,'calendarSettings.reminderStatus',{page:'0'})
+  const book=schedule.rows.find(r=>r.id==='legacy-book')
+  assert.ok(book&&!book.snoozed)
+  assert.equal(await call(run,'calendarSettings.cancelSnooze',{cursor:schedule.cursor,
+    id:book.id,plan:book.plan}),false)
+  console.log('TE8 C5-B reminder plans, non-snooze rejection and no test-send controls OK')
   for(const name of ['晨间简报','晚间简报']){
     await run(`[...document.querySelectorAll("button")].find(b=>b.innerText.trim()==="预览${name}").click()`)
     for(let i=0;i<30&&!await run(`document.querySelector(".brief-preview-box").innerText.includes("${name}预览")`);i++)await wait(100)

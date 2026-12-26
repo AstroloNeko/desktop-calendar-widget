@@ -249,7 +249,7 @@ class TimeRepository:
         ledger = json.loads(row[0], object_pairs_hook=unique) if row else {'version':1}
         require(type(ledger) is dict and type(ledger.get('version',1)) is int and
                 ledger.get('version',1)==1 and all(type(ledger.get(k,{})) is dict
-                for k in ('deliveries','snoozes','batches','handled')), 'delivery_review_required')
+                for k in ('deliveries','snoozes','batches','handled','timeSnoozes')), 'delivery_review_required')
         from ..reminders.reminder_rules import valid_trigger_links
         require(valid_trigger_links(ledger.get('legacyTriggers', {})), 'delivery_review_required')
         return ledger
@@ -289,6 +289,56 @@ class TimeRepository:
             for key, batch in batches.items():
                 _match(batch['kind']=='brief' and current.get(key,batch)['kind']=='brief', 'wrong_batch')
                 current[key] = deepcopy(batch)
+            self._write_ledger(db,state)
+            self._guard()
+            db.commit()
+            return state
+
+    def update_snooze(self, trigger, minutes, now, *, expected_revision, expected_ledger):
+        """Compare the live plan and its delivery proof inside the ledger transaction."""
+        from ..reminders.time_actions import stage_snooze
+        from ..time_projection import DayPolicy, decode_item
+        from ..reminders.time_plans import plan
+        with self._transaction(write=True) as db:
+            _match(self._token(db)==expected_revision, 'stale_revision')
+            state = self._ledger(db)
+            _match(state==expected_ledger, 'delivery_changed')
+            ctx = Context(db)
+            stored = ctx.read(trigger.event_id).get(trigger.event_id)
+            _match(stored is not None, 'stale_plan')
+            doc = SqliteCalendarRepository._document(None,db,public_settings=True,include_events=False)
+            policy = DayPolicy(doc['date_states'])
+            snap = dict(config=ctx.config, ledger=state, notified=set(doc['notified']))
+            current = plan(*decode_item(stored.value, policy), policy, snap, self.calendar_zone)
+            _match(current == trigger, 'stale_plan')
+            stage_snooze(state, current, minutes, now)
+            self._write_ledger(db, state)
+            self._guard()
+            db.commit()
+            return state
+
+    def record_qq_events(self, batches, *, cutover, expected_revision, expected_ledger):
+        """QQ-only claims share the ledger but never replace a Windows receipt."""
+        from ..reminders.notification_model import batch_identity
+        with self._transaction(write=True) as db:
+            _match(self._token(db)==expected_revision, 'stale_revision')
+            state = self._ledger(db)
+            _match(state==expected_ledger, 'delivery_changed')
+            current = state.setdefault('batches', {})
+            for key, batch in batches.items():
+                old = current.get(key)
+                _match(batch['kind'] in ('ddl','event') and batch.get('timeQQ') is True
+                       and batch['members'] and key == batch_identity(batch['kind'], batch['members']),
+                       'wrong_batch')
+                if old is None:
+                    _match(set(batch['channels']) == {'qq'} and all(
+                        k not in state.get('deliveries', {}) for _,k in batch['members']), 'wrong_batch')
+                else:
+                    _match('qq' in old['channels'] and dict(old,timeQQ=True,
+                           channels=dict(old['channels'],qq=batch['channels']['qq'])) == batch, 'wrong_batch')
+                current[key] = deepcopy(batch)
+            if cutover:
+                state['qq_cutover'] = dict(cutover)
             self._write_ledger(db,state)
             self._guard()
             db.commit()

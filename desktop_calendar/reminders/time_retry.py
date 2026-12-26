@@ -2,7 +2,7 @@
 from datetime import datetime
 
 from .notification_dispatch import MAX_ATTEMPTS, TERMINAL
-from .notification_model import identity
+from .notification_model import batch_identity
 from .reminder_engine import CATCHUP, RETRY
 from .time_plans import stored_instant
 from ..time_contract import _check
@@ -29,9 +29,8 @@ def _batch_failure(state, record, trigger, now, zone):
     members = batch['members']
     pair = [trigger.event_id,trigger.key]
     _require(type(members) is list and members.count(pair) == 1)
-    keys = sorted(key for _,key in members)
-    _require(len(set(keys)) == len(keys) and identifier == (
-        keys[0] if len(keys)==1 else identity(batch['kind'], keys)))
+    _require(len({key for _,key in members}) == len(members)
+             and identifier == batch_identity(batch['kind'], members))
     channels = batch['channels']
     _require(type(channels) is dict and channels)
     if 'windows' not in channels:

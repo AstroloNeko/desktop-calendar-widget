@@ -213,7 +213,7 @@ class QQReminderBackend:
         if notice.time_brief is not None:
             expired = datetime.now(timezone.utc) >= _brief_window_utc(notice)[1]
         else:
-            expired = datetime.now() >= notice.expires
+            expired = datetime.now(notice.expires.tzinfo) >= notice.expires
         if expired:
             return "expired", "通知已过期"
         worker = binding.worker

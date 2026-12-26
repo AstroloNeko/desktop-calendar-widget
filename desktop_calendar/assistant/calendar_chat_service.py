@@ -318,9 +318,16 @@ class CalendarChatService:
             session['reminder_context'] = dict(source=source,expires=self.clock()+calendar_reminder_tools.TTL,
                 total=result['total'],rows=[{'key':row['key'],'revision':row['revision'],'title':row['title'],
                                             'when':row['when']} for row in rows])
-            text = f"查询到 {result['total']} 条提醒实例。"
-            if not result['enabled']:
-                text += ' 全局日程提醒已关闭，仍可查看历史记录。'
+            if result.get('current_only'):
+                text = f"当前计划中查到 {result['total']} 条提醒，不含历史记录。"
+                if result['needs_review']:
+                    text += f" 另有 {result['needs_review']} 项需要核对。"
+                if not result['enabled']:
+                    text += ' 全局日程提醒已关闭。'
+            else:
+                text = f"查询到 {result['total']} 条提醒实例。"
+                if not result['enabled']:
+                    text += ' 全局日程提醒已关闭，仍可查看历史记录。'
             if rows:
                 text += '\n'+'\n'.join(f"{index}. {calendar_reminder_tools.row_text(row)}"
                                       for index,row in enumerate(rows,1))

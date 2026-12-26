@@ -213,6 +213,9 @@ class TimeRuntime:
                 return self.views.search(self.snapshot, cursor, zone, params['text'], params['page'])
             return self.views.read(self.snapshot, cursor, params['date'], params['mode'], zone,
                                    params.get('page',0))
+        if method in ('reminderStatus', 'cancelSnooze'):
+            from .reminders.time_actions import reminder_request
+            return reminder_request(self, cursor, method, params)
         if method == 'timeBrief':
             from .reminders.time_summary import preview
             _shape(params, ('cursor','date','slot'))
@@ -338,7 +341,7 @@ class TimeRuntime:
         return self.executor(lambda: self._tick(now))
 
     def _tick(self, now):
-        from .reminders.time_plans import windows_eligible
+        from .reminders.time_plans import channel_eligible
         from .reminders.time_retry import next_attempt, DEFINITE_FAILURE
         _check(now.utcoffset() is not None, 'missing_offset')
         if self.snapshot is None:
@@ -357,7 +360,7 @@ class TimeRuntime:
             ledger = snap['ledger']
             try:
                 attempt = (next_attempt(ledger,trigger,now,self.zone_id)
-                           if due(trigger, now) and windows_eligible(trigger, snap, self.zone_id) else 0)
+                           if due(trigger, now) and channel_eligible(trigger, snap, self.zone_id) else 0)
             except (ValueError, TypeError, OverflowError, KeyError, AttributeError):
                 self.review.add(trigger.event_id)
                 attempt = 0

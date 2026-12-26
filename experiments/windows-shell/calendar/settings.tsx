@@ -1149,8 +1149,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                     </div>
                   )}
 
-                  {!timeLab&&<>
-                  <section className="bento-card">
+                  {!timeLab&&<section className="bento-card">
                     <div className="bento-card-head">
                       <h3>通道试发与回执</h3>
                     </div>
@@ -1221,9 +1220,9 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                         }):<p className="bento-desc">暂无试发记录。</p>}
                       </div>
                     )}
-                  </section>
+                  </section>}
 
-                  <section className="bento-card">
+                  {(!timeLab||v.isolatedTimeZone)&&<section className="bento-card">
                     <div className="bento-card-head">
                       <div className="bento-head-left">
                         <h3>提醒计划明细</h3>
@@ -1266,7 +1265,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                           </div>
                           <div className="metric-tile" data-tone="accent">
                             <strong className="tabular-nums">{upcomingCount}</strong>
-                            <span>即将提醒</span>
+                            <span>{timeLab?'本页其他计划':'即将提醒'}</span>
                           </div>
                         </div>
 
@@ -1331,8 +1330,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                     ):(
                       <p className="bento-desc">点击「查看提醒状态」读取当前调度计划、渠道回执与稍后提醒条目。</p>
                     )}
-                  </section>
-                  </>}
+                  </section>}
                 </>
               )}
 

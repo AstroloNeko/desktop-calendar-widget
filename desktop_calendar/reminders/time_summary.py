@@ -106,5 +106,9 @@ class BriefOwner(ReminderEngine):
         snap = self.runtime.snapshot
         batches = {k:v for k,v in value['batches'].items()
                    if v!=snap['ledger'].get('batches',{}).get(k)}
+        if batches and all(b.get('timeQQ') is True for b in batches.values()):
+            snap['ledger'] = self.runtime.repo.record_qq_events(batches, cutover=None,
+                expected_revision=snap['revision'], expected_ledger=snap['ledger'])
+            return
         snap['ledger'] = self.runtime.repo.record_briefs(batches,expected_revision=snap['revision'],
                                                         expected_ledger=snap['ledger'])

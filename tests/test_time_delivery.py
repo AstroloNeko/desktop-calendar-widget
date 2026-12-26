@@ -164,6 +164,356 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(owner.snapshot["ledger"]["deliveries"][notice.key]["status"], "unknown")
             self.assertNotIn(notice.key, [c.args[0].key for c in other.windows.send.call_args_list])
 
+    def test_native_click_snooze_and_restart(self):
+        from desktop_calendar.reminders.reminder_engine import notification_arguments
+        self.now += timedelta(seconds=53, microseconds=123456)
+        driver = self.channel()
+        driver.on_open = Mock()
+        with self.open() as owner:
+            cursor = self.add(owner)
+            with driver.running(owner):
+                driver.tick()
+                notice, _, _, actions = driver.windows.send.call_args.args
+                self.assertEqual([a[1] for a in actions],
+                                 [notification_arguments(notice,str(m)) for m in (10,30,60)])
+                def click(args):
+                    driver.windows.events.put(("native",(1,args)))
+                    driver.tick()
+                click(actions[0][1])
+                self.assertNotIn("timeSnoozes", owner.snapshot["ledger"])
+                self.receipt(driver, notice, "submitted")
+                click(notification_arguments(notice))
+                driver.on_open.assert_called_once_with(dict(kind="event",id="task",date="2027-01-01"))
+                click(actions[0][1])
+                trigger = owner.plans["task"]
+                self.assertEqual(trigger.instant, self.now + timedelta(minutes=10))
+                self.assertEqual(trigger.base_key, notice.key)
+                self.assertEqual(owner.snapshot["ledger"]["deliveries"][notice.key]["status"],"accepted")
+                self.assertEqual(owner.request("health", {})["cursor"], cursor)
+                click(actions[2][1])
+                self.assertEqual(owner.plans["task"],trigger)
+                driver.windows.remove.assert_any_call(notice.tag)
+        self.now += timedelta(minutes=10)-timedelta(microseconds=1)
+        with self.open() as owner, self.channel().running(owner) as other:
+            self.assertEqual(owner.plans["task"],trigger)
+            other.tick()
+            other.windows.send.assert_not_called()
+            self.now += timedelta(microseconds=1)
+            other.tick()
+            follow = other.windows.send.call_args.args[0]
+            self.assertEqual(follow.key,trigger.key)
+            self.receipt(other,follow,"submitted")
+            other.tick()
+            other.windows.send.assert_called_once()
+
+    def test_cancel_snooze_does_not_replay_original(self):
+        with self.open() as owner:
+            self.add(owner)
+            with self.channel().running(owner) as driver:
+                driver.tick()
+                notice, _, _, actions = driver.windows.send.call_args.args
+                self.receipt(driver,notice,"submitted")
+                driver.windows.events.put(("native",(1,actions[1][1])))
+                driver.tick()
+                page = owner.request("reminderStatus",dict(page="0"))
+                row, = [r for r in page["rows"] if r["id"]=="task"]
+                self.assertTrue(row["snoozed"])
+                params = dict(cursor=page["cursor"],id="task",plan=row["plan"])
+                self.assertTrue(owner.request("cancelSnooze",params))
+                self.assertFalse(owner.request("cancelSnooze",params))
+                self.now += timedelta(minutes=31)
+                driver.tick()
+                driver.windows.send.assert_called_once()
+        with self.open() as owner, self.channel().running(owner) as other:
+            other.tick()
+            other.windows.send.assert_not_called()
+
+    def test_lost_snooze_ack_reloads_without_replaying(self):
+        with self.open() as owner:
+            cursor = self.add(owner)
+            driver = self.channel()
+            with patch.object(driver, "_run"), driver.running(owner):
+                driver.tick()
+                notice, _, _, actions = driver.windows.send.call_args.args
+                self.receipt(driver, notice, "submitted")
+                update = owner.repo.update_snooze
+                def lost(*args, **kw):
+                    update(*args, **kw)
+                    raise OSError("lost acknowledgement")
+                with patch.object(owner.repo, "update_snooze", side_effect=lost) as write:
+                    driver.windows.events.put(("native",(1,actions[0][1])))
+                    with self.assertRaises(OSError):
+                        driver.tick()
+                    driver.windows.events.put(("native",(1,actions[2][1])))
+                    driver.tick()
+                    write.assert_called_once()
+                self.assertEqual(owner.request("health",{})["cursor"],cursor)
+                self.assertEqual(owner.plans["task"].instant,self.now+timedelta(minutes=10))
+                driver.windows.send.assert_called_once()
+
+    def test_stale_notification_cannot_snooze_or_open(self):
+        from desktop_calendar.reminders.reminder_engine import notification_arguments
+        driver = self.channel()
+        driver.on_open = Mock()
+        with self.open() as owner:
+            cursor = self.add(owner)
+            with driver.running(owner):
+                driver.tick()
+                notice, _, _, actions = driver.windows.send.call_args.args
+                self.receipt(driver,notice,"submitted")
+                owner.request("timePatch",dict(cursor=cursor,eventId="task",
+                                              fields={"done":True},operation="done"))
+                for arguments in (actions[0][1],notification_arguments(notice),"bad"):
+                    driver.windows.events.put(("native",(1,arguments)))
+                driver.tick()
+                self.assertNotIn("timeSnoozes",owner.snapshot["ledger"])
+                driver.on_open.assert_not_called()
+
+    def event_channels(self, windows=True):
+        manager = StartupOptions(self.root).manager()
+        with manager.lease():
+            store = fixture.Store(self.root/manager._read()["database"])
+            with closing(store.repository):
+                store.repository.write_reminder_preference("native_reminders",
+                    dict(enabled=True, windows=windows, qq=True))
+        qq = Mock(events=Queue())
+        qq.binding.return_value = VerifiedBinding(None,1,"https://example.invalid","fake","test")
+        qq.proactive_capability.return_value = True
+        return qq
+
+    def test_public_event_protocol_and_worker_receipt(self):
+        self.check_worker(False)
+
+    def test_private_event_protocol_and_worker_receipt(self):
+        self.check_worker(True)
+
+    def check_worker(self, private):
+        from threading import Event
+        from desktop_calendar.remote_service import RemoteWorker
+        from desktop_calendar.reminders.qq_reminders import PATH, QQReminderBackend
+
+        self.event_channels(False)
+        worker = RemoteWorker(Mock(), Mock(), notification_factory=lambda *_:None)
+        worker.config = ("https://example.invalid","fake","scope","qa")
+        worker.account_verified = worker.proactive_enabled = True
+        worker.proactive_actions = ("acknowledge","view_items","snooze_10m")
+        handed_off, release = Event(), Event()
+
+        def request(path, token, body):
+            payload = json.loads(body)
+            handed_off.set()
+            if not release.wait(4):
+                raise TimeoutError("closing signal missing")
+            return dict(channel="qq",account_id="qa",notification_id=payload["notification_id"],
+                        status="sent",outcome="sent",attempt=payload["attempt"])
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return self.now.astimezone(tz) if tz else self.now.replace(tzinfo=None)
+
+        transport = Mock()
+        transport.request.side_effect = request
+        qq = QQReminderBackend(lambda:worker, client_factory=lambda _:transport)
+        close = qq.close
+        def close_and_release():
+            close()
+            release.set()
+        qq.close = close_and_release
+        with self.open() as owner, patch("desktop_calendar.reminders.qq_reminders.datetime",Clock):
+            self.add(owner)
+            key = owner.plans["task"].key
+            if private:
+                owner.request("saveReminders",dict(version=owner.request("settingsState", {})["version"],
+                                                   payload='{"private":true}'))
+            with self.channel(qq).running(owner) as driver:
+                driver.tick()
+                self.assertTrue(handed_off.wait(3))
+                driver.windows.send.assert_not_called()
+            transport.request.assert_called_once()
+            path,token,body = transport.request.call_args.args
+            self.assertEqual((path,token),(PATH,"fake"))
+            data = json.loads(body)
+            self.assertEqual(data["notification_id"],key)
+            self.assertEqual(datetime.fromisoformat(data["triggered_at"]),self.now)
+            self.assertEqual(data["actions"],[])
+            self.assertEqual(data["count"],1)
+            self.assertEqual(data["type"],"event")
+            self.assertEqual(data["private"],private)
+            self.assertNotIn("secret",str(data))
+            self.assertEqual(data["items"],[] if private else [dict(index=1,title="draft")])
+            self.assertEqual("draft" in str(data),not private)
+            self.assertFalse(qq.thread.is_alive())
+        with self.open() as owner:
+            proof = owner.snapshot["ledger"]["batches"][key]["channels"]["qq"]
+            self.assertEqual((proof["status"],proof["attempts"]),("sent",1))
+
+    def test_qq_retry_is_independent_of_windows(self):
+        from desktop_calendar.reminders.qq_reminders import DeliveryDetail
+        qq = self.event_channels()
+        driver = self.channel(qq)
+        with self.open() as owner:
+            self.add(owner)
+            with driver.running(owner):
+                driver.tick()
+                notice = qq.send.call_args.args[0]
+                self.assertEqual(notice.event_id, "task")
+                self.assertEqual(notice.key, driver.windows.send.call_args.args[0].key)
+                qq.events.put((notice.key, 1, "failed", DeliveryDetail("offline", retryable=True)))
+                self.receipt(driver,notice,"submitted")
+                self.now += timedelta(minutes=3)
+                driver.tick()
+                self.assertEqual(qq.send.call_count,2)
+                self.assertEqual(qq.send.call_args.args[0].attempt,2)
+                driver.windows.send.assert_called_once()
+                qq.events.put((notice.key,2,"sent",""))
+                driver.tick()
+                self.assertEqual(owner.snapshot["ledger"]["batches"][notice.key]["channels"]["qq"]["status"],"sent")
+        with self.open() as owner, self.channel(qq).running(owner) as second:
+            second.tick()
+            self.assertEqual(qq.send.call_count,2)
+            second.windows.send.assert_not_called()
+
+    def test_missed_qq_claim_reply_recovers_other_channel_without_resending(self):
+        qq = self.event_channels()
+        driver = self.channel(qq)
+        with self.open() as owner:
+            self.add(owner)
+            key = owner.plans["task"].key
+            write = owner.repo.record_qq_events
+            def lost(*args, **kwargs):
+                write(*args, **kwargs)
+                raise OSError("lost QQ claim")
+            with patch.object(driver,"_run"), driver.running(owner):
+                with patch.object(owner.repo,"record_qq_events",side_effect=lost):
+                    with self.assertRaisesRegex(OSError,"lost QQ claim"):
+                        driver.tick()
+                driver.tick()
+                self.assertEqual(owner.snapshot["ledger"]["batches"][key]["channels"]["qq"]["status"],
+                                 "unknown")
+                driver.windows.send.assert_called_once()
+                qq.send.assert_not_called()
+        with self.open() as owner, self.channel(qq).running(owner) as other:
+            other.tick()
+            qq.send.assert_not_called()
+            other.windows.send.assert_not_called()
+
+    def test_qq_only_unknown_does_not_replay(self):
+        qq = self.event_channels(False)
+        with self.open() as owner:
+            self.add(owner)
+            with self.channel(qq).running(owner) as driver:
+                driver.tick()
+                qq.send.assert_called_once()
+                driver.windows.send.assert_not_called()
+        with self.open() as owner, self.channel(qq).running(owner) as second:
+            second.tick()
+            qq.send.assert_called_once()
+            second.windows.send.assert_not_called()
+
+    def test_qq_timeout_is_terminal_even_when_capability_drops_and_failure_arrives_late(self):
+        from desktop_calendar.reminders.qq_reminders import DeliveryDetail
+        qq = self.event_channels(False)
+        with self.open() as owner:
+            self.add(owner)
+            with self.channel(qq).running(owner) as driver:
+                driver.tick()
+                key = qq.send.call_args.args[0].key
+                qq.proactive_capability.return_value = False
+                self.now += timedelta(minutes=1)
+                driver.tick()
+                qq.events.put((key, 1, "failed", DeliveryDetail("late", retryable=True)))
+                qq.proactive_capability.return_value = True
+                driver.tick()
+                self.now += timedelta(minutes=3)
+                driver.tick()
+                self.assertEqual(owner.snapshot["ledger"]["batches"][key]["channels"]["qq"]["status"], "unknown")
+                self.assertFalse(driver.outbox.waiting)
+                self.assertFalse(owner.briefs.delivery.qq_notices)
+                qq.send.assert_called_once()
+
+    def _legacy_dual_batch(self):
+        from desktop_calendar.reminders.reminder_engine import ReminderEngine
+        from desktop_calendar.reminders.qq_reminders import DeliveryDetail
+        qq = self.event_channels()
+        manager = StartupOptions(self.root).manager()
+        wall = datetime(2026,12,21,9)
+        self.now = datetime(2026,12,21,1,3,tzinfo=timezone.utc)
+        with manager.lease():
+            with closing((store := fixture.Store(manager.update_source()[0])).repository):
+                for key in ("one","two"):
+                    store.upsert(fixture.Event(key,"Synthetic "+key,"2026-12-21T10:00",reminder=60))
+                engine = ReminderEngine(store,Mock(),qq)
+                engine.tick(wall - timedelta(minutes=1))
+                engine.tick(wall)
+                key = qq.send.call_args.args[0].key
+                engine.acknowledge(key,True,wall)
+                engine.delivery.acknowledge(key,"qq",1,"failed",wall,
+                                              DeliveryDetail("offline",retryable=True))
+                batch = engine.batch_record(key)
+                self.assertEqual(len(batch["members"]),2)
+        qq.send.reset_mock()
+        return qq,key,batch
+
+    def test_legacy_aggregate_retry_preserves_id_and_other_receipt(self):
+        qq,key,old = self._legacy_dual_batch()
+        with self.open() as owner, self.channel(qq).running(owner) as driver:
+            driver.tick()
+            qq.send.assert_called_once()
+            notice = qq.send.call_args.args[0]
+            self.assertEqual((notice.key,notice.attempt,len(notice.items)),(key,2,2))
+            qq.events.put((key,1,"failed",""))
+            qq.events.put((key,2,"sent",""))
+            driver.tick()
+            batch = owner.snapshot["ledger"]["batches"][key]
+            self.assertEqual(batch["channels"]["windows"],old["channels"]["windows"])
+            self.assertEqual(batch["channels"]["qq"]["status"],"sent")
+            driver.windows.send.assert_not_called()
+        with self.open() as owner, self.channel(qq).running(owner) as other:
+            other.tick()
+            qq.send.assert_called_once()
+            other.windows.send.assert_not_called()
+
+    def test_legacy_retry_does_not_follow_new_binding(self):
+        qq,key,old = self._legacy_dual_batch()
+        qq.binding.return_value = VerifiedBinding(None,2,"https://example.invalid","other","other")
+        with self.open() as owner, self.channel(qq).running(owner) as driver:
+            driver.tick()
+            self.assertEqual(owner.snapshot["ledger"]["batches"][key],old)
+            qq.send.assert_not_called()
+            driver.windows.send.assert_not_called()
+
+    def test_qq_aggregate_privacy_and_unknown(self):
+        from desktop_calendar.reminders.qq_reminders import notice_payload
+        from dataclasses import replace
+        qq = self.event_channels(False)
+        with self.open() as owner:
+            self.add(owner)
+            item = fixture.alarm()
+            item = replace(item,fields=dict(item.fields,id="second",title="Synthetic"))
+            owner.apply({"second":item},cursor=owner.request("health",{})["cursor"],operation="second")
+            prefs = owner.request("settingsState", {})
+            owner.request("saveReminders",dict(version=prefs["version"],payload='{"private":true}'))
+            with self.channel(qq).running(owner) as driver:
+                driver.tick()
+                qq.send.assert_called_once()
+                notice,binding,private = qq.send.call_args.args
+                payload = notice_payload(notice,binding,private)
+                self.assertEqual(payload["count"],2)
+                self.assertTrue(payload["private"])
+                self.assertFalse(payload["items"])
+                self.assertNotIn("Synthetic",str(payload))
+                self.assertNotIn("draft",str(payload))
+                self.assertEqual(payload["actions"],[])
+                qq.events.put((notice.key,1,"unknown",""))
+                driver.tick()
+                self.now += timedelta(minutes=5)
+                driver.tick()
+                qq.send.assert_called_once()
+                page = owner.request("reminderStatus",dict(batch=notice.key,page="0"))
+                self.assertEqual(page["total"],2)
+                self.assertEqual({row["qq"] for row in page["rows"]},{"结果不确定"})
+
     def test_private_brief_ack_and_qq_on_same_ledger(self):
         self.now = datetime(2027,1,1,0,tzinfo=timezone.utc)
         manager = StartupOptions(self.root).manager()

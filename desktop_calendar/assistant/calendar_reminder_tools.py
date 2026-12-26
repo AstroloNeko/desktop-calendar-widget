@@ -30,8 +30,13 @@ def is_config_lookup(message):
 
 
 def configuration_query(gateway, scope):
-    engine = reminder_engine(gateway)
-    config = public_config(engine.config())
+    if hasattr(gateway, "time_settings"):
+        settings, qq_status = gateway.time_settings()
+    else:
+        engine = reminder_engine(gateway)
+        settings = engine.config()
+        qq_status, _ = engine.delivery.qq_status()
+    config = public_config(settings)
     fields = tuple(FIELDS)
     if scope in ("event", "brief"):
         fields = tuple(field for field in fields if field.startswith("brief.") == (scope == "brief"))
@@ -44,7 +49,6 @@ def configuration_query(gateway, scope):
         put(shown, field, value)
         text = "开启" if value is True else "关闭" if value is False else str(value)
         lines.append(f"{FIELDS[field][0]} · {text}")
-    qq_status, _ = engine.delivery.qq_status()
     if scope in ("all", "channels"):
         lines.append("QQ · "+QQ_STATE[qq_status])
     return {"settings":shown, "qq_status":qq_status, "text":"\n".join(lines)}
@@ -147,10 +151,14 @@ def row_text(row):
 
 
 def query_reminders(gateway, args, source):
-    engine = reminder_engine(gateway)
     now = gateway.reminder_now()
-    config, rows, state = engine.runtime_snapshot(now)
     kind = args.get("filter","all")
+    engine = None if hasattr(gateway, "time_reminders") else reminder_engine(gateway)
+    coverage = {}
+    if engine is None:
+        config, rows, state, coverage = gateway.time_reminders(kind, source)
+    else:
+        config, rows, state = engine.runtime_snapshot(now)
     batch = recent_notification(state, now, source) if kind == "last_notification" else None
     batch_keys = {key for _,key in channel_members(state["batches"][batch],"windows")} if batch else ()
     scope = bool(args.get("start") or args.get("end"))
@@ -164,9 +172,11 @@ def query_reminders(gateway, args, source):
     at = clock_value(args["at"]) if "at" in args else None
     title = args.get("title","").strip()
     data = []
-    qq_status, _ = engine.delivery.qq_status(state) if config["qq"] and kind == "next" else ("unbound", None)
-    has_channel = config["windows"] or config["qq"] and qq_status not in ("unbound","unsupported") and (
-        not state["qq_capability_required"].get("event") or qq_status == "available")
+    has_channel = False
+    if engine is not None and kind == "next":
+        qq_status, _ = engine.delivery.qq_status(state) if config["qq"] else ("unbound", None)
+        has_channel = config["windows"] or config["qq"] and qq_status not in ("unbound","unsupported") and (
+            not state["qq_capability_required"].get("event") or qq_status == "available")
     for row in rows.values():
         if title and title.casefold() not in row["title"].casefold() or at and row["when"].replace(second=0, microsecond=0) != at:
             continue
@@ -195,16 +205,18 @@ def query_reminders(gateway, args, source):
     else:
         data.sort(key=lambda row:(row["when"],row["key"]))
     details = []
-    if title and kind == "all":
+    if title and kind == "all" and engine is not None:
         events = (event for event in engine.store.events if event.title.strip().casefold() == title.casefold())
         for event in islice(events, LIMIT):
             detail = gateway.reminder_detail(event)
             details.append({key:detail[key] for key in ("title","date","time","deadline","reminder","reminder_plan")})
     return {"rows":[serialize(row) for row in data[:LIMIT]],"total":len(data),"enabled":config["enabled"],
-            "batch":batch,"item_details":details}
+            "batch":batch,"item_details":details,**coverage}
 
 
 def query_brief(gateway, args, source):
+    if hasattr(gateway, 'time_brief'):
+        return gateway.time_brief(args, source)
     now = gateway.reminder_now()
     day = iso_day(args["date"]) if "date" in args else reference_today(now.date)
     config = normalize_config(gateway.store.settings.get(CONFIG_KEY))

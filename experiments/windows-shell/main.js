@@ -13,7 +13,10 @@ const materialLab = !app.isPackaged && compactClient && process.argv.includes('-
   ? require('./frosted/client.cjs') : null
 const agentFixture=entrySmoke || (!product && (app.isPackaged || process.argv.includes('--agent-fixture')))
 const name = product ? 'DesktopCalendar' : (app.isPackaged?'DesktopCalendarPhase5QA':'DesktopCalendarShellLab') + (agentFixture?'-Agent':'') + (fixture ? '-Render-'+fixture.split('=')[1] : '')
-const root = materialLab ? materialLab.root : entrySmoke ? path.join(process.env.DESKTOP_CALENDAR_QA_ROOT,'electron') :
+// Only the local launchers opt in. Disposable tests must never inherit developer credentials.
+const devProfile = !app.isPackaged && !fixture && !agentFixture && process.argv.includes('--dev-profile')
+const root = materialLab ? materialLab.root : devProfile ? path.join(process.env.LOCALAPPDATA, 'DesktopCalendarDev') :
+  entrySmoke ? path.join(process.env.DESKTOP_CALENDAR_QA_ROOT,'electron') :
   product ? path.join(process.env.APPDATA || app.getPath('appData'),'DesktopCalendar-Web') : path.join(app.getPath('temp'), name)
 fs.mkdirSync(root, { recursive: true })
 app.setName(name)

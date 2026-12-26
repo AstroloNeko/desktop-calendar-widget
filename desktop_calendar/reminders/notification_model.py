@@ -129,6 +129,12 @@ def identity(*parts):
     return hashlib.sha256(json.dumps(parts, ensure_ascii=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def batch_identity(kind, members):
+    """Keep a singleton plan ID and the original v1 aggregate ID across owners."""
+    keys = sorted(key for _, key in members)
+    return keys[0] if len(keys) == 1 else identity(kind, keys)
+
+
 @dataclass(frozen=True)
 class Notice:
     key: str

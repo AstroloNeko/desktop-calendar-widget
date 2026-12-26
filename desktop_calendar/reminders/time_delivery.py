@@ -1,12 +1,14 @@
 """Desktop time owner delivery loop. Only explicitly injected offline channels for now."""
 from contextlib import contextmanager
-from datetime import timedelta, timezone
+from datetime import timezone
 import logging
 from queue import Empty
 from threading import Event, Thread
 
 from .notification_model import Notice
-from .reminder_engine import CATCHUP
+from .reminder_engine import CATCHUP, SNOOZES, notification_arguments
+from .time_actions import activate
+from .time_qq import EventOutbox, notice_kind
 from .time_summary import BriefOwner
 
 
@@ -17,6 +19,7 @@ class TimeDelivery:
         self.clock = clock
         self.claims = {}
         self.stop = Event()
+        self.on_open = lambda action: None
 
     @contextmanager
     def running(self, owner):
@@ -24,6 +27,7 @@ class TimeDelivery:
             raise ValueError('isolated_delivery_required')
         self.owner = owner
         owner.briefs = BriefOwner(owner, self.windows, self.qq)
+        self.outbox = EventOutbox(owner)
         owner.submit = self.submit
         worker = Thread(target=self._run, name='time-reminders', daemon=True)
         worker.start()
@@ -36,6 +40,11 @@ class TimeDelivery:
                 try:
                     if self.qq:
                         self.qq.close()
+                        # The QQ sender posts its receipt after submit returns. Wait
+                        # outside the owner thread, never hold the lease indefinitely.
+                        sender = getattr(self.qq, 'thread', None)
+                        if isinstance(sender, Thread):
+                            sender.join(timeout=2)
                 finally:
                     self.windows.close()
                 # Collect already returned receipts, never dispatch at shutdown.
@@ -60,7 +69,7 @@ class TimeDelivery:
         attempt = proof['attempts']
         when = trigger.instant.astimezone(owner.zone).replace(tzinfo=None)
         expires = (trigger.instant + CATCHUP).astimezone(owner.zone).replace(tzinfo=None)
-        kind = 'ddl' if trigger.anchor == 'deadline' else 'event'
+        kind = notice_kind(owner, trigger)
         notice = Notice(trigger.key, kind, when, expires, (), event_id=trigger.event_id, attempt=attempt)
         self.claims[trigger.key, attempt] = trigger, proof.copy()
         private = owner.snapshot['config'].get('private', False) is not False
@@ -68,13 +77,23 @@ class TimeDelivery:
         # Keep privacy cancellation in the same registry as briefs. The time
         # owner, not ReminderEngine's legacy event lookup, checks plan identity.
         owner.briefs.delivery.current_notices[notice.tag] = (notice, (), private)
-        self.windows.send(notice, '桌面月历 · ' + notice.title, text, [])
+        actions = [(f'{m} 分钟后', notification_arguments(notice, str(m))) for m in SNOOZES]
+        self.windows.send(notice, '桌面月历 · ' + notice.title, text, actions)
         # Queue admission is not delivery. Only an explicit receipt settles it.
 
     def tick(self):
         return self.owner.executor(self._tick)
 
     def _tick(self):
+        try:
+            return self._process()
+        except Exception:
+            # Ledger-only commits do not advance the calendar revision. On a
+            # lost response, reload before deciding whether anything is due.
+            self.owner.snapshot = None
+            raise
+
+    def _process(self):
         owner = self.owner
         owner._ensure()
         now = self.clock()
@@ -98,6 +117,8 @@ class TimeDelivery:
                     break
                 if channel == 'windows':
                     kind, event = event
+                    if kind == 'native' and not self.stop.is_set():
+                        activate(self, event, now.astimezone(timezone.utc))
                     if kind != 'notice_delivery':
                         continue
                 key, attempt, status, reason = event
@@ -107,7 +128,12 @@ class TimeDelivery:
                     self._settle(key, attempt, status)
                     continue
                 batch = owner.snapshot['ledger'].get('batches', {}).get(key, {})
-                if batch.get('kind') == 'brief':
+                if channel == 'qq' and batch.get('timeQQ') is True:
+                    if (key, channel, attempt) not in owner.briefs.delivery.inflight:
+                        continue
+                    owner.briefs.delivery.acknowledge(key, channel, attempt, status,
+                                                      now.astimezone(timezone.utc), reason)
+                elif batch.get('kind') == 'brief':
                     owner.briefs.delivery.acknowledge(key, channel, attempt, status, wall, reason)
         for identity, (trigger, _) in list(self.claims.items()):
             if now.astimezone(timezone.utc) >= trigger.instant + CATCHUP:
@@ -121,6 +147,12 @@ class TimeDelivery:
                 del notices[tag]
             elif wall >= notice.expires:
                 del notices[tag]
+        if self.qq and owner.snapshot['config'].get('qq') is True:
+            try:
+                self.outbox.tick(now.astimezone(timezone.utc))
+            except (ValueError, TypeError, KeyError, OverflowError):
+                logging.exception('QQ reminder needs review')
+                owner._refresh()
         return owner._tick(now)
 
     def _settle(self, key, attempt, status):

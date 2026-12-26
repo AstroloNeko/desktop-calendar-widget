@@ -17,6 +17,7 @@ class Trigger:
     anchor: str
     block_id: str | None = None
     occurrence_id: str | None = None
+    base_key: str | None = None
 
 
 def _wall(day, clock, zone, fold=None):
@@ -100,6 +101,26 @@ def conversion_identity(old, policy, config, zone):
 
 
 def plan(item, legacy, policy, snapshot, calendar_zone):
+    base = _base_plan(item, legacy, policy, snapshot, calendar_zone)
+    if base is None:
+        return None
+    # New snoozes are tied to the exact plan. A changed or completed item
+    # cannot inherit them, and prior channel receipts remain immutable.
+    follow = snapshot['ledger'].get('timeSnoozes', {}).get(base.key)
+    if follow is None:
+        return base
+    _check(isinstance(follow, dict) and follow.get('event') == base.event_id,
+           'snooze_review_required')
+    if follow.get('cancelled') is True:
+        return base
+    from .notification_model import identity
+    at = datetime.fromisoformat(follow['at'])
+    _check(at.utcoffset() is not None and follow['key'] ==
+           identity('time-snooze', base.key, follow['source'], follow['at']), 'snooze_review_required')
+    return replace(base, key=follow['key'], instant=at.astimezone(timezone.utc), base_key=base.key)
+
+
+def _base_plan(item, legacy, policy, snapshot, calendar_zone):
     if item.completed:
         return None
     config = normalize_config(snapshot['config'])
@@ -158,14 +179,14 @@ def plan(item, legacy, policy, snapshot, calendar_zone):
     return Trigger(legacy.id, base.key, at, 'legacy')
 
 
-def windows_eligible(trigger, snapshot, zone):
+def channel_eligible(trigger, snapshot, zone, channel='windows'):
     """Apply v1 channel and default-rule enable boundaries before claiming."""
     cutovers = snapshot['ledger'].get('config_cutovers', {})
     _check(type(cutovers) is dict, 'cutover_review_required')
-    for name in ('event.windows', 'default_event.windows'):
+    for name in ('event.'+channel, 'default_event.'+channel):
         if name not in cutovers:
             continue
-        if name == 'default_event.windows' and trigger.anchor == 'legacy':
+        if name == 'default_event.'+channel and trigger.anchor == 'legacy':
             config = snapshot['config']
             rule = normalize_event_rule(config.get('events', {}).get(trigger.event_id)) or {}
             if (rule.get('mode') in ('relative', 'absolute', 'custom')

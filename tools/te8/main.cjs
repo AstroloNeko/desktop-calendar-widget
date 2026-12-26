@@ -14,7 +14,7 @@ const bridge=new Bridge(null,{launch:(exe,_,options)=>
     {...options,env:{...options.env,APPDATA:root,LOCALAPPDATA:root}})})
 const methods=new Set(['connect','health','timeEditor','renderMonth','renderEvent','compactInfo','appearanceState','weatherState',
   'workspace','workspaceState','workspaceSearch','commandSearch','setSidebar','setDisplay','dayStatus','setDayStatus',
-  'holidayLabels','settingsState','saveAppearance','saveReminders','briefPreview','settingsWindow',
+  'holidayLabels','settingsState','saveAppearance','saveReminders','briefPreview','reminderStatus','cancelSnooze','settingsWindow',
   'previewSchedule','commitSchedule','editorRead','saveRoutine','deleteRoutine','completeRoutine','saveCategory','deleteCategory',
   'create','bulkEvents','receipt','undo','redo','timeViews','timeRange','timeSearch',
   'memoState','memoCreate','memoUpdate','memoDelete','memoReceipt'])

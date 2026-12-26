@@ -34,6 +34,9 @@ class DesktopOwnerTests(unittest.TestCase):
                 patch.object(product_backend, 'WindowsNotificationBackend') as native, patch.object(product_backend, 'serve') as run:
             with self.assertRaisesRegex(ValueError, 'isolated_copy_required'):
                 self.serve(source, output)
+            for option in ('time_delivery', 'time_protection', 'time_chat'):
+                with self.subTest(option=option), self.assertRaisesRegex(ValueError, 'invalid_desktop_startup'):
+                    product_backend.serve_desktop(source, output, executable=exe, **{option:object()})
             native.assert_not_called()
             run.assert_not_called()
             product_backend.serve_desktop(source, output, executable=exe)

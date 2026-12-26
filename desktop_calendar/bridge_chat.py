@@ -70,9 +70,14 @@ def operation_card(op):
 
 
 class AgentPanel:
-    def __init__(self, runtime):
-        self.runtime = runtime
-        self.service = runtime.service
+    def __init__(self, runtime, *, time_service=None):
+        if time_service is None:
+            self.service = runtime.service
+            self.identity = lambda: (runtime.session_id, runtime.storage_session.state.get('epoch'))
+        else:
+            self.service = time_service
+            cursor = runtime.request('subscribe', {})['cursor']
+            self.identity = lambda: (cursor['session'], cursor['epoch'])
         self.last = {}  # Last presentation response per journal session (journal limit 50).
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='bridge-chat')
         self.slots = BoundedSemaphore(8)
@@ -141,10 +146,11 @@ class AgentPanel:
                 if op['status'] != 'pending' and not response.get('error_code'):
                     response = {**response, **resolved}
         candidates = (pending.get('candidates') or response.get('habit_candidates') or response.get('candidates') or [])
-        version = fingerprint([self.runtime.session_id,self.runtime.storage_session.state.get('epoch'),
+        session_id, epoch = self.identity()
+        version = fingerprint([session_id, epoch,
                                session,operation_card(op),candidates])
         end = max(0,len(messages)-page*20)
-        return dict(busy=False,sid=sid,epoch=str(self.runtime.storage_session.state.get('epoch')),sessions=sessions,version=version,page=page,total=len(messages),
+        return dict(busy=False,sid=sid,epoch=str(epoch),sessions=sessions,version=version,page=page,total=len(messages),
                     messages=[pick(m,('role','message_id','content')) for m in messages[max(0,end-20):end]],
                     candidates=[pick(row,('id','title','date','end','schedule','time','event_type','done','category')) for row in candidates],
                     selection=pending.get('selection_revision') or response.get('selection_revision'),
@@ -161,7 +167,7 @@ class AgentPanel:
                 return self.state(sid,int(p['page']))
             self.service.get_session(sid)
             if method == 'agentResult':
-                if p['epoch'] != str(self.runtime.storage_session.state.get('epoch')):
+                if p['epoch'] != str(self.identity()[1]):
                     raise ValueError('档案已更换，请在当前档案重新核对。')
                 if p['kind']=='operation':
                     result = self.service.get_operation_result(sid,p['ref'])

@@ -106,7 +106,7 @@ def _geometry(settings):
 
 
 def serve(directory, source, output, *, provider=None, notification_backend=None,
-          time_session=None, time_protection=None, weather_transport=None, time_delivery=None):
+          time_session=None, time_protection=None, weather_transport=None, time_delivery=None, time_chat=None):
     lock = Lock()
     subscribed = False
 
@@ -128,11 +128,14 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
             emit(dict(method='weather.changed', params={}))
 
     timed = time_session is not None
+    if time_chat is not None and (not timed or time_protection is None or getattr(sys, 'frozen', False)):
+        raise ValueError('isolated_chat_required')
     if time_delivery is not None and not timed:
         raise ValueError('isolated_delivery_required')
     with ChangeOutput(emit) as changes, ExitStack() as services:
         runtime = services.enter_context(_desktop_owner(directory, notify, provider, notification_backend, time_session))
         if time_delivery is not None:
+            time_delivery.on_open = lambda action: emit(dict(method='notification.open', params=action))
             services.enter_context(time_delivery.running(runtime))
         tools = weather = None
         if not timed or time_protection is not None:
@@ -143,6 +146,10 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
             weather = services.enter_context(closing(WeatherService(
                 runtime, weather_changed, isolated=directory is not None, **options)))
         check_lock = Lock()
+        chat = None
+        if time_chat is not None:
+            service = services.enter_context(time_chat.running(runtime, time_protection, lambda: tools.tools.agent))
+            chat = services.enter_context(closing(AgentPanel(runtime, time_service=service)))
         if not timed:
             chat = services.enter_context(closing(AgentPanel(runtime)))
             checks = services.enter_context(ThreadPoolExecutor(max_workers=1))
@@ -212,7 +219,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                         subscribed = False
                         raise
                 elif tools is not None and method in ('toolsState','toolsGrant','toolsRevoke','toolsDecision','toolsAgent'):
-                    if timed and method == 'toolsAgent':
+                    if timed and chat is None and method == 'toolsAgent':
                         raise ValueError('unsupported_method')
                     result = tools.desktop(method,params)
                 elif weather is not None and method in ('weatherState','weatherSearch','weatherRefresh','saveWeather'):
@@ -240,6 +247,12 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                             raise ValueError('窗口位置无效')
                     runtime.save_shell_preference('web_window_geometry', geometry)
                     result = True
+                elif chat is not None and method in CHAT_FIELDS:
+                    def reply(result, error, request_id=rid):
+                        emit(dict(id=request_id,error=dict(code=-32000,message=error)) if error else
+                             dict(id=request_id,result=result))
+                    chat.submit(method,params,reply,lambda: emit(dict(method='agent.changed',params={})))
+                    continue
                 elif timed:
                     # No Store-only services, maintenance or producer controls on this path.
                     result = runtime.request(method, params)
@@ -422,12 +435,6 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                     from desktop_backup import export_sqlite
                     runtime.executor(lambda: export_sqlite(runtime._store, Path(params["path"])))
                     result = True
-                elif method in CHAT_FIELDS:
-                    def reply(result, error, request_id=rid):
-                        emit(dict(id=request_id,error=dict(code=-32000,message=error)) if error else
-                             dict(id=request_id,result=result))
-                    chat.submit(method,params,reply,lambda: emit(dict(method='agent.changed',params={})))
-                    continue
                 else:
                     result = runtime.request(method, params)
                 emit(dict(id=rid,result=result))

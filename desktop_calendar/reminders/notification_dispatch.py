@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 import heapq
 
 from desktop_calendar.reminders.notification_model import (
-    BRIEF_SLOTS, Notice, brief_content, brief_enabled, brief_policy_key, brief_window, event_items, identity,
+    BRIEF_SLOTS, Notice, batch_identity, brief_content, brief_enabled, brief_policy_key, brief_window, event_items, identity,
 )
 from desktop_calendar.reminders.reminder_engine import (
     CATCHUP, RETRY, SNOOZES, STATE_KEY, local_wall, notification_arguments, plans_for_store, snoozed_plan,
@@ -249,7 +249,7 @@ class DeliveryQueue:
         for group, plans in due.items():
             _, kind, channels = group[:3]
             members = [(plan.event_id, plan.key) for plan in plans]
-            identifier = plans[0].key if len(plans) == 1 else identity(kind, sorted(key for _, key in members))
+            identifier = batch_identity(kind, members)
             triggered = min(plan.when for plan in plans)
             expiry = min(plan.when + CATCHUP for plan in plans)
             record = self.new_record(kind, triggered, expiry, members, channels, qq_scope)

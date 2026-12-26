@@ -284,3 +284,22 @@ class AgentReminderRuntimeTests(TestCase):
         self.assertIn("已按分类展示 15 / 34 项。", wire)
         self.assertEqual(self.store.settings, before)
         self.assertEqual(self.provider.messages, [])
+
+    def test_brief_peer_capability_does_not_change_privacy_or_raw_note_boundary(self):
+        self.add("demo",30,title="Synthetic title",notes="not a public field")
+        def brief(structured):
+            rec = dict(session_id=self.session, request_id="brief-test", reminder_receipt=structured,
+                       interaction=dict(kind="quick_query",command="brief",date=str(self.now.date()),scope="agenda"))
+            return execute_interaction(self.service,self.service.journal,None,rec,self.now.astimezone())
+        for structured in (True, False):
+            reply = brief(structured)
+            self.assertIn("Synthetic title",reply["assistant_message"])
+            self.assertNotIn("not a public field",str(reply))
+            self.assertEqual("event_id" in reply["brief_result"]["items"][0],not structured)
+        self.engine.configure({"private":True})
+        for structured in (True,False):
+            reply = brief(structured)
+            self.assertNotIn("Synthetic title",str(reply))
+            self.assertEqual(reply["brief_result"]["items"],[])
+            self.assertEqual(reply["brief_result"]["total"],1)
+            self.assertEqual(set(reply["brief_result"]["counts"].values()),{0})

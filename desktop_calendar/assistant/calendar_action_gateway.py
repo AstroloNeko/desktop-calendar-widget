@@ -369,7 +369,7 @@ class CalendarActionGateway:
             require_calendar_write()
             try:
                 from calendar_mutation_service import mutation_service
-                change = mutation_service(self.commands).upsert_routine(item).change
+                change = mutation_service(self.commands).upsert_routine(item, operation_id=operation['operation_id']).change
             except (OSError, ValueError) as exc:
                 if getattr(exc, 'code', None) == 'execution_uncertain':
                     fail('习惯保存结果待核查，请勿重复操作。', 'execution_uncertain')
