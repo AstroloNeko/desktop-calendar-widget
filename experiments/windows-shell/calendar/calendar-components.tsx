@@ -211,8 +211,7 @@ export const Agenda=memo(function Agenda({date,rows,i,reserved,reservedHeight,co
                 : null
         const metaParts=[
           r.times?.[i]??r.timeLabel, r.progress?.[i],
-          r.deadline===i&&r.kind!=='ddl'?'今日截止':'',
-          !badge&&!done&&!r.span?'一般':''
+          r.deadline===i&&r.kind!=='ddl'?'今日截止':''
         ].filter(Boolean)
 
         if(r===reserved)return <div aria-hidden="true" key="completion-slot" style={{height:reservedHeight,flexShrink:0}}/>

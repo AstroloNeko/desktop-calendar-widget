@@ -403,6 +403,12 @@
   z-index: 3;
 }
 
+.flow-block[data-urgent="true"]:not([data-done="true"]):not([aria-pressed="true"]):not(:hover),
+.workspace .work-center section.flow .flow-block[data-urgent="true"]:not([data-done="true"]):not([aria-pressed="true"]):not(:hover) {
+  border-color: color-mix(in srgb, var(--urgent-border) 78%, color-mix(in srgb, var(--item-color, var(--accent)) 30%, transparent));
+  border-left-color: var(--item-color, var(--accent));
+}
+
 .flow-block[data-done="true"],
 .workspace .work-center section.flow .flow-block[data-done="true"] {
   opacity: 0.68;
@@ -452,6 +458,30 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.flow-urgent-mark,
+.workspace .work-center section.flow .flow-urgent-mark {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border-radius: var(--radius-pill);
+  background: var(--urgent-bg);
+  border: 1px solid var(--urgent-border);
+  color: var(--urgent-fg);
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.flow-block[data-done="true"] .flow-urgent-mark,
+.workspace .work-center section.flow .flow-block[data-done="true"] .flow-urgent-mark {
+  background: var(--surface-secondary);
+  border-color: var(--border-subtle);
+  color: var(--text-done);
 }
 
 .flow-ddl-mark,

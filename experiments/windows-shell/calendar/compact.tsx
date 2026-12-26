@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react'
-import type {CompactInfo,DeadlineGroup} from './model'
+import {formatErrorText,type CompactInfo,type DeadlineGroup} from './model'
 import {ChevronDownIcon,MoreHorizontalIcon} from './icons'
 
 export interface Layer {pinned:boolean;autoLower:boolean;edgeMode?:boolean;maximized?:boolean}
@@ -27,7 +27,7 @@ export function useCompactInfo(version:number,connected:boolean){
         if(!active)return
         setInfo(value);setError('')
         if(value.nextBoundary)timer=setTimeout(read,Math.min(2147483647,Math.max(100,value.nextBoundary-Date.now()+50)))
-      }catch(e){if(active){setInfo(null);setError(String(e))}}
+      }catch(e){if(active){setInfo(null);setError(formatErrorText(e))}}
     }
     void read()
     return ()=>{active=false;clearTimeout(timer)}

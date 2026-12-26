@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
-import {View} from './model.ts'
+import {View,formatErrorText} from './model.ts'
 import {normalizeAppearanceMode,normalizeTheme,resolveColorMode,subscribeAppearance} from './settings-client.ts'
 const cursor=(seq,session='a')=>({seq,session,epoch:'e',revision:{session,generation:seq}})
 const metrics={backendMs:0,scans:0,expansions:0,projections:0}
@@ -143,5 +143,12 @@ test('subscribeAppearance prevents stale appearanceState response from overwriti
   assert.deepEqual(seen,[pushed])
   off()
   assert.equal(listeners.size,0)
+})
+
+test('formatErrorText strips IPC and Error prefixes with a clean fallback',()=>{
+  assert.equal(formatErrorText(new Error('后端同步暂不可用')),'后端同步暂不可用')
+  assert.equal(formatErrorText("Error invoking remote method 'bridge': ValueError: range_unavailable"),'range_unavailable')
+  assert.equal(formatErrorText(new Error('')),'操作未能完成，请重试')
+  assert.equal(formatErrorText(null),'操作未能完成，请重试')
 })
 

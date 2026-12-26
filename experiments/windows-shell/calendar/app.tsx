@@ -4,7 +4,7 @@ import {useCalendarMotion,useSurfaceTransition} from './content-motion'
 import {motionMs} from './motion'
 import {lazy,Profiler,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useReducer,useRef,useState,type CSSProperties} from 'react'
 import {createRoot} from 'react-dom/client'
-import {View,type API,type Row} from './model'
+import {View,formatErrorText,type API,type Row} from './model'
 import {applyInitialRootAppearance,settingsClient,useMaterial,useResolvedAppearance} from './settings-client'
 import {useCalendarKeys} from './shortcuts'
 import {CommandPanel} from './command-panel'
@@ -19,6 +19,7 @@ import type {QuickCategory} from './quick-add-model'
 import {Deadlines,IconButton,WindowMenu,useCompactInfo,useWindowLayer} from './compact'
 import {WeatherCapsule} from './weather-capsule'
 import {
+  AlertTriangleIcon,
   CheckCircleIcon,
   CheckIcon,
   ArrowUpIcon,
@@ -135,13 +136,13 @@ function App(){
   },[agendaOpen])
   const showAgenda=agendaOpen||holdAgenda
 
-  const quick=(patch:Parameters<typeof settingsClient.quick>[0])=>settingsClient.quick(patch).catch(e=>msg(String(e)))
+  const quick=(patch:Parameters<typeof settingsClient.quick>[0])=>settingsClient.quick(patch).catch(e=>msg(formatErrorText(e)))
   function chooseAgendaTab(tab:typeof agendaTab){
     setAgendaTab(tab)
     if(!agendaOpen)toggleAgenda()
   }
   function toggleAgenda(){
-    void settingsClient.quick({agenda_open:!agendaOpen}).catch(e=>msg(String(e)))
+    void settingsClient.quick({agenda_open:!agendaOpen}).catch(e=>msg(formatErrorText(e)))
   }
   const choose=useCallback((date:string)=>{compactDate=date;select(date);setTitle('')},[])
   useEffect(()=>{
@@ -172,7 +173,7 @@ function App(){
       const {measureCalendar}=await import('./measure')
       const result=await measureCalendar(view,m,choose,alive,firstCommit,cold)
       if(alive.current && result)setReport(result)
-    }catch(e){msg(String(e))}finally{if(alive.current)measure(false)}
+    }catch(e){msg(formatErrorText(e))}finally{if(alive.current)measure(false)}
   }
   const i=m?.dates.indexOf(selected)??-1
   const selectedRows=m?.cells[i]??empty
@@ -216,10 +217,11 @@ function App(){
   const compactHeaderTitle=`${(view.date||now).slice(0,4)}年 ${(view.date||now).slice(5,7)}月`
   const maxHabitPills=compactDensity==='compact'?2:3
   const showSystemFooter=!compact||Boolean(view.error||message||infoError||!m||window.bridge.fixtureDate)
+  const footerAlert=Boolean(view.error||infoError)
 
   const openSettings=useCallback(()=>{
     if(window.calendarSettings?.openWindow){
-      void window.calendarSettings.openWindow(selected).catch(e=>msg(String(e)))
+      void window.calendarSettings.openWindow(selected).catch(e=>msg(formatErrorText(e)))
       return
     }
     setSettingsOpen(true)
@@ -231,7 +233,7 @@ function App(){
     else if(r.id==='today')go(now)
     else if((r.id==='week'||r.id==='flow'||r.id==='timeline')&&m){
       const api=window.bridge as import('./workspace-model').WorkspaceAPI
-      void api.setDisplay({mode:r.id,cursor:m.cursor}).then(()=>window.compactShell?.act('switch')).catch(e=>msg(String(e)))
+      void api.setDisplay({mode:r.id,cursor:m.cursor}).then(()=>window.compactShell?.act('switch')).catch(e=>msg(formatErrorText(e)))
     }
   }
 
@@ -649,10 +651,11 @@ function App(){
       />
     </div>}
 
-    {showSystemFooter && <footer className={compact?'system-footer':''}>
+    {showSystemFooter && <footer className={compact?'system-footer':''} data-alert={footerAlert?'true':undefined}>
       {(!compact||view.error||infoError||!m)&&<button onClick={()=>void view.load(view.date||now)}>刷新 / 重连</button>}
       {import.meta.env.MODE!=='product'&&(!compact||window.bridge.fixtureDate)&&<button disabled={!m||measuring} onClick={()=>void run()}>{measuring?'测量中…':'测量切日与空闲资源'}</button>}
-      <output role="status" aria-live="polite">{view.error||message||infoError||(view.pending?'正在读取…':compact?'':'合成档案')}</output>
+      {compact&&footerAlert&&<AlertTriangleIcon size={13} className="system-footer-icon" aria-hidden="true"/>}
+      <output role={footerAlert?'alert':'status'} aria-live={footerAlert?'assertive':'polite'}>{view.error||message||infoError||(view.pending?'正在读取…':compact?'':'合成档案')}</output>
       {compact&&message&&!view.error&&!infoError&&<button type="button" className="system-footer-dismiss" aria-label="关闭提示" title="关闭提示" onClick={()=>msg('')}>×</button>}
     </footer>}
     {report&&<pre>{report}</pre>}

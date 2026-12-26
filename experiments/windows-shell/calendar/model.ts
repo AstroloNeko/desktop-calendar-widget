@@ -21,6 +21,14 @@ export interface DeadlineGroup {total:number;rows:{tier:'overdue'|'due_soon'|'fu
 export interface CompactInfo {theme:'modern'|'slate';agendaOpen:boolean;categories?:{id:string;name:string;color:string}[];pinned:DeadlineGroup;regular:DeadlineGroup;nextBoundary:number|null}
 export const sameEra=(a:Cursor,b:Cursor)=>a.session===b.session && a.epoch===b.epoch && a.revision.session===b.revision.session
 export const equal=(a:Cursor,b:Cursor)=>sameEra(a,b) && a.seq===b.seq && a.revision.generation===b.revision.generation
+export function formatErrorText(error:unknown):string{
+  const raw=error instanceof Error?error.message:String(error??'')
+  const clean=raw
+    .replace(/^Error invoking remote method '[^']+':\s*/i,'')
+    .replace(/^(?:(?:Error|ValueError|RuntimeError):\s*)+/i,'')
+    .trim()
+  return clean||'操作未能完成，请重试'
+}
 const routine=(r:Row)=>Number(r.kind==='habit'||r.kind==='todo')
 export class Month {
   dates:string[]
@@ -72,7 +80,7 @@ export class View {
   constructor(api:API, update:()=>void){this.api=api;this.update=update}
   mount(){
     this.remove=[this.api.changed(c=>void this.change(c)),this.api.offline(reason=>{
-      this.ticket++;this.month=null;this.pending=false;this.error=reason;this.update()
+      this.ticket++;this.month=null;this.pending=false;this.error=reason?formatErrorText(reason):'';this.update()
     })]
   }
   dispose(){this.ticket++;this.remove.forEach(f=>f());this.remove=[];this.month=null}
@@ -103,7 +111,7 @@ export class View {
       this.month=new Month(first.days,rows,first.cursor,first.dayStates,first.dots)
       this.domainTick++
       this.ddlVersion++
-    }catch(e){if(t===this.ticket){this.error=String(e);this.month=null}}
+    }catch(e){if(t===this.ticket){this.error=formatErrorText(e);this.month=null}}
     finally{if(t===this.ticket){this.pending=false;this.update()}}
   }
   async change(c:Change){
@@ -129,7 +137,7 @@ export class View {
       this.record(p.metrics,start);m.apply(c.ids[0],p)
       this.domainTick++
       if('ddlChanged' in p && p.ddlChanged)this.ddlVersion++
-    }catch(e){if(t===this.ticket){this.error=String(e);this.month=null}}
+    }catch(e){if(t===this.ticket){this.error=formatErrorText(e);this.month=null}}
     finally{if(t===this.ticket){this.pending=false;this.update()}}
   }
 }

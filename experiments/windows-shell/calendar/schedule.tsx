@@ -1,4 +1,4 @@
-import {memo,useEffect,useRef} from 'react'
+import {memo,useEffect,useLayoutEffect,useRef} from 'react'
 import type {CSSProperties} from 'react'
 import type {Item,Schedule,Week} from './workspace-model'
 import './schedule.css'
@@ -97,10 +97,12 @@ const FlowWeek=memo(function FlowWeek({week,dayLabels,month,today,selected,date,
       const spanCols=b.right-b.left+1
       const isStart=b.start===b.item.start&&!b.before
       const isEnd=week.days[b.right]===b.item.end&&!b.after
+      const urgent=b.item.kind==='urgent'
       return <button
         type="button"
         key={b.item.id+b.start}
         data-done={b.item.done}
+        data-urgent={urgent?'true':undefined}
         data-record={refreshing?undefined:b.item.id}
         data-entity={refreshing?undefined:'event'}
         data-schedule={refreshing?undefined:'flow'}
@@ -113,11 +115,12 @@ const FlowWeek=memo(function FlowWeek({week,dayLabels,month,today,selected,date,
         aria-disabled={refreshing||undefined}
         aria-pressed={b.item.id===selected}
         style={{gridColumn:(b.left+1)+' / '+(b.right+2),gridRow:b.lane+2,'--item-color':b.item.color} as CSSProperties}
-        title={b.item.title+(b.ddl?' · DDL '+b.ddl:'')}
+        title={(urgent?'紧急 · ':'')+b.item.title+(b.ddl?' · DDL '+b.ddl:'')}
         onClick={()=>{if(!refreshing)pick(b.item,b.start)}}
       >
         {isStart&&<span className="flow-resize-edge is-start" aria-hidden="true"/>}
         {b.before&&<span className="flow-cont-pill flow-cont-before" aria-label="接上周">{spanCols>=2?'↳ 接上周':'↳'}</span>}
+        {urgent&&<span className="flow-urgent-mark" aria-label="紧急">!</span>}
         <span className="flow-block-title">{b.item.title}</span>
         {b.ddl&&<span className="flow-ddl-mark" aria-label="截止日">◆</span>}
         {b.after&&<span className="flow-cont-pill flow-cont-after" aria-label="跨周延续">{spanCols>=2?'跨周 ›':'续›'}</span>}
@@ -219,6 +222,9 @@ export const Flow=memo(function Flow({data,month,today,selected,date,refreshing=
 })
 
 export const Timeline=memo(function Timeline({data,today,selected,date,refreshing=false,choose,pick}:Props){
+  const scrollRef=useRef<HTMLElement>(null)
+  const alignedMonthRef=useRef('')
+  const monthKey=data.days[0]?.slice(0,7)??''
   const dayIndex=new Map(data.days.map((d,idx)=>[d,idx]))
   const col=(d:string)=>(dayIndex.get(d)??(Number(d.slice(-2))-1))+2
   const rowCount=data.rows?.length??0
@@ -229,8 +235,24 @@ export const Timeline=memo(function Timeline({data,today,selected,date,refreshin
     const isRest=!info.weekend&&(rawLabel==='休息日'||rawLabel==='请假'||rawLabel==='放假')
     return {day,rawLabel,subLabel:specialLabel||info.label,weekend:info.weekend,isRest,isToday:Boolean(today&&day===today)}
   })
+  useLayoutEffect(()=>{
+    if(refreshing||!monthKey||alignedMonthRef.current===monthKey)return
+    const host=scrollRef.current
+    if(!host||host.clientWidth<=0)return
+    const targetDay=(date&&data.days.includes(date))?date:(today&&data.days.includes(today))?today:data.days[0]
+    if(!targetDay)return
+    const targetIdx=Math.max(0,data.days.indexOf(targetDay))
+    const leadIdx=Math.max(0,targetIdx-2)
+    const dayEls=host.querySelectorAll<HTMLElement>('.axis-day')
+    const leadEl=dayEls[leadIdx]
+    if(!leadEl)return
+    const railWidth=host.querySelector<HTMLElement>('.axis-corner')?.offsetWidth??200
+    const maxScroll=Math.max(0,host.scrollWidth-host.clientWidth)
+    host.scrollLeft=Math.max(0,Math.min(maxScroll,leadEl.offsetLeft-railWidth))
+    alignedMonthRef.current=monthKey
+  },[monthKey,data.days.length,refreshing])
 
-  return <section aria-label="时间轴" className="axis-scroll">
+  return <section ref={scrollRef} aria-label="时间轴" className="axis-scroll">
     <div className="axis" style={{'--days':data.days.length} as CSSProperties}>
       <div className="axis-corner axis-name">
         <strong>事项</strong>

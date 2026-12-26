@@ -954,6 +954,62 @@
   margin: 0;
 }
 
+.workspace .work-loading[role="alert"] {
+  flex: 0 0 auto;
+  margin: auto;
+  max-width: min(440px, calc(100% - 32px));
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  border-left: 3px solid var(--danger-solid);
+  color: var(--danger-fg);
+  box-shadow: var(--shadow-card);
+  font-weight: 550;
+  line-height: 1.45;
+}
+
+.workspace .work-loading[role="alert"]:not(:has(svg))::before {
+  content: "!";
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--danger-solid);
+  color: var(--text-on-danger);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.workspace .work-loading-icon {
+  flex: 0 0 auto;
+  color: var(--danger-fg);
+}
+
+.workspace .work-loading[role="alert"] p {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace .work-loading[role="alert"] .btn-quiet-sm {
+  flex: 0 0 auto;
+  background: var(--surface-card);
+  border-color: var(--danger-border);
+  color: var(--danger-fg);
+}
+
+.workspace .work-loading[role="alert"] .btn-quiet-sm:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger-fg) 10%, var(--surface-card));
+  border-color: var(--danger-fg);
+}
+
 /* ==========================================================================
    View 1: Global Calendar (6-Week Full Grid)
    ========================================================================== */
@@ -2364,6 +2420,10 @@
 [data-theme][data-color-mode][data-material="frosted"].workspace .work-statusbar.has-alert {
   background: color-mix(in srgb, var(--danger-bg) 92%, transparent);
   border-top-color: var(--danger-border);
+}
+
+[data-theme][data-color-mode][data-material="frosted"].workspace .work-loading[role="alert"] {
+  background: color-mix(in srgb, var(--danger-bg) 94%, var(--surface-card));
 }
 
 [data-theme][data-color-mode][data-material="frosted"].workspace .work-side {

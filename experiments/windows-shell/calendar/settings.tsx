@@ -1812,17 +1812,17 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                       <h3>快捷操作指南</h3>
                     </div>
                     <ul className="help-list">
-                      <li>在「搜索 / 命令」中输入事项名称或 <code>YYYY-MM-DD</code> 日期，也可快速浏览未来 7 天与全部 DDL。</li>
-                      <li>月度排期（Flow）与时间轴（Timeline）支持直接拖动事项或首尾端点调整排期，按 <code>Esc</code> 取消拖动。</li>
-                      <li>按住 <code>Ctrl</code> 点击可多选事项，按住 <code>Shift</code> 可连选区间，右键打开快捷菜单。</li>
-                      <li>全局与应用内本地快捷键均可在「快捷键」页查看或自定义。</li>
+                      <li>在「搜索 / 命令」中输入事项名称或 <code>YYYY-MM-DD</code> 日期，也可快速切换日 / 周、月度排期、时间轴，或浏览未来 7 天与全部 DDL。</li>
+                      <li>日 / 周时间表支持直接拖动精确时段调整时间、拖动上下边缘调整时长，以及在空白时间格拖选新建；点击日期表头可切换单日与周视图。</li>
+                      <li>月度排期与时间轴支持直接拖动事项条或首尾边缘调整排期跨度，拖动过程中按 <code>Esc</code> 可取消。</li>
+                      <li>按住 <code>Ctrl</code> 点击可多选事项，按住 <code>Shift</code> 可连选区间，右键打开快捷菜单；全局与应用内快捷键可在「快捷键」页查看或自定义。</li>
                     </ul>
                   </section>
 
                   <section className="bento-card">
                     <div className="bento-card-head">
                       <div className="bento-head-left">
-                        <h3>Desktop Calendar · v{v.productVersion}</h3><p>核心产品许可 · PolyForm-Noncommercial-1.0.0</p>
+                        <h3>Desktop Calendar · v{v.productVersion}</h3>
                         {updateCheck&&(
                           <span className="status-pill" data-tone={updateCheck.newer?'accent':'ok'}>
                             {updateCheck.newer?`发现新版本 ${updateCheck.tag}`:'已是最新版本'}
@@ -1830,6 +1830,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                         )}
                       </div>
                     </div>
+                    <p className="bento-desc">核心产品许可 · PolyForm-Noncommercial-1.0.0</p>
                     <div className="action-row">
                       {window.calendarSettings?.checkUpdate&&(
                         <button

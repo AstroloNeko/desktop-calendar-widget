@@ -5,7 +5,7 @@ import {lazy,Suspense,useCallback,useEffect,useMemo,useReducer,useRef,useState,t
 import {useManagement} from './management'
 import {Agenda} from './calendar-components'
 import {iso,today} from './dates'
-import {View,equal,sameEra,type Row} from './model'
+import {View,equal,formatErrorText,sameEra,type Cursor,type Row} from './model'
 import {Flow,Timeline} from './schedule'
 import {TimeGrid} from './time-grid'
 import {timeSession} from './time-session'
@@ -17,6 +17,7 @@ import {SettingsEntry} from './settings-entry'
 import {WindowMenu,useWindowLayer} from './compact'
 import {settingsClient,useMaterial,useResolvedAppearance} from './settings-client'
 import {
+  AlertTriangleIcon,
   CalendarGridIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -114,7 +115,7 @@ export default function Workspace(){
       // Invalidation can read the previous mode before setDisplay completes.
       if(chosenModeSession.current!==session)setMode(globalView(s.mode))
       setWidth(clampSidebarWidth(s.width));open(s.opened)
-    }}).catch(e=>{if(active)msg(String(e))})
+    }}).catch(e=>{if(active)msg(formatErrorText(e))})
     return ()=>{active=false}
   },[session,retry,view.settingsVersion])
   useEffect(()=>{pin(layer.pinned)},[layer])
@@ -179,7 +180,7 @@ export default function Workspace(){
           return {key:queryKey,mode,month,session,data,tick}
         })
       }else void view.load(month+'-01')
-    }).catch(e=>{if(active){setResponse(null);msg(String(e))}})
+    }).catch(e=>{if(active){setResponse(null);msg(formatErrorText(e))}})
     return ()=>{active=false}
   },[connected,view,view.pending,view.date,settings,mode,categoryKey,page,month,session,tick,queryKey,focus])
   const choose=useCallback((day:string)=>{
@@ -207,10 +208,10 @@ export default function Workspace(){
     if(mode===next||!m)return
     chosenModeSession.current=session
     transition(next,()=>{setMode(next);setPage(0);select('');setInspection(undefined);msg('')})
-    if(next!=='week'||owner)void api.setDisplay({mode:next,cursor:m.cursor}).catch(e=>msg(String(e)))
+    if(next!=='week'||owner)void api.setDisplay({mode:next,cursor:m.cursor}).catch(e=>msg(formatErrorText(e)))
   }
   const saveSidebar=(size:number,show:boolean)=>{
-    if(m)void api.setSidebar({width:String(size),open:show?'yes':'no',cursor:m.cursor}).catch(e=>msg(String(e)))
+    if(m)void api.setSidebar({width:String(size),open:show?'yes':'no',cursor:m.cursor}).catch(e=>msg(formatErrorText(e)))
   }
   const clamp=clampSidebarWidth
   const finishWidth=(n:number)=>{const size=clamp(n);setWidth(size);saveSidebar(size,opened)}
@@ -264,7 +265,7 @@ export default function Workspace(){
   const startEdit=management.openRow
   const openSettings=useCallback(()=>{
     if(window.calendarSettings?.openWindow){
-      void window.calendarSettings.openWindow(date).catch(e=>msg(String(e)))
+      void window.calendarSettings.openWindow(date).catch(e=>msg(formatErrorText(e)))
       return
     }
     setSettingsOpen(true)
@@ -484,7 +485,7 @@ export default function Workspace(){
           aria-pressed={pinned}
           aria-label={pinned?'取消窗口置顶':'窗口置顶'}
           title={pinned?'取消窗口置顶':'窗口置顶'}
-          onClick={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(String(e)))}
+          onClick={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(formatErrorText(e)))}
         ><PinIcon size={13}/><span>置顶</span></button>
         <button
           type="button"
@@ -501,11 +502,11 @@ export default function Workspace(){
           theme={theme}
           layer={{...layer,pinned}}
           canEdit={canEdit}
-          changeTheme={()=>void settingsClient.quick({theme:theme==='modern'?'slate':'modern'}).catch(e=>msg(String(e)))}
+          changeTheme={()=>void settingsClient.quick({theme:theme==='modern'?'slate':'modern'}).catch(e=>msg(formatErrorText(e)))}
           onOpenSettings={openSettings}
-          pin={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(String(e)))}
+          pin={()=>void settingsClient.quick({global_pinned:!pinned}).catch(e=>msg(formatErrorText(e)))}
           opacityLocked={frosted}
-          opacity={()=>void settingsClient.quick({opacity:prefs?.opacity===.92?1:.92}).catch(e=>msg(String(e)))}
+          opacity={()=>void settingsClient.quick({opacity:prefs?.opacity===.92?1:.92}).catch(e=>msg(formatErrorText(e)))}
           onCategories={()=>management.open('categories')}
           onUndo={()=>void management.runHistory('undo')}
           onRedo={()=>void management.runHistory('redo')}
@@ -557,7 +558,13 @@ export default function Workspace(){
               setInspection({day,id,hint,cursor:m.cursor,readOnly})
               if(edit&&!readOnly&&canEdit)management.open('event',id)
             }}/>}
-          {!timeMode&&!viewSchedule&&<div className="work-loading"><p>{view.error||message||'正在读取排期…'}</p></div>}
+          {!timeMode&&!viewSchedule&&((view.error||message)
+            ? <div role="alert" className="work-loading">
+                <AlertTriangleIcon size={16} className="work-loading-icon" aria-hidden="true"/>
+                <p>{view.error||message}</p>
+                <button type="button" className="btn-quiet-sm" onClick={()=>{msg('');again()}}>重试</button>
+              </div>
+            : <div role="status" className="work-loading"><p>正在读取排期…</p></div>)}
           {flow?.weeks&&<Flow data={flow} month={viewMonth} today={currentDay} selected={viewSelected} date={viewDate}
             refreshing={scheduleRefreshing} choose={scheduleRefreshing?()=>{}:choose} pick={scheduleRefreshing?()=>{}:pick}/>}
           {mode==='timeline'&&viewSchedule?.rows&&<>

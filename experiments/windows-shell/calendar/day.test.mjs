@@ -40,4 +40,13 @@ test('both agendas display the projected time and progress for the selected day'
   assert.match(stitchCompact,/class="agenda-time tabular-nums">14:00</)
   assert.match(stitchCompact,/class="agenda-sub">第2\/6天</)
   assert.doesNotMatch(stitchCompact,/已完成/)
+
+  // Global Agenda omits redundant "一般" label for single-day general events
+  const singleUntimed={id:'g1',title:'普通事项',done:[],kind:'general',deadline:-1,span:false}
+  const singleTimed={...singleUntimed,id:'g2',timeLabel:'09:30–11:45'}
+  const globalUntimed=renderToStaticMarkup(createElement(Agenda,{compact:false,date:'2026-08-03',rows:[singleUntimed],i:1}))
+  const globalTimed=renderToStaticMarkup(createElement(Agenda,{compact:false,date:'2026-08-03',rows:[singleTimed],i:1}))
+  assert.doesNotMatch(globalUntimed,/一般/)
+  assert.doesNotMatch(globalTimed,/一般/)
+  assert.match(globalTimed,/class="agenda-sub">09:30–11:45</)
 })
