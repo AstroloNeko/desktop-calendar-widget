@@ -100,6 +100,31 @@ def conversion_identity(old, policy, config, zone):
     return instant.isoformat(), [base.key, f"{event.id}:reminder:{base.when.isoformat(timespec='minutes')}"]
 
 
+def protect_rule_edit(old, new, policy, config, state, zone, now):
+    """A newly chosen alarm is not a request to catch up past notifications."""
+    from ..time_projection import decode_item
+    if not new.rule or new.rule['mode']=='off' or old and old.rule==new.rule:
+        return
+    key = new.fields['id']
+    snap = dict(ledger=state, config=config, notified=set())
+    prior = plan(*decode_item(old,policy),policy,snap,zone) if old else None
+    updated = dict(config, events={key:new.rule})
+    current = plan(*decode_item(new,policy),policy,dict(snap,config=updated),zone)
+    if not current or prior and current.key==prior.key:
+        return
+    # Do not change a pending, failed or uncertain claim, including a QQ-only batch.
+    entries = state.get('deliveries', {})
+    handled = state.get('handled', {})
+    qq = {k for batch in state.get('batches',{}).values() if batch.get('kind') in ('event','ddl')
+          for event,k in batch['members'] if event==key}
+    def claimed(k):
+        return k in entries or k in handled or k in qq
+    if claimed(current.key):
+        return
+    if current.instant < now or prior and prior.instant==current.instant and claimed(prior.key):
+        state.setdefault('deliveries',{})[current.key] = dict(status='expired',at=now.isoformat(),attempts=0)
+
+
 def plan(item, legacy, policy, snapshot, calendar_zone):
     base = _base_plan(item, legacy, policy, snapshot, calendar_zone)
     if base is None:

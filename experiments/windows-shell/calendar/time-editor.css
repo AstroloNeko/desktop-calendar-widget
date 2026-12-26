@@ -243,6 +243,7 @@ dialog.te-desktop-dialog *::after {
 }
 
 .te-editor input:not([type="checkbox"]),
+.te-editor textarea,
 .te-editor select {
   width: 100%;
   max-width: 100%;
@@ -278,10 +279,71 @@ dialog.te-desktop-dialog *::after {
 }
 
 .te-editor input:not([type="checkbox"]):focus,
+.te-editor textarea:focus,
 .te-editor select:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.te-editor textarea {
+  height: auto;
+  min-height: 60px;
+  padding: 7px 9px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.te-editor .te-extras {
+  padding: 10px 13px;
+  min-width: 0;
+}
+
+.te-editor .te-swatch {
+  flex: 0 0 10px;
+  height: 10px;
+  border: 1px solid var(--border-input);
+  border-radius: 50%;
+}
+
+.te-editor .te-extra-value {
+  flex: 1;
+  text-align: right;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.te-editor .te-colors {
+  display: grid;
+  align-items: end;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.te-editor .te-colors .te-toggle {
+  align-self: end;
+  min-height: 30px;
+}
+
+.te-editor .te-colors input[type="color"] {
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.te-editor .te-colors input[type="color"]:disabled {
+  cursor: default;
+}
+
+.te-editor .te-workdays {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.te-editor .te-rule > .te-pair > :only-child {
+  grid-column: 1 / -1;
 }
 
 .te-editor input:disabled,

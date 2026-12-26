@@ -72,8 +72,11 @@ class EditorTests(unittest.TestCase):
             cursor = rt.request('subscribe', {})['cursor']
             before = rt.records['old']
             skipped = rt.records['skip']
-            with self.assertRaisesRegex(ValueError,'workday_edit_required'):
-                rt.request('timeEditorRead', dict(cursor=cursor,eventId='skip'))
+            read = rt.request('timeEditorRead', dict(cursor=cursor,eventId='skip'))
+            self.assertEqual(read['draft']['placement'],
+                             dict(kind='date',startDate=original.due[:10],workdayCount=2))
+            self.assertEqual(read['details']['notes'], original.notes)
+            self.assertEqual(read['categories'][0]['id'], category.id)
             draft = rt.request('timeEditorRead', dict(cursor=cursor,eventId='old'))['draft']
             draft['estimateMinutes'] = 45
             cursor = rt.request('timeEditorSave',dict(cursor=cursor,eventId='old',draft=draft,

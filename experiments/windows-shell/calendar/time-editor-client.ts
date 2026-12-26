@@ -4,16 +4,23 @@ export type Clock={local:string;zone:string;fold?:0|1}
 type Status='busy'|'free'
 export type Placement=
   |{kind:'date';startDate:string;endDate:string;startAt?:Clock}
+  |{kind:'date';startDate:string;workdayCount:number;startAt?:Clock}
   |{kind:'point';at:Clock}
   |{kind:'allDay';startDate:string;endDate:string;availability:Status}
   |{kind:'timed';start:Clock;end:Clock;availability:Status}
 export type Deadline=({mode:'fixed';date:string}|{mode:'linked_end';source?:'blockEnd'}) &
   {time?:string;zone?:string;fold?:0|1}
-export type Draft={title:string;priority:'general'|'urgent';placement:Placement;deadline:Deadline|{mode:'none'};estimateMinutes:number|null}
+export type Details={categoryId:string|null;colorMode:'inherit'|'override';color:string;notes:string}
+export type Reminder={mode:'off'}|{mode:'zoned';anchor:'absolute';at:Clock}|
+  ({mode:'zoned';anchor:'start'|'deadline'}&({minutes:number}|{days:number;time?:string;zone?:string;fold?:0|1}))
+export type EditorOptions={categories:{id:string;name:string;color:string}[];details?:Details;remindersEnabled:boolean
+  reminder:Reminder|{mode:'legacy';label:string;custom:boolean}}
+export type Draft={title:string;priority:'general'|'urgent';placement:Placement;deadline:Deadline|{mode:'none'};estimateMinutes:number|null
+  details?:Details;reminder?:Reminder}
 export interface EditorAPI {
   preview?(p:{cursor:Cursor;eventId:string|null;draft:Draft}):Promise<{
-    cursor:Cursor;incomplete:boolean;conflicts:string[];count?:number;late:boolean}>
-  read(p:{cursor:Cursor;eventId:string}):Promise<{cursor:Cursor;eventId:string;draft:Draft;legacy?:boolean}>
+    cursor:Cursor;incomplete:boolean;conflicts:string[];count?:number;late:boolean;workdays?:{first:string;last:string}}>
+  read(p:{cursor:Cursor;eventId:string}):Promise<{cursor:Cursor;eventId:string;draft:Draft;legacy?:boolean}&Partial<EditorOptions>>
   save(p:{cursor:Cursor;eventId:string|null;operation:string;draft:Draft;convertLegacy?:true}):
     Promise<{cursor:Cursor;eventId:string;committedRevision:number;changed:boolean;replayed:boolean}>
 }
@@ -22,7 +29,16 @@ export function initialDraft(day:string,_zone:string):Draft{
 }
 
 const reasons:Record<string,string>={
-  reminder_review_required:'无法确定原提醒的对应时间，请先核对提醒规则。原事项已保留。',
+  reminder_review_required:'原提醒无法自动转换。请在「事项提醒」中重新选择规则，或保留原安排。',
+  invalid_workday_count:'请填写 1–365 个工作日。',
+  workday_clock_unsupported:'请先清空原开始时刻，或取消跳过非工作日。原安排已保留。',
+  invalid_color:'请选择有效的事项颜色。',invalid_notes:'备注最多 8000 个字符，不能含有空字符。',
+  missing_category:'分类已不存在，请重新选择。',category_color:'分类颜色已变更，请重新读取事项。',
+  invalid_color_mode:'请先选择分类再继承颜色。',
+  invalid_reminder_minutes:'按分钟提醒需要明确的时刻，请填写 0–10080 分钟。',
+  invalid_reminder_days:'请填写 0–365 天。',invalid_reminder_clock:'请检查提醒时刻。',
+  invalid_reminder_anchor:'请选择有效的提醒基准。',invalid_reminder_mode:'请选择有效的提醒规则。',
+  reminder_invalid_local:'请填写完整的提醒日期和时刻。',
   explicit_conversion_required:'请确认要将原事项转换为新时间格式。',
   invalid_start_marker:'请核对开始时间与首日。',invalid_local:'请检查时刻，精确到分钟。',
   invalid_range:'结束必须晚于开始，跨午夜请将结束日期移到次日。',
@@ -34,8 +50,8 @@ const reasons:Record<string,string>={
 export function correction(error:unknown){
   const code=error instanceof Error?error.message:''
   if(Object.hasOwn(reasons,code))return reasons[code]
-  const part=code.startsWith('start_')?'开始':code.startsWith('end_')?'结束':'截止'
-  switch(code.replace(/^(start|end)_/,'')){
+  const part=code.startsWith('start_')?'开始':code.startsWith('end_')?'结束':code.startsWith('reminder_')?'提醒':'截止'
+  switch(code.replace(/^(start|end|reminder)_/,'')){
     case 'ambiguous_time':return part+'时间重复出现，请选择第一次或第二次。'
     case 'nonexistent_time':return part+'时间因夏令时跳过，请换一个时间。'
     case 'invalid_fold':return part+'时间没有第二次，请改回自动。'
@@ -60,7 +76,9 @@ export async function submit(api:EditorAPI,cursor:Cursor,eventId:string|null,dra
        c.seq===cursor.seq+Number(saved.changed)&&c.revision.generation===saved.committedRevision&&
        saved.committedRevision===cursor.revision.generation+Number(saved.changed)){
       const result=await api.read({cursor:c,eventId:saved.eventId})
-      if(equal(c,result.cursor)&&saved.eventId===result.eventId&&same(result.draft,draft)&&
+      const {details,reminder,...core}=draft
+      if(equal(c,result.cursor)&&saved.eventId===result.eventId&&same(result.draft,core)&&
+         (!details||same(result.details,details))&&(!reminder||same(result.reminder,reminder))&&
          (!convert||!result.legacy))return {result}
     }
   }catch{/* Require review below. */}
@@ -68,7 +86,8 @@ export async function submit(api:EditorAPI,cursor:Cursor,eventId:string|null,dra
 }
 
 export function needsConversion(initial:Draft,next:Draft){
-  return !same({...initial,title:next.title},next)
+  const {details,...core}=next
+  return !same({...initial,title:next.title},core)
 }
 
 function same(a:unknown,b:unknown):boolean{

@@ -13,9 +13,10 @@ def draft(record):
     t = record.timing
     _check(t is not None, 'legacy_command_required')
     anchor, blocks = t['anchor'], t['blocks']
-    # Never flatten multi-block schedules, workday rules or a second anchor.
-    if anchor and not blocks and anchor.get('kind') in ('date', 'allDay'):
-        _check('workdayCount' not in anchor, 'unsupported_placement')
+    # Keep the requested first day and count, not the current effective range.
+    if anchor and not blocks and 'workdayCount' in anchor:
+        placement = anchor
+    elif anchor and not blocks and anchor.get('kind') in ('date', 'allDay'):
         span = decode_timing(t).anchor
         placement = dict(kind=anchor['kind'], startDate=span.start.isoformat(),
                          endDate=span.last_day.isoformat())
@@ -68,6 +69,10 @@ def prepare(old, data, policy):
         _shape(place, ('kind','at'))
         check_clock(place['at'],'start')
         anchor = place
+    elif place['kind']=='date' and 'workdayCount' in place:
+        _check('startAt' not in place, 'workday_clock_unsupported')
+        _shape(place, ('kind','startDate','workdayCount'))
+        anchor = place
     else:
         required = ('kind','startDate','endDate')
         if place['kind']=='date':
@@ -78,7 +83,7 @@ def prepare(old, data, policy):
             _shape(place, (*required,'availability'))
         anchor = place
     # A title-only edit must not rewrite the stored half-open or shorthand form.
-    if previous and previous['placement']==place:
+    if previous and 'workdayCount' not in place and previous['placement']==place:
         anchor = deepcopy(old.timing['anchor'])
     timing = dict(contract=2, anchor=anchor, blocks=blocks, deadline=deadline,
                   estimateMinutes=data['estimateMinutes'])
@@ -134,6 +139,9 @@ def preview(records, old, data, policy, zone, *, candidate=None):
     item, _ = decode_item(candidate, policy)
     t = item.timing
     late = bool(past_deadline(t, zone))
+    if t.anchor and t.anchor.workdays:
+        return dict(incomplete=False, conflicts=[], late=late,
+                    workdays=dict(first=str(t.anchor.workdays[0]), last=str(t.anchor.workdays[-1])))
     if t.blocks:
         block, = t.blocks
         first, last = [m.instant.astimezone(_zone(zone)).date() for m in (block.start, block.end)]

@@ -2,30 +2,25 @@ import {useEffect,useRef,useState} from 'react'
 import {AlertTriangleIcon,CalendarGridIcon,ChevronRightIcon,ClockIcon,CloseIcon,InfoIcon} from './icons'
 import {equal,type Cursor} from './model'
 import {SelectionSlide} from './selection-slide'
-import {correction,submit,needsConversion,type Clock,type Draft,type Placement,type EditorAPI} from './time-editor-client'
+import {correction,submit,needsConversion,type Clock,type Draft,type Placement,type EditorAPI,type EditorOptions,type Details} from './time-editor-client'
+import {DetailsFields,ReminderFields,Zone,Fold,occurrence} from './time-editor-fields'
 import './time-editor.css'
 
-function Zone({zone,change,label='时区'}:{zone:string;label?:string;change:(s:string)=>void}){
-  return <label>{label}<input required list="te-zones" value={zone} onChange={e=>change(e.target.value)}/></label>
-}
-function Fold({fold,change}:{fold?:number;change:(value:string)=>void}){
-  return <label>重复时刻<select value={fold??''} onChange={e=>change(e.target.value)}>
-    <option value="">自动</option><option value="0">第一次</option><option value="1">第二次</option>
-  </select></label>
-}
-function occurrence(value:string):{fold?:0|1}{
-  return value===''?{}:{fold:value==='1'?1:0}
-}
 type Props={api:EditorAPI;cursor:Cursor;eventId:string|null;initial:Draft;zone:string;legacy?:boolean
-  close:()=>void;saved:(cursor:Cursor,eventId:string,operation:string|null)=>void;onSaving?:(value:boolean)=>void}
-export function TimeEditor({api,cursor,eventId,initial,zone,legacy=false,close,saved,onSaving}:Props){
+  options?:EditorOptions;close:()=>void;saved:(cursor:Cursor,eventId:string,operation:string|null)=>void;onSaving?:(value:boolean)=>void}
+export function TimeEditor({api,cursor,eventId,initial,zone,legacy=false,options,close,saved,onSaving}:Props){
   const [title,name]=useState(initial.title)
   const [priority,setPriority]=useState(initial.priority)
+  const [details,setDetails]=useState<Details>(options?.details??{categoryId:null,colorMode:'override',color:'#6687F2',notes:''})
+  const [rule,setRule]=useState<EditorOptions['reminder']>(options?.reminder??{mode:'off'})
   const p=initial.placement
   const start=p.kind==='timed'?p.start:p.kind==='point'?p.at:p.kind==='date'?p.startAt:undefined
   const end=p.kind==='timed'?p.end:undefined
   const [first,setFirst]=useState('startDate' in p?p.startDate:start!.local.slice(0,10))
-  const [last,setLast]=useState('endDate' in p?p.endDate:(end??start)!.local.slice(0,10))
+  const [last,setLast]=useState('endDate' in p?p.endDate:(end??start)?.local.slice(0,10)??first)
+  const [skip,setSkip]=useState('workdayCount' in p)
+  const [count,setCount]=useState('workdayCount' in p?String(p.workdayCount):'')
+  const [range,setRange]=useState<{first:string;last:string}>()
   const [a,setA]=useState(start?.local.slice(11)??'')
   const [b,setB]=useState(end?.local.slice(11)??'')
   const [az,setAz]=useState(start?.zone??zone)
@@ -33,8 +28,8 @@ export function TimeEditor({api,cursor,eventId,initial,zone,legacy=false,close,s
   const [af,setAf]=useState(String(start?.fold??''))
   const [bf,setBf]=useState(String(end?.fold??''))
   const [choice,setChoice]=useState<'busy'|'free'|undefined>('availability' in p?p.availability:undefined)
-  const availability=a&&!b?'free':choice??(a&&b?'busy':'free')
-  const all=!a&&!b&&(availability==='busy'||p.kind==='allDay'&&p.availability==='free')
+  const availability=skip||a&&!b?'free':choice??(a&&b?'busy':'free')
+  const all=!skip&&!a&&!b&&(availability==='busy'||p.kind==='allDay'&&p.availability==='free')
   const [estimate,minutes]=useState(String(initial.estimateMinutes??''))
   const d=initial.deadline
   const [ddl,setDdl]=useState(d.mode!=='none')
@@ -44,48 +39,58 @@ export function TimeEditor({api,cursor,eventId,initial,zone,legacy=false,close,s
   const [tz,setZone]=useState(d.mode==='none'?zone:d.zone??zone)
   const [fold,setFold]=useState(d.mode==='none'?'':String(d.fold??''))
   const timed=!all&&!!a&&!!b
-  const point=!all&&!!a&&!b&&first===last
+  const point=!skip&&!all&&!!a&&!b&&first===last
   const invalid=!all&&!!b&&!a
   const cutoff=custom?clock:point?a:''
+  const startTime=!!a&&!skip
+  const deadlineTime=ddl&&(fixed&&d.mode==='fixed'?!!d.time:timed||!!cutoff)
+  const invalidRule=rule.mode==='zoned'&&rule.anchor!=='absolute'&&(
+    rule.anchor==='deadline'&&!ddl||
+    ('minutes' in rule||rule.time===undefined)&&!(rule.anchor==='deadline'?deadlineTime:startTime))
   const [message,report]=useState('')
   const [busy,pending]=useState(false)
   const [locked,lock]=useState(false)
   const sending=useRef(false)
-  function values():Draft{
+  function values(includeDetails=false):Draft{
     const at:Clock={local:first+'T'+a,zone:az,...occurrence(af)}
-    const placement:Placement=all?{kind:'allDay',startDate:first,endDate:last,availability}:
+    const placement:Placement=skip?{kind:'date',startDate:first,workdayCount:Number(count),...(a?{startAt:at}:{})}:
+      all?{kind:'allDay',startDate:first,endDate:last,availability}:
       timed?{kind:'timed',start:at,end:{local:last+'T'+b,zone:bz,...occurrence(bf)},availability}:
       point?{kind:'point',at}:{kind:'date',startDate:first,endDate:last,...(a?{startAt:at}:{})}
     const stamp=cutoff?{time:cutoff,zone:custom?tz:az,...occurrence(custom?fold:af)}:{}
     const deadline:Draft['deadline']=!ddl?{mode:'none'}:fixed&&d.mode==='fixed'?d:
       timed?{mode:'linked_end',source:'blockEnd'}:
       point?{mode:'fixed',date:first,...stamp}:{mode:'linked_end',...stamp}
-    return {title,priority,placement,deadline,estimateMinutes:estimate?Number(estimate):null}
+    return {title,priority,placement,deadline,estimateMinutes:estimate?Number(estimate):null,
+      ...(includeDetails&&options&&details!==options.details?{details}:{}),
+      ...(options&&rule.mode!=='legacy'&&(rule!==options.reminder||rule.mode==='zoned')?{reminder:rule}:{})}
   }
   const [notice,show]=useState('')
   const timing=JSON.stringify({...values(),title:'',priority:'general'})
   useEffect(()=>{
     show('')
-    if(!api.preview||invalid||busy||locked)return
+    setRange(undefined)
+    if(!api.preview||invalid||invalidRule||skip&&!count||busy||locked)return
     let live=true
     const timer=setTimeout(async()=>{
       try{
         const r=await api.preview!({cursor,eventId,draft:JSON.parse(timing)})
         if(!live||!equal(cursor,r.cursor))return
+        setRange(r.workdays)
         show([r.late?'超出原定截止时间。':'',r.incomplete?'未能完整核对冲突。':'',
           r.conflicts.length?'与「'+r.conflicts.join('」「')+'」'+((r.count??0)>5?'等 '+r.count+' 项':'')+'重叠，可继续保存。':''].join(''))
       }catch(err){if(live)show(correction(err)??'暂时无法核对冲突。')}
     },180)
     return ()=>{live=false;clearTimeout(timer)}
-  },[timing,cursor,eventId,invalid,busy,locked,api])
+  },[timing,cursor,eventId,invalid,invalidRule,skip,count,busy,locked,api])
   const convert=legacy&&needsConversion(initial,values())
   async function save(){
-    if(sending.current||locked)return
+    if(sending.current||locked||invalidRule)return
     sending.current=true
     onSaving?.(true)
     pending(true)
     report('')
-    const draft=values()
+    const draft=values(true)
     const operation=crypto.randomUUID()
     const reply=await submit(api,cursor,eventId,draft,operation,convert)
     onSaving?.(false)
@@ -114,7 +119,7 @@ export function TimeEditor({api,cursor,eventId,initial,zone,legacy=false,close,s
       <div className="te-body">
         {legacy&&<small className="te-legacy-banner" data-legacy data-convert={convert||undefined}>
           <InfoIcon size={14} className="te-banner-icon"/>
-          <span>{convert?'保存将转换为新时间格式，原提醒按对应时间重新计算，可撤销。':'旧版事项 · 仅改标题保留原格式'}</span>
+          <span>{convert?'保存将转换为新时间格式，按所选规则重新计算提醒，可撤销。':'旧版事项 · 修改标题、分类、颜色或备注会保留原格式'}</span>
         </small>}
         <fieldset disabled={busy||locked} className="te-fieldset">
           <div className="te-card">
@@ -147,19 +152,34 @@ export function TimeEditor({api,cursor,eventId,initial,zone,legacy=false,close,s
                 if(first===last){setLast(next);setBf('');setFold('')}
                 setFirst(next);setAf('')
               }}/></label>
-              <label className="te-field"><span className="te-label">{timed?'结束日期':'结束日期（含）'}</span><input type="date" required value={last}
-                onChange={e=>{setLast(e.target.value);setBf('');setFold('')}}/></label>
+              {skip?<label className="te-field">工作日数<input type="number" required min={1} max={365} name="workdayCount" placeholder="请输入天数" value={count}
+                onChange={e=>{setCount(e.target.value);setFold('')}}/></label>:
+                <label className="te-field"><span className="te-label">{timed?'结束日期':'结束日期（含）'}</span><input type="date" required value={last}
+                  onChange={e=>{setLast(e.target.value);setBf('');setFold('')}}/></label>}
             </div>
-            <div className="te-pair">
+            {(skip||!a&&!b&&!all)&&<label className="te-toggle">
+              <input type="checkbox" name="workdays" checked={skip} onChange={e=>{
+                if(skip)setLast(range?.last??last)
+                else if(!count&&first===last)setCount('1')
+                setSkip(e.target.checked);setFold('')
+              }}/><span>跳过非工作日</span>
+            </label>}
+            {skip?<div className="te-workdays">
+              <small className="te-placement-hint">{range?'实际安排 · '+range.first+' 至 '+range.last:'按工作日历和请假记录顺延'}</small>
+              {a&&<div className="te-deadline-head">
+                <span>旧版首日时刻 · {a}</span>
+                <button type="button" className="te-btn-secondary te-btn-sm" onClick={()=>{setA('');setAf('')}}>移除开始时刻</button>
+              </div>}
+            </div>:<div className="te-pair">
               <label className="te-field"><span className="te-label">开始时间（可选）</span><input name="start" type="time" value={a} onChange={e=>{setA(e.target.value);setAf('')}}/></label>
               <label className="te-field"><span className="te-label">结束时间（可选）</span><input name="end" type="time" value={b} onChange={e=>{setB(e.target.value);setBf('')}}/></label>
-            </div>
-            <small className="te-placement-hint" data-invalid={invalid||undefined}>
+            </div>}
+            {!skip&&<small className="te-placement-hint" data-invalid={invalid||undefined}>
               {invalid?'请补充开始时间。只想设置截止时刻可勾选 DDL。':all?(availability==='busy'?'全天忙碌，占用所选日期':'全天安排，保留原有空闲状态'):
                 timed?(first===last?'精确时段':'跨日连续时段，包含夜间'):
                 point?'时间点，不占用时段':a?'首日标记开始时间，中间自由安排':'日期事项，不占用时段'}
-            </small>
-            {!all&&a&&<details className="te-tz-details" open={az!==zone||!!af||timed&&(bz!==zone||!!bf)||/重复|夏令时|时区/.test(message)}>
+            </small>}
+            {!skip&&!all&&a&&<details className="te-tz-details" open={az!==zone||!!af||timed&&(bz!==zone||!!bf)||/重复|夏令时|时区/.test(message)}>
               <summary className="te-tz-summary">
                 <ChevronRightIcon size={12} className="te-tz-chevron"/>
                 <span>时区与夏令时 · {az}{timed&&az!==bz?' → '+bz:''}</span>
@@ -176,7 +196,8 @@ export function TimeEditor({api,cursor,eventId,initial,zone,legacy=false,close,s
           <div className="te-card">
             <div className="te-pair">
               <label className="te-field"><span className="te-label">预计耗时（分钟）</span><input type="number" min={1} max={2147483647} placeholder="可选" value={estimate} onChange={e=>minutes(e.target.value)}/></label>
-              <label className="te-field"><span className="te-label">忙闲状态</span><select name="availability" disabled={!!a&&!b} value={availability}
+              <label className="te-field"><span className="te-label">忙闲状态</span><select name="availability" disabled={skip||!!a&&!b} value={availability}
+                title={skip?'工作日事项不占用时段':a&&!b?'时间点不占用时段':undefined}
                 onChange={e=>setChoice(e.target.value==='busy'?'busy':'free')}>
                 <option value="busy">忙碌</option><option value="free">空闲</option></select></label>
             </div>
@@ -191,7 +212,7 @@ export function TimeEditor({api,cursor,eventId,initial,zone,legacy=false,close,s
               <small>保留原截止，不随安排移动。</small>
             </>:timed?<strong>随结束时间截止 · {last} {b} {bz}</strong>:<>
               <div className="te-deadline-head">
-                <strong>{point?'当日截止':'关联末日'} · {last} {cutoff||'24:00'} {cutoff?(custom?tz:az):''}</strong>
+                <strong>{point?'当日截止':'关联末日'} · {skip?range?.last??'最后一个工作日':last} {cutoff||'24:00'} {cutoff?(custom?tz:az):''}</strong>
               </div>
               <label className="te-toggle"><input type="checkbox" checked={custom} onChange={e=>{
                 setCustom(e.target.checked)
@@ -203,6 +224,12 @@ export function TimeEditor({api,cursor,eventId,initial,zone,legacy=false,close,s
               </div>}
             </>}
           </section>}
+          {options&&<>
+            <DetailsFields categories={options.categories} value={details} change={setDetails} newItem={eventId===null}/>
+            <ReminderFields value={rule} original={options.reminder} enabled={options.remindersEnabled}
+              zone={zone} first={first} deadline={ddl} startTime={startTime}
+              deadlineTime={deadlineTime} invalid={invalidRule} change={setRule}/>
+          </>}
         </fieldset>
       </div>
     </div>
@@ -212,7 +239,7 @@ export function TimeEditor({api,cursor,eventId,initial,zone,legacy=false,close,s
     </div>}
     <footer className="te-footer">
       <button type="button" className="te-btn-secondary" disabled={busy} onClick={close}>取消</button>
-      <button type="submit" className="te-btn-primary" disabled={busy||locked||invalid||!title.trim()}>{busy?'正在核对…':convert?'转换并保存':'保存'}</button>
+      <button type="submit" className="te-btn-primary" disabled={busy||locked||invalid||invalidRule||!title.trim()}>{busy?'正在核对…':convert?'转换并保存':'保存'}</button>
     </footer>
   </form>
 }

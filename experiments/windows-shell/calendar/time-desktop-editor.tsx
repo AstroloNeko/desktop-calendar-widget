@@ -2,13 +2,14 @@ import {useEffect,useRef,useState} from 'react'
 import {AlertTriangleIcon,ClockIcon,CloseIcon,TrashIcon} from './icons'
 import type {Request} from './editor-client'
 import {equal,type Cursor} from './model'
-import {initialDraft,type Draft,type EditorAPI} from './time-editor-client'
+import {initialDraft,type Draft,type EditorAPI,type EditorOptions} from './time-editor-client'
 import {TimeEditor} from './time-editor'
 
 import {timeSession,type TimeSession} from './time-session'
 import type {Proposal} from './time-gesture'
 declare global {interface Window {timeDesktop:EditorAPI & {
   session?:()=>TimeSession|null
+  read:(p:{cursor:Cursor;eventId:null})=>Promise<{cursor:Cursor;eventId:null;draft:null}&EditorOptions>
   grid:(p:Proposal&{cursor:Cursor})=>Promise<{cursor:Cursor;draft:Draft}>
   remove:(p:{cursor:Cursor;eventId:string;confirm:true;operation:string})=>Promise<{
     cursor:Cursor;changed:boolean;replayed:boolean;committedRevision:number}>
@@ -19,7 +20,7 @@ export default function TimeDialog({request,close,initial}:{request:Request;clos
   const {cursor,day,id,endDay}=request
   const eventId=id==='new'?null:id
   const zone=timeSession(cursor)?.zone??Intl.DateTimeFormat().resolvedOptions().timeZone
-  const [data,set]=useState<{draft:Draft;legacy?:boolean}|null>(null)
+  const [data,set]=useState<{draft:Draft;legacy?:boolean;options?:EditorOptions}|null>(null)
   const [readError,fail]=useState('')
   const [message,report]=useState('')
   const locked=useRef(false)
@@ -51,15 +52,17 @@ export default function TimeDialog({request,close,initial}:{request:Request;clos
     const prior=document.activeElement
     node.showModal()
     let active=true
-    if(initial)set({draft:initial})
-    else if(eventId===null){
-      const draft=initialDraft(day,zone)
-      if(endDay&&draft.placement.kind==='date')draft.placement.endDate=endDay
-      set({draft})
-    }
-    else window.timeDesktop.read({cursor,eventId}).then(value=>{
+    const read=eventId===null?window.timeDesktop.read({cursor,eventId:null}):window.timeDesktop.read({cursor,eventId})
+    read.then(value=>{
       if(value.eventId!==eventId||!equal(value.cursor,cursor))throw Error('stale_cursor')
-      if(active)set(value)
+      if(!active)return
+      if(eventId!==null&&!value.draft)throw Error('missing_event')
+      const draft=initial??(eventId===null?initialDraft(day,zone):value.draft!)
+      if(!initial&&!eventId&&endDay&&'endDate' in draft.placement)draft.placement.endDate=endDay
+      const {categories,details,reminder,remindersEnabled}=value
+      const options=categories&&reminder&&typeof remindersEnabled==='boolean'?
+        {categories,details,reminder,remindersEnabled}:undefined
+      set({draft,options,legacy:'legacy' in value&&value.legacy})
     }).catch(error=>{
       if(!active)return
       const code=error instanceof Error?error.message:''
@@ -74,7 +77,7 @@ export default function TimeDialog({request,close,initial}:{request:Request;clos
       if(prior instanceof HTMLElement&&prior.isConnected&&document.activeElement===document.body)
         prior.focus({preventScroll:true})
     }
-  },[cursor,eventId,day,endDay,initial])
+  },[cursor,eventId,day,endDay,initial,zone])
   const compact=!data||Boolean(request.deleting)
   // A disabled submit button can lose focus. Repeated native close requests
   // may be non-cancelable, so suspend them for the entire write and readback.
@@ -117,7 +120,7 @@ export default function TimeDialog({request,close,initial}:{request:Request;clos
         <button type="button" className="te-btn-danger" disabled={!!message} onClick={()=>void remove()}>确认删除</button>
       </footer>
     </div>:data?<TimeEditor api={window.timeDesktop} cursor={cursor} eventId={eventId} initial={data.draft}
-      zone={zone} legacy={data.legacy} close={dismiss} saved={close} onSaving={writePending}/>:
+      zone={zone} legacy={data.legacy} options={data.options} close={dismiss} saved={close} onSaving={writePending}/>:
       <div className="te-editor">
         <header className="te-header">
           <div className="te-title-wrap">

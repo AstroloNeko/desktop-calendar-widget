@@ -260,8 +260,9 @@ class TimeRepository:
                    (self._calendar,encoded(state)))
         _match(self._ledger(db)==state, 'delivery_changed')
 
-    def _link_reminders(self, db, ctx, before, after, target):
-        from ..reminders.time_plans import conversion_identity
+    def _link_reminders(self, db, ctx, before, after, target, reminder_edit):
+        from datetime import datetime, timezone
+        from ..reminders.time_plans import conversion_identity, protect_rule_edit
         from ..time_projection import DayPolicy
         state = self._ledger(db)
         policy = DayPolicy(dict(db.execute('SELECT day,state FROM date_states')))
@@ -271,11 +272,21 @@ class TimeRepository:
                     'snooze_review_required')
             if (after[key].value.rule or {}).get('mode') != 'zoned':
                 continue
+            if reminder_edit:
+                from calendar_core import Event
+                from ..reminders.reminder_rules import effective_mode
+                if effective_mode(Event.from_dict(old.fields.copy()),old.rule)=='disabled':
+                    # A disabled v1 rule has no trigger to associate.
+                    continue
             instant, pair = conversion_identity(old, policy, ctx.config, self.calendar_zone)
             # Claims are durable facts outside reversible event history. Never
             # discard or overwrite a competing identity on a new history branch.
             times = state.setdefault('legacyTriggers', {}).setdefault(key, {})
             require(times.setdefault(instant, pair)==pair, 'reminder_review_required')
+        if reminder_edit:
+            for key, record in after.items():
+                protect_rule_edit(before[key].value if before[key] else None,record.value,policy,
+                                  ctx.config,state,self.calendar_zone,datetime.now(timezone.utc))
         if state != self._ledger(db):
             self._write_ledger(db, state)
 
@@ -399,13 +410,16 @@ class TimeRepository:
             self._undo.clear()
             self._redo.clear()
 
-    def apply_changes(self, changes, *, expected_revision, operation_id, convert_ids=()):
+    def apply_changes(self, changes, *, expected_revision, operation_id, convert_ids=(), reminder_edit=False):
         """Full target values keyed by event ID. A None target explicitly deletes that ID."""
         require(type(changes) is dict and changes and all(type(k) is str and k.strip() for k in changes))
         require(all(v is None or type(v) is Aggregate for v in changes.values()))
         require(type(convert_ids) in (list,tuple) and len(set(convert_ids))==len(convert_ids)
                 and set(convert_ids)<=changes.keys())
-        return self._execute('apply',operation_id,expected_revision,deepcopy(changes),sorted(convert_ids))
+        require(type(reminder_edit) is bool and (not reminder_edit or len(changes)==1 and
+                all(v and v.timing and v.rule for v in changes.values())), 'invalid_reminder_mode')
+        return self._execute('apply',operation_id,expected_revision,deepcopy(changes),sorted(convert_ids),
+                             reminder_edit=reminder_edit)
 
     def set_day_status(self, start, end, status, *, expected_revision, operation_id):
         from calendar_core import DATE_STATUSES
@@ -609,14 +623,15 @@ class TimeRepository:
     def _commit(self, db):
         db.commit()
 
-    def _execute(self, action, op, token, changes, target):
+    def _execute(self, action, op, token, changes, target, *, reminder_edit=False):
         require(type(op) is str and op.strip() and len(op)<=200,'invalid_operation')
         if action in ('undo','redo'):
             require(type(target) is str and target.strip(),'invalid_history_target')
         _match(type(token) is TimeRevision and type(token.generation) is int
                and token==self._revision(token.generation),'wrong_session')
         request = None if changes is None else {k:asdict(v) if v else None for k,v in changes.items()}
-        intent = _hash([self._scope,self._calendar,action,token.generation,target,request])
+        intent = _hash([self._scope,self._calendar,action,token.generation,target,request]
+                       + (['reminder_edit'] if reminder_edit else []))
         with self._transaction(write=True) as db:
             actual = self._token(db)
             previous = self._proof(db,op)
@@ -646,8 +661,8 @@ class TimeRepository:
             else:
                 ctx = Context(db)
                 before,after = self._prepare(db,ctx,action,changes,target,history)
-                if action=='apply' and target:
-                    self._link_reminders(db, ctx, before, after, target)
+                if action=='apply' and (target or reminder_edit):
+                    self._link_reminders(db, ctx, before, after, target, reminder_edit)
                 for key,item in after.items():
                     ctx.write(self._calendar,key,before[key],item,actual.generation+1)
                 if after:

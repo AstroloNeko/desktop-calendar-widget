@@ -231,6 +231,7 @@ class TimeRuntime:
             return dict(cursor=cursor, draft=grid_draft(self.records, params, self.zone_id))
         if method in ('timeEditorRead', 'timeEditorSave', 'timeEditorPreview'):
             from .time_editor import draft, prepare
+            from .time_editor_fields import editor_options, with_details, with_reminder
             saving = method == 'timeEditorSave'
             fields = ('cursor','eventId')
             checking = method == 'timeEditorPreview'
@@ -239,34 +240,43 @@ class TimeRuntime:
             _check(params['cursor']==cursor, 'stale_cursor')
             _check(not self.snapshot['series'], 'series_read_only')
             key = params['eventId']
-            _check(((saving or checking) and key is None) or (type(key) is str and key in self.records),
-                   'missing_event')
+            _check(key is None or (type(key) is str and key in self.records), 'missing_event')
             old = self.records.get(key)
             legacy = old is not None and old.timing is None
-            value = None
+            from .time_legacy_edit import legacy_draft, prepare_legacy
+            if not saving and not checking:
+                data = legacy_draft(old,self.policy,self.zone_id) if legacy else draft(old) if old else None
+                return dict(cursor=cursor, eventId=key, draft=data, legacy=legacy,
+                            **editor_options(old,self.snapshot))
+            data = params['draft']
+            _check(type(data) is dict and 'title' in data, 'invalid_fields')
+            if checking:
+                data['title'] = 'preview'
+            _check('details' not in data or type(data['details']) is dict, 'invalid_fields')
+            details = data.pop('details', None)
+            _check('reminder' not in data or type(data['reminder']) is dict, 'invalid_reminder_mode')
+            reminder = data.pop('reminder', None)
             if legacy:
-                from .time_legacy_edit import legacy_draft, prepare_legacy
-                if not saving and not checking:
-                    return dict(cursor=cursor, eventId=key, legacy=True,
-                                draft=legacy_draft(old, self.policy, self.zone_id))
-                data = params['draft']
-                _check(type(data) is dict and 'title' in data, 'invalid_fields')
-                value = prepare_legacy(old, dict(data,title='preview') if checking else data,
-                                       self.policy, self.zone_id, self.snapshot['config'],
-                                       convert=checking or params.get('convertLegacy'))
+                value = prepare_legacy(old, data, self.policy, self.zone_id, self.snapshot['config'],
+                                       convert=checking or params.get('convertLegacy'),
+                                       replace_rule=reminder is not None)
             else:
                 _check('convertLegacy' not in params, 'invalid_fields')
+                value = prepare(old, data, self.policy)
+            if details is not None:
+                value = with_details(value, details, self.snapshot['categories'])
+            value = with_reminder(value, reminder, self.policy)
+            if old and (old.timing != value.timing or old.rule != value.rule):
+                _check(key not in self.snapshot['ledger'].get('snoozes', {}) and
+                       not (key in self.plans and self.plans[key].base_key), 'snooze_review_required')
             if checking:
                 from .time_editor import preview
-                return dict(cursor=cursor, **preview(self.records, old, params['draft'], self.policy,
+                return dict(cursor=cursor, **preview(self.records, old, data, self.policy,
                                                      self.zone_id, candidate=value))
-            if not saving:
-                return dict(cursor=cursor, eventId=key, draft=draft(old))
-            if not legacy:
-                value = prepare(old, params['draft'], self.policy)
             key = value.fields['id']
             _check(old is not None or key not in self.records, 'identity_conflict')
             result = self._commit('apply_changes', params['operation'], cursor, {key:value},
+                                  reminder_edit=reminder is not None,
                                   convert_ids=[key] if legacy and value.timing is not None else [])
             return dict(result,eventId=key)
         if method == 'timeReceipt':

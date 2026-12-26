@@ -1,5 +1,6 @@
 """Explicit, single-event conversion in the isolated time owner."""
 from dataclasses import replace
+import json
 
 from calendar_core import Event
 from .reminders.reminder_engine import normalize_config, _plan_for_event
@@ -11,9 +12,10 @@ from .time_contract import Moment, _check, decode_timing
 
 def legacy_draft(old, policy, zone):
     event = Event.from_dict(old.fields.copy())
-    _check(not event.skip_non_working_days, 'workday_edit_required')
     first, last = policy.event_start_date(event), policy.event_end_date(event)
     place = dict(kind='date', startDate=first.isoformat(), endDate=last.isoformat())
+    if event.skip_non_working_days:
+        place = dict(kind='date', startDate=event.due_date.isoformat(), workdayCount=event.duration_days)
     deadline = dict(mode='none')
     clock = event.due_at.time().isoformat(timespec='minutes')
     if policy.event_has_deadline(event):
@@ -21,8 +23,8 @@ def legacy_draft(old, policy, zone):
         if event.has_time:
             deadline.update(time=clock, zone=zone)
     elif event.has_time:
-        at = dict(local=first.isoformat()+'T'+clock, zone=zone)
-        if first == last:
+        at = dict(local=place['startDate']+'T'+clock, zone=zone)
+        if first == last and not event.skip_non_working_days:
             place = dict(kind='point', at=at)
         else:
             place['startAt'] = at
@@ -62,17 +64,21 @@ def _rule(old, policy, zone, config, timing):
     return rule
 
 
-def prepare_legacy(old, data, policy, zone, config, *, convert):
+def prepare_legacy(old, data, policy, zone, config, *, convert, replace_rule=False):
     from .time_editor import prepare
     previous = legacy_draft(old, policy, zone)
     _check('priority' in data, 'invalid_fields')
-    candidate = prepare(None, data, policy)
-    if dict(previous, title=data['title']) == data:
+    # A workday series with a legacy wall clock can be renamed and annotated
+    # without forcing it through a different placement. Compare types too.
+    title = data['title']
+    _check(type(title) is str and title.strip() and len(title)<=500 and '\0' not in title, 'invalid_title')
+    if not replace_rule and json.dumps(dict(previous, title=title),sort_keys=True)==json.dumps(data,sort_keys=True):
         return replace(old, fields=dict(old.fields, title=data['title']))
+    candidate = prepare(None, data, policy)
     _check(convert is True, 'explicit_conversion_required')
     _check(not old.fields['snooze_until'], 'snooze_review_required')
     timing = decode_timing(candidate.timing, is_workday=policy.is_workday)
-    rule = _rule(old, policy, zone, config, timing)
+    rule = None if replace_rule else _rule(old, policy, zone, config, timing)
     fields = {k:old.fields[k] for k in COMMON}
     fields.update(title=data['title'], event_type=data['priority'])
     return Aggregate(fields, candidate.timing, rule)
