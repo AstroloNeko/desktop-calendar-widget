@@ -1,5 +1,6 @@
 """Exercise the isolated desktop owner, including durable proof and undo."""
 import unittest
+from contextlib import closing
 from dataclasses import replace
 
 import test_time_runtime as fixture
@@ -56,6 +57,40 @@ class EditorTests(unittest.TestCase):
             self.assertEqual(rt.records['old'], renamed)
             self.assertEqual(rt.reminder_tick(first.instant), ())
             self.assertEqual(len(self.sent), 1)
+
+    def test_legacy_metadata_survives_editor_conversion_history_and_restart(self):
+        manager = fixture.StorageLifecycle(self.root, isolated=True)
+        with manager.lease():
+            store = fixture.Store(self.root/manager._read()['database'])
+            with closing(store.repository):
+                category = store.create_category('Synthetic', '#123456')
+                original = replace(store.event_by_id('old'), category_id=category.id,
+                                   color_mode='inherit', color=category.color, notes='A\nB · 备注')
+                store.upsert(original)
+                store.upsert(replace(original, id='skip', skip_non_working_days=True))
+        with self.runtime() as rt:
+            cursor = rt.request('subscribe', {})['cursor']
+            before = rt.records['old']
+            skipped = rt.records['skip']
+            with self.assertRaisesRegex(ValueError,'workday_edit_required'):
+                rt.request('timeEditorRead', dict(cursor=cursor,eventId='skip'))
+            draft = rt.request('timeEditorRead', dict(cursor=cursor,eventId='old'))['draft']
+            draft['estimateMinutes'] = 45
+            cursor = rt.request('timeEditorSave',dict(cursor=cursor,eventId='old',draft=draft,
+                                convertLegacy=True,operation='convert'))['cursor']
+            after = rt.records['old']
+            for k in ('id','category_id','color_mode','color','notes','created_at','done'):
+                self.assertEqual(after.fields[k],getattr(original,k))
+            self.assertIsNotNone(after.timing)
+            self.assertIsNotNone(after.rule)
+            cursor = rt.request('timeUndo',dict(cursor=cursor,target='convert',operation='undo'))['cursor']
+            self.assertEqual(rt.records['old'],before)
+            rt.request('timeRedo',dict(cursor=cursor,target='convert',operation='redo'))
+            self.assertEqual(rt.records['old'],after)
+            self.save(rt,dict(draft,title='renamed'),'rename','old')
+        with self.runtime() as reopened:
+            self.assertEqual(reopened.records['old'],replace(after,fields=dict(after.fields,title='renamed')))
+            self.assertEqual(reopened.records['skip'],skipped)
 
     def test_legacy_date_to_timed(self):
         from calendar_core import Event

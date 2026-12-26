@@ -88,9 +88,15 @@ def notice_payload(notice, binding, private):
         selected, brief_counts = legacy_brief_projection(selected, brief_counts)
     else:
         selected = () if private else notice.items[:50]
-        fallback = notice.summary(20)[:3800]
         if notice.kind in ("event","ddl") and len(notice.items) > 20:
-            fallback += f"\n共 {len(notice.items)} 项。知道了作用于本批仍有效的全部提醒。超过 20 项时请按编号引用或到桌面端稍后处理。"
+            fallback = replace(notice, items=notice.items[:20]).summary(20)[:3800]
+            fallback += f"\n共 {len(notice.items)} 项，其余请在桌面月历查看。"
+            if not notice.manual_test and "acknowledge" in binding.supported_actions:
+                fallback += "知道了作用于本批仍有效的全部提醒。"
+            if not notice.manual_test and "snooze_10m" in binding.supported_actions:
+                fallback += "如需稍后提醒，请按编号引用或到桌面端处理。"
+        else:
+            fallback = notice.summary(20)[:3800]
     context = {}
     if notice.kind == "brief" and binding.brief_context_version in (1, 2) and notice.brief_slot in BRIEF_SLOTS:
         context["slot"] = notice.brief_slot

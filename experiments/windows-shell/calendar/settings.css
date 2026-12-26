@@ -602,6 +602,10 @@ main.standalone-settings-host {
   max-width: 58%;
 }
 
+.settings-center .setting-row .setting-select.window-behavior {
+  min-width: min(100%, 15em);
+}
+
 .settings-center .setting-select-full {
   width: 100%;
 }
@@ -1244,6 +1248,11 @@ main.standalone-settings-host {
   background: var(--surface-card-hover);
 }
 
+.settings-center .reminder-table td:first-child {
+  min-width: 170px;
+  overflow-wrap: anywhere;
+}
+
 .settings-center .reminder-title {
   font-weight: 550;
   color: var(--text-primary);
@@ -1255,7 +1264,13 @@ main.standalone-settings-host {
   color: var(--text-muted);
 }
 
-.settings-center .reminder-when,
+.settings-center .reminder-when {
+  width: 1%;
+  white-space: normal;
+  word-break: keep-all;
+  color: var(--text-secondary);
+}
+
 .settings-center .reminder-chan {
   white-space: nowrap;
   color: var(--text-secondary);

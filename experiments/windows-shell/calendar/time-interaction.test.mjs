@@ -101,6 +101,21 @@ test('authoritative conflicts isolate exact blockId & occurrenceId and ignore in
     assert.equal((html.match(/data-conflict="true"/g) || []).length, 2)
     assert.match(html, /1 处时间冲突/)
 
+    // Only overlaps intersecting the displayed half-open day may contribute.
+    const overlap = baseData.conflicts[0]
+    for (const minutes of [1380, 1440, 1500]) {
+      const day = {...baseData.days[0], minutes}
+      const conflicts = [[-60, 0], [minutes, minutes + 20], [minutes - 1, minutes + 20]]
+        .map(([from,to]) => ({...overlap, start: at(from), end: at(to)}))
+      const render = (items, single) => renderToStaticMarkup(createElement(Grid, {
+        data: {...baseData, days: [day], conflicts: items}, date: day.date, today: day.date,
+        single, filters: null, focus: '', select: () => {},
+      }))
+      assert.doesNotMatch(render(conflicts.slice(0,2), true), /处时间冲突|data-conflict="true"/)
+      assert.match(render(conflicts, true), /1 处时间冲突/)
+      assert.match(render(conflicts, false), /3 处时间冲突/)
+    }
+
     // Incomplete range suppresses authoritative conflict indicators
     const incompleteHtml = renderToStaticMarkup(createElement(Grid, {
       data: {...baseData, incomplete: true}, date: '2027-01-06', today: '2027-01-06', single: true, filters: null, focus: '', select: () => {},

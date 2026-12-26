@@ -17,6 +17,8 @@ type GridData=RangeData & {conflicts?:ConflictItem[]|null}
 interface Props {
   date:string;today:string;single:boolean;filters:(string|null)[]|null;focus:string
   select:(date:string,single:boolean)=>void
+  inspect?:(day:string,entry:RangeData['events'][number],hint:string,edit:boolean)=>void
+  selected?:string
 }
 const style=(color:string)=>({'--slot':color} as CSSProperties)
 const hour=(n:number)=>String(n).padStart(2,'0')+':00'
@@ -38,7 +40,7 @@ function Now({origin,minutes}:{origin:string;minutes:number}){
   return minute>=0&&minute<minutes?<span className="tg-now" aria-label="当前时间" style={{top:minute+'px'}}/>:null
 }
 
-export function Grid({data,date,today,single,select,filters,focus,interactive,refreshing=false}:Props & {data:RangeData;interactive?:boolean;refreshing?:boolean}){
+export function Grid({data,date,today,single,select,filters,focus,inspect,selected,interactive,refreshing=false}:Props & {data:RangeData;interactive?:boolean;refreshing?:boolean}){
   const days=useMemo(()=>columns(data,filters,focus),[data,filters,focus])
   const visible=useMemo(()=>single?days.filter(d=>d.day.date===date):days,[single,days,date])
   const conflicts=useMemo(()=>{
@@ -50,19 +52,59 @@ export function Grid({data,date,today,single,select,filters,focus,interactive,re
       if(t.blockId)blocks.add(JSON.stringify([itemKey,t.blockId]))
       else anchors.add(itemKey)
     }
-    for(const c of raw){add(c.first);add(c.second)}
-    return {blocks,anchors,count:raw.length}
-  },[data])
+    // Use the owner's elapsed day length, including 23/25-hour DST days.
+    const day=visible[0]?.day
+    if(single&&!day)return {blocks,anchors,count:0}
+    const start=day?Date.parse(day.origin):0,end=start+(day?.minutes??0)*60000
+    let count=0
+    for(const c of raw){
+      if(single&&!(Date.parse(c.start)<end&&Date.parse(c.end)>start))continue
+      add(c.first);add(c.second);count++
+    }
+    return {blocks,anchors,count}
+  },[data,single,visible])
   const root=useRef<HTMLElement>(null)
   const viewport=useRef<HTMLDivElement>(null)
   const sheet=useRef<HTMLDivElement>(null)
   const railRef=useRef<HTMLDivElement>(null)
+  // Keep the drag handler's data-event whitelist exclusive to movable blocks.
+  function inspection(entry:RangeData['events'][number],hint:string,first:number,last=first){
+    const onInspect=inspect
+    if(!onInspect||refreshing)return {}
+    const visit=(edit:boolean,x?:number)=>{
+      let i=first
+      if(first!==last){
+        const days=sheet.current?.querySelectorAll<HTMLElement>('.tg-day')
+        for(let col=first;col<=last;col++){
+          if(x===undefined){
+            if(visible[col].day.date===date)i=col
+          }else{
+            const rect=days?.[col]?.getBoundingClientRect()
+            if(rect&&rect.left<=x&&x<rect.right){i=col;break}
+          }
+        }
+      }
+      onInspect(visible[i].day.date,entry,hint,edit&&!!interactive)
+    }
+    return {
+      role:'button',tabIndex:0,'data-inspect':entry.eventId,
+      'data-inspected':selected===entry.eventId||undefined,
+      onClick:(ev:React.MouseEvent)=>visit(ev.detail===2,ev.detail?ev.clientX:undefined),
+      onKeyDown:(ev:React.KeyboardEvent)=>{
+        if(ev.key!=='Enter'&&ev.key!==' ')return
+        ev.preventDefault();ev.stopPropagation()
+        if(!ev.repeat)visit(ev.key==='Enter')
+      },
+    }
+  }
   const [expanded,expand]=useState(false)
   const bars=useMemo(()=>banners(visible),[visible])
   const rail=Math.max(1,...bars.map(b=>b.row+1))
   const count=expanded?rail:Math.min(rail,3)
   const height=Math.max(60,...visible.map(d=>d.day.minutes))
-  const widths=visible.map(d=>Math.max(single?196:124,...d.cards.map(c=>c.lanes*72)))
+  // Leave room for seven ordinary columns between both sidebars. Dense
+  // overlaps still expand horizontally to keep usable drag targets.
+  const widths=visible.map(d=>Math.max(single?196:100,...d.cards.map(c=>c.lanes===2?132:c.lanes*72)))
   const dayTracks=widths.map(width=>'minmax('+width+'px,1fr)').join(' ')
   const tracks='54px '+dayTracks
   const morphAnchor=useRef<ColumnRect|null>(null)
@@ -204,13 +246,14 @@ export function Grid({data,date,today,single,select,filters,focus,interactive,re
           </button>
         })}
         <div className="tg-label" data-expanded={expanded?'true':undefined}>{rail>3?<button type="button" aria-expanded={expanded} onClick={()=>toggleRail(!expanded)}>
-          <span className="tg-rail-btn-label">{expanded?'收起':'全天 ↕'}</span><ChevronDownIcon size={11} className="tg-rail-chevron"/></button>:'全天'}</div>
+          <span className="tg-rail-btn-label">{expanded?'收起':'全天'}</span><ChevronDownIcon size={11} className="tg-rail-chevron"/></button>:'全天'}</div>
         <div ref={railRef} className="tg-rail" data-expanded={expanded?'true':undefined} style={{gridTemplateColumns:dayTracks,gridTemplateRows:'repeat('+count+',26px)'}}>
           {bars.filter(b=>b.row<count).map(({entry:e,deadline,first,last,row,busy})=>{
             const urgent=e.eventType==='urgent'
             const conflicted=busy&&conflicts.anchors.has(key(e))
             const hint=(urgent?'紧急 · ':'')+e.title+(busy?' · 全天忙碌':'')+(deadline>=0?' · '+visible[deadline].day.date+' 截止':'')+(conflicted?' · 存在时间冲突':'')
             return <div key={key(e)+':'+first} className="tg-chip" data-busy={busy} data-done={e.done}
+              {...inspection(e,hint,first,last)}
               data-urgent={urgent||undefined} data-ddl={deadline>=0||undefined} data-conflict={conflicted||undefined}
               data-span={first!==last?'multi':'single'}
               style={{...style(e.color),gridColumn:(first+1)+' / '+(last+2),gridRow:row+1}} title={hint} aria-label={hint}>
@@ -229,7 +272,7 @@ export function Grid({data,date,today,single,select,filters,focus,interactive,re
         </div>
         <div className="tg-axis" style={{height}}>{Array.from({length:Math.ceil(height/60)},(_,i)=>
           <span key={i} data-zero={i===0?'true':undefined} style={{top:i*60}}>{single?visible[0]?.day.ticks[i]:hour(i)}</span>)}</div>
-        {visible.map(({day,cards,rail})=>{
+        {visible.map(({day,cards,rail},index)=>{
           const dow=new Date(day.date).getUTCDay()
           const weekend=dow===0||dow===6
           return <div key={day.date} className="tg-track"
@@ -244,6 +287,7 @@ export function Grid({data,date,today,single,select,filters,focus,interactive,re
               const hint=(e.eventType==='urgent'?'紧急 · ':'')+c.label+' '+(c.kind==='ddl'?'截止 ':c.free?'空闲 ':'')+e.title+(conflicted?' · 存在时间冲突':'')
               const movable=interactive&&c.kind==='block'&&!e.occurrenceId&&!e.anchorKind&&e.blocks.length===1
               return <article data-event={movable?e.eventId:undefined} data-item={itemKey} tabIndex={movable?0:undefined} key={c.id} title={hint} aria-label={hint} data-kind={c.kind}
+                {...(!movable&&inspection(e,hint,index))}
                 data-done={e.done} data-free={c.free} data-short={c.bottom-c.start<62} data-tall={c.bottom-c.start>=42}
                 data-before={c.before||undefined} data-after={c.after||undefined}
                 data-urgent={e.eventType==='urgent'||undefined} data-conflict={conflicted||undefined} data-multi={c.lanes>1||undefined}

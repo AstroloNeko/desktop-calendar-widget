@@ -42,6 +42,8 @@ class ViewTests(unittest.TestCase):
             key, = created['ids']
             def command(group,text=''):
                 return rt.request('commandSearch',dict(group=group,text=text,page='0'))['rows']
+            for text in ('', '日周', '时间表', 'week', 'day'):
+                self.assertIn('week', [r['id'] for r in command('search',text) if r['kind']=='command'])
             self.assertIn(key,[r['id'] for r in command('search','Synthetic')])
             self.assertEqual(next(r['date'] for r in command('ddl') if r['id']==key),'2027-01-01')
             self.assertIsInstance(command('week'),list)

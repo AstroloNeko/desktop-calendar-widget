@@ -63,6 +63,7 @@ COMMANDS = (
     ("today", "跳转到今天", "今天 今日 today"),
     ("date", "跳转到指定日期", "日期 跳转 date goto"),
     ("ddl", "查看全部 DDL", "截止 deadline ddl"),
+    ("week", "打开日 / 周时间表", "日周 日视图 周视图 时间网格 week day"),
     ("flow", "打开月度排期", "月历 flow calendar"),
     ("timeline", "打开任务时间轴", "时间轴 timeline"),
     ("categories", "管理事项分类", "分类 category categories"),
@@ -101,7 +102,7 @@ class EventSearchIndex:
             ))
         return cls(tuple(documents))
 
-    def query(self, text: str, *, limit: int = 100) -> tuple[SearchResult, ...]:
+    def query(self, text: str, *, limit: int = 100, time_grid: bool = False) -> tuple[SearchResult, ...]:
         query = normalized(text)
         tokens = query.split()
         ranked = []
@@ -117,6 +118,8 @@ class EventSearchIndex:
         if target_date:
             commands.append(SearchResult("date", "goto", f"跳转到 {target_date:%Y-%m-%d}", "日期导航", target_date=target_date))
         for key, title, aliases in COMMANDS:
+            if key == "week" and not time_grid:
+                continue
             if not query or all(token in normalized(title + " " + aliases) for token in tokens):
                 commands.append(SearchResult("command", key, title, "快捷命令" if key != "date" else "输入 YYYY-MM-DD / YYYY/MM/DD / YYYY年M月D日"))
         # Event match relevance is not displaced by an alias that happens to

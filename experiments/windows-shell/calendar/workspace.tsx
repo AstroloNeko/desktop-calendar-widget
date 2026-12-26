@@ -76,6 +76,7 @@ export default function Workspace(){
   const [focus,locate]=useState('')
   const [response,setResponse]=useState<{key:string;mode:ViewMode;month:string;session:string;data:Schedule;tick:number}|null>(null)
   const [selected,select]=useState(''),[input,setInput]=useState('')
+  const [inspection,setInspection]=useState<{day:string;id:string;hint:string;cursor:Cursor;readOnly:boolean}>()
   const [width,setWidth]=useState(280),[opened,open]=useState(true)
   const [catOpen,setCatOpen]=useState(true)
   const [settingsOpen,setSettingsOpen]=useState(false)
@@ -182,7 +183,7 @@ export default function Workspace(){
     return ()=>{active=false}
   },[connected,view,view.pending,view.date,settings,mode,categoryKey,page,month,session,tick,queryKey,focus])
   const choose=useCallback((day:string)=>{
-    setDate(day);sessionStorage.setItem('global.date',day);select('');setInput('');msg('')
+    setDate(day);sessionStorage.setItem('global.date',day);select('');setInspection(undefined);setInput('');msg('')
   },[])
   const pick=useCallback((item:Item,day:string)=>{choose(day);select(item.id);open(true)},[choose])
   const inspectRow=useCallback((r:Row)=>select(r.id),[])
@@ -205,7 +206,7 @@ export default function Workspace(){
   const changeMode=(next:ViewMode)=>{
     if(mode===next||!m)return
     chosenModeSession.current=session
-    transition(next,()=>{setMode(next);setPage(0);select('');msg('')})
+    transition(next,()=>{setMode(next);setPage(0);select('');setInspection(undefined);msg('')})
     if(next!=='week'||owner)void api.setDisplay({mode:next,cursor:m.cursor}).catch(e=>msg(String(e)))
   }
   const saveSidebar=(size:number,show:boolean)=>{
@@ -257,6 +258,9 @@ export default function Workspace(){
   const item=schedule?.rows?.find(r=>r.id===selected) ||
     schedule?.weeks?.flatMap(w=>w.blocks).find(b=>b.item.id===selected)?.item
   const dayItem=rows.find(r=>r.id===selected)
+  const inspected=timeMode&&m&&inspection&&inspection.id===selected&&inspection.day===date&&
+    equal(inspection.cursor,m.cursor)?inspection:undefined
+  const category=dayItem&&'category' in dayItem?settings?.categories.find(c=>c.id===dayItem.category):undefined
   const startEdit=management.openRow
   const openSettings=useCallback(()=>{
     if(window.calendarSettings?.openWindow){
@@ -451,7 +455,7 @@ export default function Workspace(){
             activate={r=>{
               if(r.kind==='event'||r.kind==='date'){navigate(r.date);if(r.kind==='event'){select(r.id);locate(r.id);open(true);management.open('event',r.id)}}
               else if(r.id==='new'||r.id==='categories')management.open(r.id==='new'?'event':'categories')
-              else if(r.id==='flow'||r.id==='timeline')changeMode(r.id)
+              else if(r.id==='week'||r.id==='flow'||r.id==='timeline')changeMode(r.id)
               else if(r.id==='today')navigate(today())
             }}
             renderTrigger={openGroup=>(
@@ -543,7 +547,16 @@ export default function Workspace(){
       <div className="work-main">
         <section className="work-center" data-refreshing={scheduleRefreshing?'true':undefined} aria-busy={scheduleRefreshing||undefined}>
           {timeMode&&m&&<TimeGrid api={api} cursor={m.cursor} date={date} today={currentDay} single={single}
-            filters={filters} focus={focus} select={(day,only)=>{setSingle(only);if(day!==date)navigate(day)}}/>}
+            filters={filters} focus={focus} select={(day,only)=>{setSingle(only);if(day!==date)navigate(day)}}
+            selected={selected} inspect={(day,entry,hint,edit)=>{
+              const id=entry.occurrenceId?'':entry.eventId
+              const readOnly=!id||!owner||owner.readOnly||entry.blocks.length>1||
+                (!!entry.anchorKind&&entry.blocks.length>0)
+              if(day!==date)navigate(day)
+              select(id);open(true);showChat(false)
+              setInspection({day,id,hint,cursor:m.cursor,readOnly})
+              if(edit&&!readOnly&&canEdit)management.open('event',id)
+            }}/>}
           {!timeMode&&!viewSchedule&&<div className="work-loading"><p>{view.error||message||'正在读取排期…'}</p></div>}
           {flow?.weeks&&<Flow data={flow} month={viewMonth} today={currentDay} selected={viewSelected} date={viewDate}
             refreshing={scheduleRefreshing} choose={scheduleRefreshing?()=>{}:choose} pick={scheduleRefreshing?()=>{}:pick}/>}
@@ -625,13 +638,20 @@ export default function Workspace(){
                   </div>
                   {item.notes&&<p className="selected-notes">{item.notes}</p>}
                 </section>}
+                {!dayItem&&inspected&&<section className="selected-item" role="status">
+                  <h2>{inspected.hint}</h2>
+                  <p className="selected-dates">{date}{inspected.readOnly?' · 仅查看':''}</p>
+                </section>}
                 {!item&&dayItem&&<section className="selected-item" style={{'--item-color':dayItem.color} as CSSProperties}>
                   <div className="selected-head">
                     <h2>{dayItem.title}</h2>
-                    <button type="button" className="btn-edit-sm" onClick={()=>startEdit(dayItem)}><EditIcon size={12}/>编辑事项</button>
+                    {inspected?.readOnly||owner?.readOnly?<span className="meta-pill">仅查看</span>:
+                      <button type="button" className="btn-edit-sm" onClick={()=>startEdit(dayItem)}><EditIcon size={12}/>编辑事项</button>}
                   </div>
-                  <p className="selected-dates tabular-nums">{date}</p>
+                  <p className="selected-dates tabular-nums">{[date,dayItem.times?.[i]??dayItem.timeLabel,dayItem.progress?.[i]].filter(Boolean).join(' · ')}</p>
                   <div className="selected-pills">
+                    {category&&<span className="meta-pill">{category.name}</span>}
+                    {dayItem.kind==='urgent'&&<span className="kind-badge kind-urgent">紧急</span>}
                     <span className={'meta-pill'+(dayItem.done.includes(i)?' is-done':'')}>{dayItem.done.includes(i)?'已完成':'未完成'}</span>
                     {dayItem.span&&<span className="meta-pill">跨日事项</span>}
                     {dayItem.deadline===i&&<span className="kind-badge kind-ddl">DDL</span>}

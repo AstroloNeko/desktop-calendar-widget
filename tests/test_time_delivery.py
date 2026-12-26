@@ -514,6 +514,32 @@ class DeliveryTests(unittest.TestCase):
                 self.assertEqual(page["total"],2)
                 self.assertEqual({row["qq"] for row in page["rows"]},{"结果不确定"})
 
+    def test_brief_shortcuts_match_time_owner_for_both_protocols(self):
+        from dataclasses import replace
+        from desktop_calendar.reminders.qq_reminders import notice_payload
+        self.now = datetime(2027,1,1,0,tzinfo=timezone.utc)
+        manager = StartupOptions(self.root).manager()
+        with manager.lease():
+            store = fixture.Store(self.root/manager._read()["database"])
+            with closing(store.repository):
+                store.repository.write_reminder_preference("native_reminders",dict(
+                    enabled=True, private=False, brief=dict(enabled=True, qq=True, send_empty=True)))
+        qq = Mock(events=Queue())
+        actions = ("view_today", "view_week", "view_ddl")
+        original = VerifiedBinding(None,1,"https://example.invalid","fake","test",actions,2)
+        qq.binding.return_value = original
+        qq.proactive_capability.return_value = True
+        driver = self.channel(qq)
+        with self.open() as owner, driver.running(owner):
+            driver.tick()
+            notice, binding, private = qq.send.call_args.args
+            self.assertEqual(original.supported_actions, actions)
+            self.assertEqual(binding.scope, original.scope)
+            for version in (2, 1):
+                payload = notice_payload(notice, replace(binding, brief_context_version=version), private)
+                self.assertEqual([a["action"] for a in payload["actions"]], ["view_today"])
+                self.assertEqual(payload["notification_id"], notice.key)
+
     def test_private_brief_ack_and_qq_on_same_ledger(self):
         self.now = datetime(2027,1,1,0,tzinfo=timezone.utc)
         manager = StartupOptions(self.root).manager()

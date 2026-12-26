@@ -1,0 +1,473 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Desktop Calendar Proactive Brief Protocol v2 Extension (TE-CLOUD-3 Frozen Contract)",
+  "description": "Self-contained extension contract for `proactive_notifications.brief_context_version == 2` on top of proactive-notifications-v1. Preserves full v1 backward compatibility. Client Python (`TimeBrief` / `CalendarRuntime`) owns all schedule calculations, busy unions, conflicts, completion stats, and DDL tiers.",
+  "oneOf": [
+    { "$ref": "#/$defs/sessionBriefNegotiationRequestV2" },
+    { "$ref": "#/$defs/sessionBriefNegotiationResponseV2" },
+    { "$ref": "#/$defs/briefContextV2" },
+    { "$ref": "#/$defs/proactiveNotificationRequestBriefV2" },
+    { "$ref": "#/$defs/proactiveNotificationResponse" }
+  ],
+  "$defs": {
+    "hex64": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "isoDate": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "isoDateTimeWithOffset": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "accountId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[^\\s]+$"
+    },
+    "briefSlot": {
+      "type": "string",
+      "enum": ["morning", "evening"]
+    },
+    "availabilityState": {
+      "type": "string",
+      "enum": ["free", "busy", "tentative", "out_of_office", "working_elsewhere", "unknown"]
+    },
+    "crossMidnightKind": {
+      "type": "string",
+      "enum": ["from_yesterday", "to_tomorrow", "multi_day"]
+    },
+    "sessionBriefNegotiationRequestV2": {
+      "type": "object",
+      "description": "Explicit negotiation fields sent by v0.18+ clients on POST /api/notifications/session. Keeping brief_context_version=1 ensures v1 fallback on un-upgraded servers while supported_brief_context_versions=[1, 2] opts into v2 when enabled.",
+      "additionalProperties": false,
+      "properties": {
+        "interaction_schema_version": { "type": "integer", "enum": [0, 1, 2] },
+        "capabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "business_receipt",
+              "action",
+              "reference",
+              "quick_query",
+              "proactive_action",
+              "reminder_quick_query",
+              "reminder_receipt"
+            ]
+          }
+        },
+        "client_version": { "type": "string", "maxLength": 64 },
+        "brief_context_version": {
+          "type": "integer",
+          "enum": [1, 2]
+        },
+        "supported_brief_context_versions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "enum": [1, 2]
+          }
+        }
+      }
+    },
+    "sessionBriefNegotiationResponseV2": {
+      "type": "object",
+      "description": "Proactive session block returned inside POST /api/notifications/session response when brief_context_version is negotiated.",
+      "additionalProperties": false,
+      "required": ["proactive_notifications"],
+      "properties": {
+        "proactive_notifications": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "protocol_version", "endpoint", "supported_actions"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "protocol_version": { "type": "integer", "const": 1 },
+            "endpoint": { "type": "string", "const": "/api/notifications/proactive" },
+            "supported_actions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "acknowledge",
+                  "view_items",
+                  "snooze_10m",
+                  "view_today",
+                  "view_week",
+                  "view_ddl"
+                ]
+              }
+            },
+            "brief_context_version": {
+              "type": "integer",
+              "enum": [1, 2]
+            }
+          },
+          "if": {
+            "required": ["enabled"],
+            "properties": { "enabled": { "const": false } }
+          },
+          "then": {
+            "not": { "required": ["brief_context_version"] }
+          }
+        }
+      }
+    },
+    "headlineMetaV2": {
+      "type": "object",
+      "description": "Client-computed summary counters and incomplete-series warning. Forbidden when private=true.",
+      "required": ["incomplete"],
+      "additionalProperties": false,
+      "properties": {
+        "incomplete": { "type": "boolean" },
+        "incomplete_notice": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "today_total": { "type": ["integer", "null"], "minimum": 0, "maximum": 5000 },
+        "timed_unique_count": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "busy_minutes": { "type": ["integer", "null"], "minimum": 0, "maximum": 2880 },
+        "busy_label": { "type": "string", "maxLength": 32 },
+        "today_ddl_count": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "overdue_ddl_count": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "upcoming_ddl_count": { "type": "integer", "minimum": 0, "maximum": 500 }
+      },
+      "if": {
+        "required": ["incomplete"],
+        "properties": { "incomplete": { "const": false } }
+      },
+      "then": {
+        "not": { "required": ["incomplete_notice"] }
+      }
+    },
+    "briefCompletionV2": {
+      "type": "object",
+      "description": "Authoritative client completion counts and rounded percentage for complete non-private evening briefs only. Cloud enforces remaining == total - completed without recalculation.",
+      "required": ["total", "completed", "remaining", "percent"],
+      "additionalProperties": false,
+      "properties": {
+        "total": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "completed": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "remaining": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "percent": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 }
+      },
+      "if": {
+        "required": ["total"],
+        "properties": { "total": { "const": 0 } }
+      },
+      "then": {
+        "properties": { "percent": { "const": null } }
+      },
+      "else": {
+        "properties": { "percent": { "type": "integer", "minimum": 0, "maximum": 100 } }
+      }
+    },
+    "richBriefEntry": {
+      "type": "object",
+      "description": "Pre-formatted display entry emitted by client TimeBrief preserving exact start/end clock, cross-midnight context, availability, multi-day span progress, and overdue state.",
+      "required": ["title", "time_label"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "time_label": { "type": "string", "maxLength": 48 },
+        "detail": { "type": "string", "maxLength": 80 },
+        "availability": { "$ref": "#/$defs/availabilityState" },
+        "cross_midnight": { "$ref": "#/$defs/crossMidnightKind" },
+        "overdue": { "type": "boolean" },
+        "past_deadline": { "type": "boolean" },
+        "urgent": { "type": "boolean" }
+      }
+    },
+    "briefSectionsV2": {
+      "type": "object",
+      "description": "Per-section curated items capped on wire (<=10 per section, <=30 combined) while exact pre-quota totals reside in section_totals.",
+      "additionalProperties": false,
+      "properties": {
+        "overdue_deadlines": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/richBriefEntry" }
+        },
+        "today_deadlines": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/richBriefEntry" }
+        },
+        "timed": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/richBriefEntry" }
+        },
+        "all_day": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/richBriefEntry" }
+        },
+        "todos": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/richBriefEntry" }
+        },
+        "unfinished": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/richBriefEntry" }
+        },
+        "upcoming_deadlines": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/richBriefEntry" }
+        }
+      }
+    },
+    "briefSectionTotalsV2": {
+      "type": "object",
+      "description": "Pre-quota item totals per display section supplied by client TimeBrief (sections.timed counts time blocks; headline_meta.timed_unique_count gives distinct events).",
+      "additionalProperties": false,
+      "properties": {
+        "overdue_deadlines": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "today_deadlines": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "timed": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "all_day": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "todos": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "unfinished": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "upcoming_deadlines": { "type": "integer", "minimum": 0, "maximum": 500 }
+      }
+    },
+    "conflictItemV2": {
+      "type": "object",
+      "required": ["window", "summary"],
+      "additionalProperties": false,
+      "properties": {
+        "window": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "same_item": { "type": "boolean" }
+      }
+    },
+    "conflictsSummaryV2": {
+      "type": "object",
+      "required": ["total", "items"],
+      "additionalProperties": false,
+      "properties": {
+        "total": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "items": {
+          "type": "array",
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/conflictItemV2" }
+        }
+      }
+    },
+    "tomorrowPreviewV2": {
+      "type": "object",
+      "description": "Evening-only next-day preview block enabling useful evening briefs even when today has zero remaining items.",
+      "required": ["total", "items"],
+      "additionalProperties": false,
+      "properties": {
+        "date": { "$ref": "#/$defs/isoDate" },
+        "total": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "conflict_count": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "items": {
+          "type": "array",
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/richBriefEntry" }
+        }
+      }
+    },
+    "briefContextV2": {
+      "type": "object",
+      "required": ["version", "slot"],
+      "additionalProperties": false,
+      "properties": {
+        "version": { "type": "integer", "const": 2 },
+        "slot": { "$ref": "#/$defs/briefSlot" },
+        "date": { "$ref": "#/$defs/isoDate" },
+        "headline_meta": { "$ref": "#/$defs/headlineMetaV2" },
+        "completion": { "$ref": "#/$defs/briefCompletionV2" },
+        "sections": { "$ref": "#/$defs/briefSectionsV2" },
+        "section_totals": { "$ref": "#/$defs/briefSectionTotalsV2" },
+        "conflicts": { "$ref": "#/$defs/conflictsSummaryV2" },
+        "tomorrow": { "$ref": "#/$defs/tomorrowPreviewV2" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["slot"],
+            "properties": { "slot": { "not": { "const": "evening" } } }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                { "required": ["completion"] },
+                { "required": ["tomorrow"] }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["headline_meta"],
+            "properties": {
+              "headline_meta": {
+                "required": ["incomplete"],
+                "properties": { "incomplete": { "const": true } }
+              }
+            }
+          },
+          "then": {
+            "not": { "required": ["completion"] }
+          }
+        }
+      ]
+    },
+    "proactiveBriefActionDecl": {
+      "type": "object",
+      "required": ["action", "target"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": ["view_today", "view_week", "view_ddl"]
+        },
+        "target": { "$ref": "#/$defs/hex64" }
+      }
+    },
+    "proactiveNotificationRequestBriefV2": {
+      "type": "object",
+      "description": "Full POST /api/notifications/proactive wire payload carrying brief_context version 2 (only after session negotiates brief_context_version == 2).",
+      "required": [
+        "protocol_version",
+        "notification_id",
+        "type",
+        "account_id",
+        "channel",
+        "triggered_at",
+        "expires_at",
+        "private",
+        "count",
+        "brief_context",
+        "items",
+        "fallback_text",
+        "actions"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": { "type": "integer", "const": 1 },
+        "notification_id": { "$ref": "#/$defs/hex64" },
+        "type": { "type": "string", "const": "brief" },
+        "account_id": { "$ref": "#/$defs/accountId" },
+        "channel": { "type": "string", "const": "qq" },
+        "triggered_at": { "$ref": "#/$defs/isoDateTimeWithOffset" },
+        "expires_at": { "$ref": "#/$defs/isoDateTimeWithOffset" },
+        "private": { "type": "boolean" },
+        "count": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "brief_counts": {
+          "type": "object",
+          "required": ["timed", "untimed", "unfinished", "upcoming", "overdue"],
+          "additionalProperties": false,
+          "properties": {
+            "timed": { "type": "integer", "minimum": 0, "maximum": 500 },
+            "untimed": { "type": "integer", "minimum": 0, "maximum": 500 },
+            "unfinished": { "type": "integer", "minimum": 0, "maximum": 500 },
+            "upcoming": { "type": "integer", "minimum": 0, "maximum": 500 },
+            "overdue": { "type": "integer", "minimum": 0, "maximum": 500 }
+          }
+        },
+        "brief_context": { "$ref": "#/$defs/briefContextV2" },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": ["index", "title"],
+            "additionalProperties": false,
+            "properties": {
+              "index": { "type": "integer", "minimum": 1, "maximum": 50 },
+              "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "group": { "type": "string", "enum": ["timed", "untimed", "unfinished", "upcoming", "overdue"] },
+              "date": { "$ref": "#/$defs/isoDate" },
+              "time": { "type": "string", "pattern": "^(|[0-9]{2}:[0-9]{2})$" }
+            }
+          }
+        },
+        "fallback_text": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "is_test": { "type": "boolean" },
+        "attempt": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "actions": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/proactiveBriefActionDecl" }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["private"],
+            "properties": { "private": { "const": true } }
+          },
+          "then": {
+            "properties": {
+              "items": { "maxItems": 0 },
+              "actions": { "maxItems": 0 },
+              "brief_context": {
+                "not": {
+                  "anyOf": [
+                    { "required": ["headline_meta"] },
+                    { "required": ["completion"] },
+                    { "required": ["sections"] },
+                    { "required": ["section_totals"] },
+                    { "required": ["conflicts"] },
+                    { "required": ["tomorrow"] }
+                  ]
+                }
+              }
+            },
+            "not": { "required": ["brief_counts"] }
+          }
+        },
+        {
+          "if": {
+            "required": ["is_test"],
+            "properties": { "is_test": { "const": true } }
+          },
+          "then": {
+            "properties": {
+              "actions": { "maxItems": 0 }
+            }
+          }
+        }
+      ]
+    },
+    "proactiveNotificationResponse": {
+      "type": "object",
+      "required": ["notification_id", "account_id", "channel", "status", "outcome"],
+      "additionalProperties": false,
+      "properties": {
+        "notification_id": { "$ref": "#/$defs/hex64" },
+        "account_id": { "$ref": "#/$defs/accountId" },
+        "channel": { "type": "string", "const": "qq" },
+        "status": { "type": "string", "enum": ["sent", "failed", "unknown"] },
+        "outcome": { "type": "string", "enum": ["sent", "failed", "unknown", "expired", "user_opt_out", "rate_limited"] },
+        "attempt": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "duplicate": { "type": "boolean" },
+        "retryable": { "type": "boolean" },
+        "reason_code": { "type": ["string", "null"], "maxLength": 64 },
+        "delivery_mode": { "type": ["string", "null"], "maxLength": 32 },
+        "render_mode": { "type": ["string", "null"], "maxLength": 32 },
+        "qq_msg_id": { "type": ["string", "null"], "maxLength": 128 },
+        "ref_idx": { "type": ["string", "null"], "maxLength": 128 },
+        "qq_errcode": { "type": ["integer", "null"] },
+        "retry_after_seconds": { "type": ["integer", "null"], "minimum": 1 },
+        "error": { "type": ["string", "null"], "maxLength": 128 }
+      }
+    }
+  }
+}

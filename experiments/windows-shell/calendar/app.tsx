@@ -229,7 +229,7 @@ function App(){
     if(r.kind==='event'||r.kind==='date'){go(r.date);if(r.kind==='event')management.open('event',r.id)}
     else if(r.id==='new'||r.id==='categories')management.open(r.id==='new'?'event':'categories')
     else if(r.id==='today')go(now)
-    else if((r.id==='flow'||r.id==='timeline')&&m){
+    else if((r.id==='week'||r.id==='flow'||r.id==='timeline')&&m){
       const api=window.bridge as import('./workspace-model').WorkspaceAPI
       void api.setDisplay({mode:r.id,cursor:m.cursor}).then(()=>window.compactShell?.act('switch')).catch(e=>msg(String(e)))
     }

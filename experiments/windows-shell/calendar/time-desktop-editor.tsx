@@ -20,12 +20,20 @@ export default function TimeDialog({request,close,initial}:{request:Request;clos
   const eventId=id==='new'?null:id
   const zone=timeSession(cursor)?.zone??Intl.DateTimeFormat().resolvedOptions().timeZone
   const [data,set]=useState<{draft:Draft;legacy?:boolean}|null>(null)
-  const [failed,fail]=useState(false)
+  const [readError,fail]=useState('')
   const [message,report]=useState('')
   const locked=useRef(false)
+  const [writing,setWriting]=useState(false)
+  function writePending(value:boolean){
+    locked.current=value
+    setWriting(value)
+  }
+  function dismiss(){
+    if(!locked.current)close()
+  }
   async function remove(){
-    if(!eventId||!request.deleting||locked.current)return
-    locked.current=true
+    if(!eventId||!request.deleting||locked.current||message)return
+    writePending(true)
     const operation=crypto.randomUUID()
     report('正在核对…')
     try{
@@ -35,6 +43,7 @@ export default function TimeDialog({request,close,initial}:{request:Request;clos
          c.seq===cursor.seq+1&&c.revision.generation===cursor.revision.generation+1&&
          c.revision.generation===result.committedRevision){close();return}
     }catch{/* Never replay a deletion with an uncertain outcome. */}
+    writePending(false)
     report('请核对删除结果，勿重复提交。操作号 '+operation)
   }
   useEffect(()=>{
@@ -51,7 +60,14 @@ export default function TimeDialog({request,close,initial}:{request:Request;clos
     else window.timeDesktop.read({cursor,eventId}).then(value=>{
       if(value.eventId!==eventId||!equal(value.cursor,cursor))throw Error('stale_cursor')
       if(active)set(value)
-    }).catch(()=>{if(active)fail(true)})
+    }).catch(error=>{
+      if(!active)return
+      const code=error instanceof Error?error.message:''
+      if(code==='workday_edit_required')fail('此事项会跳过非工作日，当前编辑器暂不支持修改。原安排已保留。')
+      else if(code==='unsupported_placement'||code==='series_read_only')
+        fail('当前编辑器暂不支持修改这类安排。可在日周时间表中查看详情。')
+      else fail('无法读取事项，请刷新后重试。')
+    })
     return ()=>{
       active=false
       node.close()
@@ -60,15 +76,33 @@ export default function TimeDialog({request,close,initial}:{request:Request;clos
     }
   },[cursor,eventId,day,endDay,initial])
   const compact=!data||Boolean(request.deleting)
+  // A disabled submit button can lose focus. Repeated native close requests
+  // may be non-cancelable, so suspend them for the entire write and readback.
   return <dialog className="te-desktop-dialog" ref={dialog} data-compact={compact?'true':undefined}
-    data-deleting={request.deleting?'true':undefined} onCancel={e=>e.preventDefault()}>
+    closedby={writing?'none':'closerequest'}
+    data-deleting={request.deleting?'true':undefined}
+    onKeyDown={e=>{
+      if(e.key!=='Escape'||e.nativeEvent.isComposing||e.defaultPrevented)return
+      e.preventDefault()
+      e.stopPropagation()
+      dismiss()
+    }}
+    onCancel={e=>{e.preventDefault();dismiss()}}
+    onClose={e=>{
+      const node=e.currentTarget
+      if(dialog.current!==node||node.open)return
+      // The browser can close a modal independently of React. A pending
+      // transaction must stay visible until its result can be checked.
+      if(locked.current)node.showModal()
+      else close()
+    }}>
     {data&&request.deleting?<div className="te-editor">
       <header className="te-header">
         <div className="te-title-wrap">
           <span className="te-title-icon te-title-icon-danger" aria-hidden="true"><TrashIcon size={14}/></span>
           <h2>删除整个事项「{data.draft.title}」？</h2>
         </div>
-        <button type="button" className="te-close-btn" aria-label="关闭" title="关闭" onClick={close}>
+        <button type="button" className="te-close-btn" aria-label="关闭" title="关闭" disabled={writing} onClick={dismiss}>
           <CloseIcon size={13}/>
         </button>
       </header>
@@ -79,11 +113,11 @@ export default function TimeDialog({request,close,initial}:{request:Request;clos
         </div>
       </div>
       <footer className="te-footer">
-        <button type="button" className="te-btn-secondary" onClick={close}>关闭</button>
+        <button type="button" className="te-btn-secondary" disabled={writing} onClick={dismiss}>关闭</button>
         <button type="button" className="te-btn-danger" disabled={!!message} onClick={()=>void remove()}>确认删除</button>
       </footer>
     </div>:data?<TimeEditor api={window.timeDesktop} cursor={cursor} eventId={eventId} initial={data.draft}
-      zone={zone} legacy={data.legacy} close={close} saved={close}/>:
+      zone={zone} legacy={data.legacy} close={dismiss} saved={close} onSaving={writePending}/>:
       <div className="te-editor">
         <header className="te-header">
           <div className="te-title-wrap">
@@ -95,8 +129,8 @@ export default function TimeDialog({request,close,initial}:{request:Request;clos
           </button>
         </header>
         <div className="te-state-body">
-          {failed
-            ? <p className="te-alert" role="alert"><AlertTriangleIcon size={14} className="te-banner-icon"/><span>无法读取事项，请刷新后重试。</span></p>
+          {readError
+            ? <p className="te-alert" role="alert"><AlertTriangleIcon size={14} className="te-banner-icon"/><span>{readError}</span></p>
             : <p className="te-loading-text">正在读取…</p>}
         </div>
         <footer className="te-footer">

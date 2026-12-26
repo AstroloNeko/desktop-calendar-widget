@@ -17,8 +17,8 @@ function occurrence(value:string):{fold?:0|1}{
   return value===''?{}:{fold:value==='1'?1:0}
 }
 type Props={api:EditorAPI;cursor:Cursor;eventId:string|null;initial:Draft;zone:string;legacy?:boolean
-  close:()=>void;saved:(cursor:Cursor,eventId:string,operation:string|null)=>void}
-export function TimeEditor({api,cursor,eventId,initial,zone,legacy=false,close,saved}:Props){
+  close:()=>void;saved:(cursor:Cursor,eventId:string,operation:string|null)=>void;onSaving?:(value:boolean)=>void}
+export function TimeEditor({api,cursor,eventId,initial,zone,legacy=false,close,saved,onSaving}:Props){
   const [title,name]=useState(initial.title)
   const [priority,setPriority]=useState(initial.priority)
   const p=initial.placement
@@ -82,16 +82,23 @@ export function TimeEditor({api,cursor,eventId,initial,zone,legacy=false,close,s
   async function save(){
     if(sending.current||locked)return
     sending.current=true
+    onSaving?.(true)
     pending(true)
     report('')
     const draft=values()
     const operation=crypto.randomUUID()
     const reply=await submit(api,cursor,eventId,draft,operation,convert)
+    onSaving?.(false)
     if(reply.result){saved(reply.result.cursor,reply.result.eventId,reply.result.cursor.seq===cursor.seq?null:operation);return}
     report(reply.message);lock(reply.locked);pending(false);sending.current=false
   }
   return <form className="te-editor" onSubmit={e=>{e.preventDefault();void save()}}
-    onKeyDown={e=>{if(e.key==='Escape'&&!busy)close()}}>
+    onKeyDown={e=>{
+      if(e.key!=='Escape'||e.nativeEvent.isComposing)return
+      e.preventDefault()
+      e.stopPropagation()
+      if(!sending.current)close()
+    }}>
     <header className="te-header">
       <div className="te-title-wrap">
         <span className="te-title-icon" aria-hidden="true"><ClockIcon size={14}/></span>

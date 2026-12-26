@@ -273,7 +273,7 @@ class DesktopViews:
             if group=='search':
                 index = owner.views.search_index(owner.snapshot,cursor,owner.zone_id)
                 start = page*20
-                found = index.query(p['text'].strip(),limit=start+21)
+                found = index.query(p['text'].strip(),limit=start+21,time_grid=True)
                 return dict(cursor=cursor,more=len(found)>start+20,rows=[
                     dict(id=r.key,title=r.title,kind=r.kind,
                          date=str(r.document.start if r.document else r.target_date or ''))

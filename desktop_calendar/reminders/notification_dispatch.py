@@ -1,6 +1,7 @@
 """Durable business batches. Calendar data and state stay owned by the desktop thread."""
 from collections import defaultdict
 from contextlib import ExitStack
+from dataclasses import replace
 from datetime import datetime, timedelta
 import heapq
 
@@ -441,6 +442,11 @@ class DeliveryQueue:
                 if channel == "windows":
                     self.send_windows(notice, members)
                 else:
+                    if self.brief_only:
+                        # The time owner supports /today, but not /week or /ddl.
+                        # Narrow the queued binding so v1 fallback keeps the same limit.
+                        binding = replace(binding, supported_actions=tuple(
+                            action for action in binding.supported_actions if action == "view_today"))
                     self.qq.send(notice, binding, config["private"])
             except Exception:
                 try:

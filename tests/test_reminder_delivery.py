@@ -414,6 +414,24 @@ class ReminderDeliveryTests(unittest.TestCase):
         self.assertNotIn("sensitive", json.dumps(payload))
         self.assertNotIn("secret-id", json.dumps(payload))
 
+    def test_large_batch_fallback_only_mentions_enabled_actions(self):
+        items = tuple({"title": f"item-{i:02d}"} for i in range(25))
+        for kind in ("event", "ddl"):
+            notice = Notice("b" * 64, kind, self.now, self.now + timedelta(hours=2), items)
+            for actions in ((), ("acknowledge",), ("acknowledge", "view_items", "snooze_10m")):
+                with self.subTest(kind=kind, actions=actions):
+                    binding = replace(self.binding, supported_actions=actions)
+                    wire = notice_payload(notice, binding, False)
+                    text = wire["fallback_text"]
+                    self.assertEqual(len(wire["items"]), 25)
+                    self.assertEqual(text.count("共 25 项"), 1)
+                    self.assertIn("桌面月历", text)
+                    self.assertIn("item-19", text)
+                    self.assertNotIn("item-20", text)
+                    self.assertEqual("知道了" in text, "acknowledge" in actions)
+                    self.assertEqual("按编号引用" in text, "snooze_10m" in actions)
+                    self.assertNotIn("item-", notice_payload(notice, binding, True)["fallback_text"])
+
     def test_proactive_brief_preserves_ddl_beyond_first_fifty_and_hides_private_counts(self):
         totals = {"timed": 54, "untimed": 5, "unfinished": 4, "upcoming": 6, "overdue": 4}
         quotas = {"timed": 5, "untimed": 3, "unfinished": 3, "upcoming": 4, "overdue": 3}

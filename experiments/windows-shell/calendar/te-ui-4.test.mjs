@@ -751,6 +751,133 @@ async function getBundle() {
   return cachedBundle
 }
 
+test('Time grid inspection, dialog dismissal and pending writes stay independent', async t => {
+  const {html, chunks, extraCss} = await getBundle()
+  const {send, evaluate, waitFor, pageErrors} = await openChrome(t, html, chunks, extraCss)
+  const key = async (name, code) => {
+    for (const type of ['keyDown','keyUp']) {
+      await send('Input.dispatchKeyEvent', {type, key:name, code:name, windowsVirtualKeyCode:code})
+    }
+  }
+  const esc = () => key('Escape', 27)
+  const dialog = 'dialog.te-desktop-dialog'
+  const mounted = '!!document.querySelector("'+dialog+'")'
+  const opened = '!!document.querySelector("'+dialog+'[open]")'
+  const click = selector => evaluate('document.querySelector('+JSON.stringify(selector)+').click(); true')
+  const chip = '.tg-chip[data-inspect="all-0"]'
+  await evaluate(`(() => {
+    const fixture=window.__te4, range=fixture.makeRangeData.bind(fixture)
+    fixture.makeMonthRows=days=>[{
+      id:'all-0',title:'全天任务 1',kind:'urgent',category:'cat-1',color:'#467CD9',rank:1,order:0,
+      days:[days.indexOf('2026-12-28')],done:[],span:false,deadline:-1,timeLabel:'全天',
+    }]
+    fixture.makeRangeData=(...args)=>{
+      const data=range(...args),first=data.days[0], base=data.events[0], slice=first.slices[0]
+      const ref=(eventId,occurrenceId=null)=>({eventId,occurrenceId})
+      const point=ref('point'),ddl=ref('deadline'),multi=ref('multi'),repeat=ref('repeat','one')
+      const at={instant:slice.start,clock:'09:00'}
+      data.events.push({...base,...point,title:'单点',blocks:[],anchorKind:'point'},
+        {...base,...ddl,title:'交稿',blocks:[],anchorKind:'date',deadline:at},
+        {...base,...multi,title:'分段',blocks:[...base.blocks,...data.events[1].blocks]},
+        {...base,...repeat,title:'循环实例'})
+      first.points.push({...point,at})
+      first.deadlines.push(ddl)
+      first.slices.push({...slice,...multi},{...slice,...repeat})
+      return data
+    }
+    fixture.triggerChanged()
+  })()`)
+  assert.ok(await waitFor('!!document.querySelector(".tg-card[data-inspect=repeat]")'))
+  assert.ok(await waitFor('!!document.querySelector(\''+chip+'\')'))
+  for (const id of ['point','deadline','multi','repeat']) {
+    const selector='.tg-card[data-inspect='+id+']'
+    assert.ok(await evaluate('document.querySelector("'+selector+'").matches(\'[tabindex="0"]:not([data-event])\')'))
+    await evaluate('document.querySelector("'+selector+'").focus(); true')
+    await key('Enter',13)
+    if(id==='point'||id==='deadline'){
+      assert.ok(await waitFor(opened))
+      await esc()
+      assert.ok(await waitFor('!'+mounted))
+    }else{
+      assert.ok(await waitFor('document.querySelector(".selected-item")?.innerText.includes("仅查看")'))
+      assert.equal(await evaluate(mounted),false)
+    }
+  }
+  await click(chip)
+  assert.ok(await waitFor('document.querySelector(".selected-item")?.textContent.includes("全天任务 1")'))
+  assert.match(await evaluate('document.querySelector(".selected-item").textContent'), /科研.*紧急/)
+  assert.equal(await evaluate(mounted), false)
+  await evaluate('document.querySelector(\''+chip+'\').focus(); true')
+  await key('Enter', 13)
+  assert.ok(await waitFor(opened+' && !!document.querySelector(".te-input-title")'))
+  await esc()
+  assert.ok(await waitFor('!'+mounted))
+  assert.equal(await evaluate('window.__te4.calls.grid'), 0)
+
+  const del = '.work-side .agenda-list .icon-act.danger'
+  await click(del)
+  assert.ok(await waitFor('!!document.querySelector("dialog[open] .te-btn-danger")'))
+  await esc()
+  assert.ok(await waitFor('!'+mounted))
+  await esc()
+  assert.equal(await evaluate(mounted), false)
+  assert.equal(await evaluate('window.__te4.calls.remove'), 0)
+  await click(del)
+  assert.ok(await waitFor(opened))
+  await evaluate('document.querySelector("dialog[open]").close(); true')
+  assert.ok(await waitFor('!'+mounted))
+
+  await evaluate(`window.__read=window.timeDesktop.read
+    window.timeDesktop.read=()=>new Promise(resolve=>window.__finishRead=resolve); true`)
+  await click(del)
+  assert.ok(await waitFor('!!document.querySelector(".te-loading-text")'))
+  await esc()
+  assert.ok(await waitFor('!'+mounted))
+  await evaluate(`window.__finishRead(null); window.timeDesktop.read=async()=>{throw Error('unavailable')}; true`)
+  await click(del)
+  assert.ok(await waitFor('!!document.querySelector("dialog[open] .te-alert")'))
+  assert.match(await evaluate('document.querySelector(".te-alert").innerText'), /刷新后重试/)
+  await esc()
+  assert.ok(await waitFor('!'+mounted))
+  await evaluate("window.timeDesktop.read=async()=>{throw Error('workday_edit_required')}; true")
+  await click('.work-side .agenda-list .icon-act:not(.danger)')
+  assert.ok(await waitFor('document.querySelector("dialog[open] .te-alert")?.textContent.includes("跳过非工作日")'))
+  await esc()
+  assert.ok(await waitFor('!'+mounted))
+
+  await evaluate(`window.timeDesktop.read=window.__read
+    window.timeDesktop.remove=()=>{window.__te4.calls.remove++;return new Promise(resolve=>window.__finishRemove=resolve)}
+    window.timeDesktop.save=()=>{window.__te4.calls.save++;return new Promise(resolve=>window.__finishSave=resolve)}
+    true`)
+  for(const [op, button, finish] of [['remove','.te-btn-danger','__finishRemove'], ['save','.te-btn-primary','__finishSave']]){
+    await click(op==='remove'?del:'.work-side .agenda-list .icon-act:not(.danger)')
+    assert.ok(await waitFor('!!document.querySelector("dialog[open] '+button+'")'))
+    await click('dialog[open] '+button)
+    assert.ok(await waitFor('!!window.'+finish))
+    // Disabling the submitting control may move focus outside the form.
+    // Reopening from "close" must not mask an intervening loss of modality.
+    await evaluate(`(() => {
+      const d=document.querySelector("dialog[open]")
+      document.activeElement.blur()
+      window.__openChanges=0
+      new MutationObserver(entries=>{window.__openChanges+=entries.length})
+        .observe(d,{attributes:true,attributeFilter:['open']})
+      return true
+    })()`)
+    await esc()
+    await esc()
+    assert.equal(await evaluate(opened), true, op+' should stay open')
+    assert.equal(await evaluate('window.__openChanges'),0,op+' must never briefly close')
+    await click('dialog[open] '+button)
+    assert.equal(await evaluate('window.__te4.calls.'+op), 1)
+    await evaluate('window.'+finish+'(null); true')
+    assert.ok(await waitFor('!!document.querySelector("dialog[open] .te-close-btn:not(:disabled)")'))
+    await esc()
+    assert.ok(await waitFor('!'+mounted))
+  }
+  assert.deepEqual(pageErrors, [])
+})
+
 test('TE-UI-4 Part 1: interactive continuity stress, retained frame guard, drag cancel, focus restore & out-of-order async', async t => {
   const {html, chunks, extraCss} = await getBundle()
   const {send, evaluate, waitFor, pageErrors} = await openChrome(t, html, chunks, extraCss)

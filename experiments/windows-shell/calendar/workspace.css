@@ -2095,13 +2095,13 @@
     display: none;
   }
 
-  .workspace .btn-primary span,
-  .workspace .hdr-btn span {
+  .workspace > .work-header .btn-primary span,
+  .workspace > .work-header .hdr-btn span {
     display: none;
   }
 
-  .workspace .btn-primary,
-  .workspace .hdr-btn {
+  .workspace > .work-header .btn-primary,
+  .workspace > .work-header .hdr-btn {
     width: 28px;
     padding: 0;
     justify-content: center;

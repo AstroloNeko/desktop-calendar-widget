@@ -225,20 +225,20 @@ function WindowControls(){
     </label>}
     {state&&<>
       <label className="setting-row"><span className="setting-label">Compact 窗口行为</span>
-        <select className="setting-select" disabled={busy} value={state.behavior}
+        <select className="setting-select window-behavior" disabled={busy} value={state.behavior}
           onChange={e=>change('behavior',e.target.value)}>
           <option value="desktop">桌面挂件（失焦归位）</option>
           <option value="normal">普通窗口</option>
           <option value="edge">边缘面板（上、左、右）</option>
         </select>
       </label>
-      {state.behavior==='edge'&&<span>拖到屏幕上沿或左右边缘停靠。置顶时暂停隐藏，可从托盘找回。</span>}
+      {state.behavior==='edge'&&<span className="bento-desc">拖到屏幕上沿或左右边缘停靠。置顶时暂停隐藏，可从托盘找回。</span>}
       <label className="setting-check"><input type="checkbox" disabled={busy} checked={state.locked}
         onChange={e=>change('lock',e.target.checked)}/>锁定 Compact 位置</label>
     </>}
-    {(failed||state?.startup===null)&&<div role="alert">
+    {(failed||state?.startup===null)&&<div role="alert" className="material-status-note" data-state="fallback">
       {state?.startup===null?'无法核验自启脚本，请检查安装位置和启动目录。':'窗口设置未能完成。'}
-      <button type="button" disabled={busy} onClick={()=>change('read')}>重新读取</button>
+      <button type="button" className="btn-secondary btn-xs" disabled={busy} onClick={()=>change('read')}>重新读取</button>
     </div>}
   </div>
 }
@@ -494,6 +494,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const v=state
   const brief=v?.reminders.brief
   const reminderRows=rows?.rows??[]
+  const pageLabel=rows&&rows.total>reminderRows.length?'本页':''
   const snoozedCount=reminderRows.filter(r=>r.snoozed).length
   const attentionCount=reminderRows.filter(r=>!r.snoozed&&isAttentionStatus(r.status)).length
   const upcomingCount=Math.max(0,reminderRows.length-snoozedCount-attentionCount)
@@ -1257,15 +1258,15 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                         <div className="metric-strip">
                           <div className="metric-tile" data-tone={attentionCount>0?'danger':'neutral'}>
                             <strong className="tabular-nums">{attentionCount}</strong>
-                            <span>需要处理</span>
+                            <span>{pageLabel}需要处理</span>
                           </div>
                           <div className="metric-tile" data-tone={snoozedCount>0?'warn':'neutral'}>
                             <strong className="tabular-nums">{snoozedCount}</strong>
-                            <span>已稍后提醒</span>
+                            <span>{pageLabel}已稍后提醒</span>
                           </div>
                           <div className="metric-tile" data-tone="accent">
                             <strong className="tabular-nums">{upcomingCount}</strong>
-                            <span>{timeLab?'本页其他计划':'即将提醒'}</span>
+                            <span>{pageLabel}{timeLab?'其他计划':'即将提醒'}</span>
                           </div>
                         </div>
 
@@ -1294,7 +1295,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                                         {r.status}
                                       </span>
                                     </td>
-                                    <td className="tabular-nums reminder-when">{r.when.replace('T',' ')}</td>
+                                    <td className="tabular-nums reminder-when" title={r.when}>{r.when.replace('T',' ')}</td>
                                     <td className="reminder-chan">{r.windows}</td>
                                     <td className="reminder-chan">{r.qq}</td>
                                     <td>
