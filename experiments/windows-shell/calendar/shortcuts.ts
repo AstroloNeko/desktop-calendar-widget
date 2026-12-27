@@ -11,10 +11,12 @@ export function useCalendarKeys(prefs:Appearance|undefined,selected:string,go:(d
     function press(event:KeyboardEvent){
       const {prefs,selected,go,move,primary,history}=state.current
       if(!prefs||event.isComposing||event.metaKey)return
-      if(!event.ctrlKey&&!event.altKey&&!event.shiftKey&&event.key==='Enter'&&event.target instanceof Element&&event.target.closest('button,summary,a'))return
+      const target=event.target instanceof Element?event.target:null
+      // Focused time blocks own Enter and vertical adjustments, including Shift/Alt resize.
+      if(!event.ctrlKey&&target?.matches('.tg-card[data-event]')&&['Enter','ArrowUp','ArrowDown'].includes(event.key))return
+      if(!event.ctrlKey&&!event.altKey&&!event.shiftKey&&event.key==='Enter'&&target?.closest('button,summary,a,.time-grid [data-inspect]'))return
       const combo=[event.ctrlKey?'Ctrl':'',event.altKey?'Alt':'',event.shiftKey?'Shift':'',keys[event.key]||event.key.toUpperCase()].filter(Boolean).join('+')
       const cmd=Object.keys(prefs.keyboard_hotkeys).find(k=>prefs.keyboard_hotkeys[k].split(', ').includes(combo))
-      const target=event.target instanceof Element?event.target:null
       if(!cmd||target?.closest('.agent-chat'))return
       const dialog=document.querySelector('dialog[open]')
       if(dialog){

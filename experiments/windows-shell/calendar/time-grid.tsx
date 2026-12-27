@@ -129,7 +129,16 @@ export function Grid({data,date,today,single,select,filters,focus,inspect,select
   }
   useLayoutEffect(()=>{
     const host=viewport.current
-    if(!host)return
+    const strip=railRef.current
+    if(!host||!strip)return
+    // Keep the visible start of multi-day labels clear of the frozen axis.
+    // The rail has independent vertical scrolling, so CSS sticky cannot follow the outer scroller.
+    let pan=-1
+    const align=()=>{
+      if(host.scrollLeft===pan)return
+      pan=host.scrollLeft
+      strip.style.setProperty('--tg-pan',pan+'px')
+    }
     let lastWidth=host.clientWidth
     const center=()=>{
       const head=host.querySelector<HTMLElement>('[aria-current="date"]')
@@ -141,6 +150,8 @@ export function Grid({data,date,today,single,select,filters,focus,inspect,select
         : Math.max(0,head.offsetLeft-axis+(head.offsetWidth-avail)/2)
     }
     center()
+    align()
+    host.addEventListener('scroll',align,{passive:true})
     const resize=new ResizeObserver(()=>{
       const nextWidth=host.clientWidth
       if(nextWidth===lastWidth)return
@@ -148,7 +159,7 @@ export function Grid({data,date,today,single,select,filters,focus,inspect,select
       center()
     })
     resize.observe(host)
-    return ()=>resize.disconnect()
+    return ()=>{resize.disconnect();host.removeEventListener('scroll',align)}
   },[single,date,data.days[0]?.date,tracks])
   useLayoutEffect(()=>{
     const host=viewport.current
@@ -256,7 +267,8 @@ export function Grid({data,date,today,single,select,filters,focus,inspect,select
               {...inspection(e,hint,first,last)}
               data-urgent={urgent||undefined} data-ddl={deadline>=0||undefined} data-conflict={conflicted||undefined}
               data-span={first!==last?'multi':'single'}
-              style={{...style(e.color),gridColumn:(first+1)+' / '+(last+2),gridRow:row+1}} title={hint} aria-label={hint}>
+              style={{...style(e.color),gridColumn:(first+1)+' / '+(last+2),gridRow:row+1,
+                '--tg-start':first!==last?widths.slice(0,first).reduce((a,b)=>a+b,0)+'px':undefined} as CSSProperties} title={hint} aria-label={hint}>
               {e.done&&<CheckIcon size={11} className="tg-done-icon"/>}
               {urgent&&<span className="tg-urgent" aria-label="紧急">!</span>}
               <span className="tg-name">{e.floatingTime&&visible.some((d,i)=>i>=first&&i<=last&&d.day.date===e.floatingDate)?e.floatingTime+' ':''}{e.title}</span>

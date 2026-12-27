@@ -68,7 +68,7 @@ const state = window.__te4 = {
     show_holidays: true,
     window_mode: 'global',
     global_pinned: false,
-    keyboard_hotkeys: {},
+    keyboard_hotkeys: {primary:'Enter',up_week:'Up',down_week:'Down'},
     global_view_hotkey: '',
     assistant_hotkey: '',
   },
@@ -783,6 +783,7 @@ test('Time grid inspection, dialog dismissal and pending writes stay independent
       first.points.push({...point,at})
       first.deadlines.push(ddl)
       first.slices.push({...slice,...multi},{...slice,...repeat})
+      for(const day of data.days.slice(1,4))day.anchors.push(ref('all-0'))
       return data
     }
     fixture.triggerChanged()
@@ -810,9 +811,27 @@ test('Time grid inspection, dialog dismissal and pending writes stay independent
   await evaluate('document.querySelector(\''+chip+'\').focus(); true')
   await key('Enter', 13)
   assert.ok(await waitFor(opened+' && !!document.querySelector(".te-input-title")'))
+  assert.equal(await evaluate('document.querySelector(".te-input-title").value'), '读取事项 all-0')
   await esc()
   assert.ok(await waitFor('!'+mounted))
   assert.equal(await evaluate('window.__te4.calls.grid'), 0)
+
+  const timed = '.tg-card[data-event="ev-a"]'
+  for (const [name, code] of [['Enter',13], ['ArrowDown',40], ['ArrowUp',38]]) {
+    await evaluate('document.querySelector(\''+timed+'\').focus(); true')
+    await key(name,code)
+    assert.ok(await waitFor('document.querySelector(".te-input-title")?.value==="日程 ev-a"'), name)
+    await esc()
+    assert.ok(await waitFor('!'+mounted))
+  }
+  assert.equal(await evaluate('window.__te4.calls.save'),0)
+  assert.equal(await evaluate('window.__te4.calls.grid'),3)
+  await send('Emulation.setDeviceMetricsOverride',{width:960,height:720,deviceScaleFactor:1,mobile:false})
+  assert.ok(await waitFor('document.querySelector(".tg-scroll").scrollWidth > document.querySelector(".tg-scroll").clientWidth + 65'))
+  await evaluate('document.querySelector(".tg-scroll").scrollLeft=65;true')
+  assert.ok(await waitFor(`document.querySelector('.tg-scroll').scrollLeft >= 64 &&
+    document.querySelector('${chip} .tg-name').getBoundingClientRect().left >= document.querySelector('.tg-label').getBoundingClientRect().right`))
+  await send('Emulation.setDeviceMetricsOverride',{width:1280,height:820,deviceScaleFactor:1,mobile:false})
 
   const del = '.work-side .agenda-list .icon-act.danger'
   await click(del)
