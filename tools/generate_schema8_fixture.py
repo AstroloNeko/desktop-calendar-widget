@@ -56,7 +56,9 @@ print(json.dumps(dict(input=raw,document=dict(events=[asdict(e) for e in partial
 '''
 
 def generate(defaults=False, backup=False):
-    archive=subprocess.check_output(['git','archive','--format=zip',REV],cwd=ROOT)
+    # On Windows restoring a patched environment can drop empty variables
+    # from the native environment while os.environ still has their values.
+    archive=subprocess.check_output(['git','archive','--format=zip',REV],cwd=ROOT,env=os.environ.copy())
     with tempfile.TemporaryDirectory() as folder:
         root=Path(folder)
         with zipfile.ZipFile(io.BytesIO(archive)) as z:z.extractall(root)

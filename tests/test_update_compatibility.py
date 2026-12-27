@@ -134,7 +134,9 @@ class DataCompatibilityTests(unittest.TestCase):
         legacy.mkdir()
         files = ("calendar_core.py", "data_backup.py", "version.py", "ui_theme.py", "holiday_data.py")
         for name in files:
-            result = subprocess.run(["git", "show", f"v0.9.1:{name}"], cwd=repository, capture_output=True)
+            # Preserve empty Git configuration entries after Windows environment mocks.
+            result = subprocess.run(["git", "show", f"v0.9.1:{name}"], cwd=repository,
+                                    capture_output=True, env=os.environ.copy())
             if result.returncode:
                 self.skipTest("v0.9.1 tag sources unavailable; not claiming legacy execution")
             (legacy / name).write_bytes(result.stdout)
