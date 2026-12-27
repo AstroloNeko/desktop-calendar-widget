@@ -67,9 +67,22 @@ class HistoryTests(unittest.TestCase):
         self.assertFalse(imports & {"app", "tkinter", "calendar_core", "desktop_calendar.updates.update_manager"})
 
     def test_build_bundles_changelog_and_installed_version(self):
+        from desktop_calendar.updates.update_storage_guard import check_directory
+        from tools.write_storage_metadata import write
+
         script = (Path(__file__).resolve().parents[1]/"build_release.ps1").read_text(encoding="utf-8")
         self.assertIn('\'--add-data\',"$projectDir/CHANGELOG.md;."', script)
-        self.assertIn('"app-version.txt"', script)
+        self.assertIn("(Join-Path $projectDir 'tools/write_storage_metadata.py'), $appDir, $version", script)
+        with tempfile.TemporaryDirectory() as directory:
+            app = Path(directory)
+            (app / "DesktopCalendar.exe").touch()
+            runtime = app / "_internal" / "CalendarRuntime" / "CalendarRuntime.exe"
+            runtime.parent.mkdir(parents=True)
+            runtime.touch()
+            write(app, __version__)
+            self.assertEqual((app / "app-version.txt").read_text(encoding="ascii").strip(), __version__)
+            self.assertEqual(repair.installed_version(app), __version__)
+            self.assertEqual(check_directory(app, time_schema=True), __version__)
 
 
 class RepairNotesTests(unittest.TestCase):
