@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict')
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
-module.exports=async (windows,panel)=>{
+module.exports=async (windows,panel,upgrade=false)=>{
   const [global,compact]=windows.map(win=>s=>win.webContents.executeJavaScript(s))
   async function visible(text){
     for(let i=0;i<60;i++){
@@ -21,7 +21,26 @@ module.exports=async (windows,panel)=>{
     assert.equal(await run('typeof window.timeDesktop.grid'),run===global?'function':'undefined')
   }
   const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date())
-  const p={eventId:null,cursor:hello.cursor,operation:'te8-offscreen-create',draft:{
+  let initialCursor=hello.cursor
+  if(upgrade){
+    const lookup=JSON.stringify({cursor:initialCursor,eventId:'legacy-book'})
+    for(const read of [global,compact]){
+      const book=await read('window.timeDesktop.read('+lookup+')')
+      assert.equal(book.legacy,true)
+      assert.equal(book.draft.title,'图书馆还书')
+    }
+    const at=clock=>({local:day+'T'+clock,zone:hello.zone})
+    const entry={eventId:null,cursor:initialCursor,operation:'te8-first-after-upgrade',draft:{
+      title:'升级后首次安排',priority:'general',estimateMinutes:null,deadline:{mode:'linked_end',source:'blockEnd'},
+      placement:{kind:'timed',availability:'busy',start:at('10:00'),end:at('11:00')}}}
+    const created=await compact('window.timeDesktop.save('+JSON.stringify(entry)+')')
+    assert.equal(created.changed,true)
+    initialCursor=created.cursor
+    const reply=await global('window.timeDesktop.read('+JSON.stringify({cursor:initialCursor,eventId:created.eventId})+')')
+    assert.deepEqual(reply.draft,entry.draft)
+    console.log('TE8 upgrade, legacy read and first timed write in same desktop owner OK')
+  }
+  const p={eventId:null,cursor:initialCursor,operation:'te8-offscreen-create',draft:{
     title:'TE8验证',priority:'general',estimateMinutes:null,deadline:{mode:'none'},
     placement:{kind:'date',startDate:day,endDate:day}}}
   const saved=await global('window.timeDesktop.save('+JSON.stringify(p)+')')

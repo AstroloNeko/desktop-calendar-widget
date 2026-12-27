@@ -18,6 +18,11 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings, isola
       type:'warning',buttons:['退出','备份并升级到 SQLite'],defaultId:0,cancelId:0,
       message:'此版本需要先升级旧 JSON 档案',
       detail:`来源：${source}\n\n升级前将创建完整快照并保留原件。校验通过后只读写 SQLite，不再同步原 JSON。请勿用旧版直接打开升级后的档案。退出将取消本次升级。`
+    })===1,
+    confirmTimeUpgrade:(source,revision)=>require('electron').dialog.showMessageBoxSync({
+      type:'warning',buttons:['退出','备份并升级时间格式'],defaultId:0,cancelId:0,
+      message:'是否升级此 SQLite 档案以使用日周时间表？',
+      detail:`当前档案（修订 ${revision}）\n${source}\n\n先创建并验证完整快照，再在新文件中转换。原数据库会保留。升级后旧版无法直接打开新档案，待审批操作和撤销历史失效，外部工具需要重新配对。选择退出将保留当前档案。`
     })===1
   })
   const file = path.join(__dirname, 'bridge.html')
@@ -412,12 +417,14 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings, isola
     if(choice.canceled)return false
     const file=choice.filePaths[0]
     const review=await bridge.request('storageReview',{action,path:file})
-    if(!review || review.storage!=='SQLite' ||
+    if(!review || review.storage!=='SQLite' || (review.timeSchema!==undefined && review.timeSchema!==2) ||
        typeof review.profile!=='string' || !path.isAbsolute(review.profile) ||
-       typeof review.source!=='string' || !path.isAbsolute(review.source))throw new Error('无法核实数据来源或目标档案，请重新检查。')
+       typeof review.source!=='string' || !path.isAbsolute(review.source) ||
+       path.resolve(file)!==path.resolve(review.source))throw new Error('无法核实数据来源或目标档案，请重新检查。')
     const label={restore:'恢复备份',import:'导入旧 JSON'}[action]
     const effect=(action==='import'?'将旧 JSON 导入当前空 SQLite 档案。':'将用所选备份替换当前日历数据和快捷备忘录，旧备份可能不含备忘录。')+
-      '操作前将创建保护副本，历史提醒可能再次投递，原撤销历史及待确认的 AI 操作将失效。'
+      '操作前将创建保护副本，历史提醒可能再次投递，原撤销历史及待确认的 AI 操作将失效。'+
+      (review.timeSchema===2?'恢复后使用新的时间档案，原数据库保留，外部工具需要重新配对。':'')
     const confirm=await dialog.showMessageBox(owner,{type:'warning',buttons:['取消','继续'],defaultId:0,cancelId:0,
       message:`确认对当前${product?'正式':'实验'}档案执行“${label}”？`,
       detail:`目标档案（${review.storage}）：${review.profile}\n来源文件：${review.source}\n\n${effect}`})
@@ -425,8 +432,15 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings, isola
     maintaining=true
     try{return await bridge.request('storageApply')}
     catch(error){
-      await dialog.showMessageBox(owner,{type:'error',message:'档案操作未确认完成',detail:error.message})
-      throw error
+      const detail={
+        backup_changed_since_review:'所选文件已变动，未执行替换。请重新选择文件。',
+        profile_changed_since_review:'确认期间当前档案有新变动，未执行替换。请重新核对。',
+        delivery_review_required:'备份与当前提醒投递记录不一致，已停止恢复。请保留两个档案。',
+        time_receipt_conflict:'操作记录存在冲突，已停止恢复。请保留两个档案。',
+        execution_uncertain:'尚不能确认档案切换结果。请保留原件及快照，重新打开后核对，不要重复提交。'
+      }[error.message] ?? error.message
+      await dialog.showMessageBox(owner,{type:'error',message:'档案操作未确认完成',detail})
+      throw new Error(detail)
     }
     finally{
       preloadedAppearance = null

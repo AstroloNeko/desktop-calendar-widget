@@ -1,11 +1,14 @@
 """Strict Schema 2 backup validation without loading a v1 Store."""
 from contextlib import closing
+from dataclasses import dataclass
 import json
+from pathlib import Path
 import re
 import sqlite3
 
 from desktop_calendar import quick_memos
 from . import time_conversion as c, sqlite_schema_v2 as schema
+from .calendar_repository import SnapshotToken
 from .calendar_storage_lifecycle import digest, LifecycleError
 from .time_activation import _sealed
 from .time_records import Context
@@ -83,28 +86,90 @@ def _retain_evidence(db, live):
     c._require(db.execute(sql).fetchone()==live.execute(sql).fetchone(),'delivery_review_required')
 
 
-def restore_locked(manager,lease,backup,expected):
+@dataclass(frozen=True)
+class FileStamp:
+    device: int
+    file_id: int
+    sha256: str
+
+
+@dataclass(frozen=True)
+class Replacement:
+    """Private to the live owner. No serialized or renderer-supplied tickets."""
+    action: str
+    path: Path
+    source: FileStamp
+    target: FileStamp
+    revision: SnapshotToken
+
+    def check(self, path, active):
+        c._require(path == self.path and _stamp(path) == self.source,
+                   'backup_changed_since_review')
+        c._require(_active_stamp(active) == self.target, 'profile_changed_since_review')
+
+
+def _stamp(path):
+    c._require(path.is_absolute() and path.resolve() == path and _exists(path), 'invalid_backup_path')
+    info = path.stat()
+    c._require(info.st_nlink == 1, 'invalid_backup_path')
+    return FileStamp(info.st_dev, info.st_ino, digest(path))
+
+
+def _active_stamp(path):
+    # No writer or pending SQLite journal may be ignored when binding a review.
+    c._require(not any(_exists(path.with_name(path.name + suffix))
+                       for suffix in ('-wal', '-shm', '-journal')), 'time_restore_sidecar')
+    return _stamp(path)
+
+
+def review_replacement(action, path, active, revision):
+    from .calendar_sqlite_backup import read_container, LIMIT
+    from .calendar_migration_validation import validate_source, MAX_SOURCE_BYTES
+    c._require(action in ('import', 'restore'), 'invalid_storage_action')
+    size = MAX_SOURCE_BYTES if action == 'import' else LIMIT + 1024 * 1024
+    c._require(path.is_absolute() and _exists(path) and path.stat().st_size <= size,
+               'invalid_backup_path')
+    review = Replacement(action, path, _stamp(path), _active_stamp(active), revision)
+    if action == 'import':
+        c._require(validate_source(path).valid, 'invalid_source')
+    else:
+        read_container(path, allow_time=True, expected_sha256=review.source.sha256)
+    review.check(path, active)
+    return review
+
+
+def restore_locked(manager,lease,backup,expected, *, review=None):
     from uuid import uuid4
     from .calendar_sqlite_backup import read_container, _secret_keys
     from .calendar_storage_lifecycle import durable_new, inspect_database
-    from .calendar_disaster_recovery import candidate_from_backup
+    from .calendar_disaster_recovery import candidate_from_container
     from .upgrade_snapshot import create_snapshot
     from .time_activation import _scope, _integration, _finish, _check_auxiliary
     _scope(manager,lease)
     c._require(expected and digest(backup)==expected,'backup_changed_since_review')
     old = manager._read()
     original = time_source(manager,old)
-    manifest,data,_ = read_container(backup,allow_time=True)
+    if review is not None:
+        review.check(backup, original)
+    importing = review is not None and review.action == 'import'
+    if importing:
+        from .calendar_disaster_recovery import read_reviewed_json, candidate_from_legacy_json
+        data = read_reviewed_json(backup, expected)
+    else:
+        manifest,data,backend = read_container(backup,allow_time=True,expected_sha256=expected)
     epoch = uuid4().hex
     snap = create_snapshot(manager,lease,'before-time-restore')
     folder = manager.root/('time-stage-'+epoch)
     folder.mkdir()
     target = folder/'candidate.sqlite3'
-    if manifest['format_version']==3:
+    if not importing and manifest['format_version']==3:
         durable_new(target,data)
         c._require(inspect_time(target)==manifest['identity'],'backup_identity')
     else:
-        legacy,identity = candidate_from_backup(manager,backup,epoch)
+        if importing:
+            legacy,identity = candidate_from_legacy_json(manager,data,epoch)
+        else:
+            legacy,identity = candidate_from_container(manager,epoch,manifest,data,backend)
         inspect_database(legacy,validate_memos=True)
         with closing(c._open(legacy)) as src, closing(sqlite3.connect(target)) as db:
             c._check_layout(src,1)
@@ -131,6 +196,8 @@ def restore_locked(manager,lease,backup,expected):
         integration=_integration(manager.root,epoch)))
     c._require(digest(backup)==expected and time_source(manager,old)==original,'backup_changed_since_review')
     _check_auxiliary(manager.root,snap,retired=False)
+    if review is not None:
+        review.check(backup, original)
     manager._write(gate)
     return _finish(manager,lease,gate)
 

@@ -54,14 +54,20 @@ def prepare_product_storage(confirm):
     Consent applies to a validated file in this profile, never a path supplied
     by the UI. migrate() rechecks the identity and hash under its own lease.
     """
-    manager = StorageLifecycle(DATA_DIR, migration_authorized=True)
+    _review_json(StorageLifecycle(DATA_DIR, migration_authorized=True), confirm)
+
+
+def _review_json(manager, confirm):
+    """Return the state to recheck when the caller next acquires the lease."""
     with manager.lease():
         state = manager._read()
         if state['state'] != 'NOT_STARTED':
-            return  # Normal startup owns ACTIVE validation and crash recovery.
+            return state  # Normal startup owns ACTIVE validation and crash recovery.
+        if any(p.name.casefold().startswith('time-stage-') for p in manager.root.iterdir()):
+            raise LifecycleError('recovery_required')
         source, _ = manager.update_source()
         if source is None:
-            return
+            return state
         from desktop_calendar.storage.calendar_migration_validation import validate_source
         identity = source.stat()
         validation = validate_source(source)
@@ -69,22 +75,61 @@ def prepare_product_storage(confirm):
             raise LifecycleError('invalid_source')
         if confirm(source) is not True:
             raise LifecycleError('migration_cancelled')
-    manager.migrate(expected_source_hash=validation.source['sha256'], expected_identity=identity)
+    return manager.migrate(expected_source_hash=validation.source['sha256'], expected_identity=identity)
+
+
+def _time_start(manager, expected, confirm):
+    """Desktop-only admission. An existing database always needs its own review."""
+    state = manager._read()
+    if state != expected:
+        raise LifecycleError('source_changed')
+    if state['state'] == 'NOT_STARTED':
+        # Only an empty profile proven under this same lease is a new install.
+        fresh = manager._initialize_desktop()
+        return lambda source: (source.epoch == fresh['epoch'] and
+                               source.calendar_id == fresh['identity']['calendar_id'] and
+                               source.revision == fresh['identity']['revision'])
+    pending = state['state'] in ('STAGED','ACTIVATING')
+    # A v1 crash can leave ACTIVE durable just before removing the publication
+    # link. Never replay activation, re-retire journals or accept an extra link.
+    published = (state['state']=='ACTIVE' and state.get('operation')!='time_upgrade'
+                 and state.get('candidate') and manager._path(state['candidate']).exists())
+    if pending or published:
+        # Finish only the v1 lifecycle's own verified, already approved step.
+        manager.validate_desktop_state(state, sqlite=True)
+        if state.get('operation') in ('migration','import_json') and not state.get('upgrade_snapshot'):
+            raise LifecycleError('conversion_snapshot_required')
+        if state.get('operation') not in ('initialize','migration','import_json','restore','disaster_restore'):
+            raise LifecycleError('recovery_required')
+        if pending:
+            manager._select()
+        else:
+            manager._publication_link(state)
+            manager._verify_publication_source(state)
+            manager._verify_candidate(state, manager._path(state['database']))
+            manager._retire_publication_link(state)
+    return confirm
 
 
 @contextmanager
-def open_time_storage(options, confirm, *, series_reader=False):
-    """Pre-runtime entry for the Schema 2 repository. Never initialize an empty profile.
+def open_time_storage(options, confirm, *, series_reader=False, review_json=None):
+    """Open Schema 2 with one lease from time review through repository shutdown.
 
-    Production wiring stays disabled until backup, downgrade and Store consumers
-    are ready. Only the dedicated coordinator can finish an approved cutover.
+    A plain opener cannot initialize a profile or resume a cutover. The full
+    desktop sequence needs both review callbacks and remains isolated.
     """
     if options.isolated_directory is None:
         raise LifecycleError('time_activation_not_enabled')
     from desktop_calendar.storage.time_activation import prepare_locked
     from desktop_calendar.storage.time_repository import TimeRepository
     manager = options.manager()
+    if review_json is not None:
+        if not callable(review_json) or not callable(confirm):
+            raise LifecycleError('storage_review_required')
+        expected = _review_json(manager, review_json)
     with manager.lease() as lease:
+        if review_json is not None:
+            confirm = _time_start(manager, expected, confirm)
         # Opening an already activated synthetic session is not migration approval.
         # With no coordinator callback, even an interrupted upgrade stays gated.
         if confirm is not None:

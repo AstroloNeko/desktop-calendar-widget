@@ -66,6 +66,14 @@ def read_backup(path: Path) -> tuple[dict, bytes]:
         raise BackupError(f"无法读取备份：{exc}") from exc
 
 
+def read_backup_bytes(data: bytes) -> tuple[dict, bytes]:
+    """Use the same format-1 checks for an already verified archive in memory."""
+    from io import BytesIO
+    if len(data) > MAX_ARCHIVE_BYTES:
+        raise BackupError("备份文件过大。")
+    return _read_backup(BytesIO(data))
+
+
 def _read_backup(source) -> tuple[dict, bytes]:
     try:
         with zipfile.ZipFile(source) as package:

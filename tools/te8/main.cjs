@@ -3,15 +3,29 @@ const {spawn}=require('node:child_process')
 const path=require('node:path'),fs=require('node:fs'),os=require('node:os')
 const {pathToFileURL}=require('node:url')
 const shell=path.resolve(__dirname,'../../experiments/windows-shell')
-const smoke=process.argv.includes('--smoke')
+const upgrade=process.argv.includes('--upgrade-smoke')
+const smoke=upgrade||process.argv.includes('--smoke')
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'te8-shell-'))
 const html=path.resolve(__dirname,'../../build/te8/client/index.html')
 app.setPath('userData',root)
 app.setPath('sessionData',root)
 const {Bridge}=require(path.join(shell,'bridge'))
-const bridge=new Bridge(null,{launch:(exe,_,options)=>
-  spawn(exe,['-I','-B',path.resolve(__dirname,'../te6/session.py')],
-    {...options,env:{...options.env,APPDATA:root,LOCALAPPDATA:root}})})
+let reviewed=false
+const review=upgrade?{
+  product:true,
+  bundledBackend:process.env.SHELL_LAB_PYTHON||path.resolve(__dirname,'../../build/v011-rc-env/Scripts/python.exe'),
+  confirmTimeUpgrade(source,revision){
+    const dir=path.dirname(source)
+    if(app.isPackaged||reviewed||revision<=0||path.basename(dir)!=='synthetic'||
+      !path.basename(path.dirname(dir)).startsWith('calendar-editor-')||
+      path.dirname(path.dirname(dir))!==root)return false
+    reviewed=true
+    return true
+  }
+}:{}
+const bridge=new Bridge(null,{...review,launch:(exe,_,options)=>
+  spawn(exe,['-I','-B',path.resolve(__dirname,'../te6/session.py'),...(upgrade?['--upgrade-smoke']:[])],
+    {...options,env:{...options.env,APPDATA:root,LOCALAPPDATA:root,...(upgrade?{TMP:root,TEMP:root,TMPDIR:root}:{})}})})
 const methods=new Set(['connect','health','timeEditor','renderMonth','renderEvent','compactInfo','appearanceState','weatherState',
   'workspace','workspaceState','workspaceSearch','commandSearch','setSidebar','setDisplay','dayStatus','setDayStatus',
   'holidayLabels','settingsState','saveAppearance','saveReminders','briefPreview','reminderStatus','cancelSnooze','settingsWindow',
@@ -37,6 +51,7 @@ app.whenReady().then(async()=>{
   const panel=require(path.join(shell,'bridge-panel')).bridgePanel(root,null,false,null,{bridge,html,methods,offscreen:smoke})
   const hello=await bridge.start()
   if(hello.contract!==2||hello.readOnly!==false)throw Error('unexpected_owner')
+  if(upgrade&&!reviewed)throw Error('missing_upgrade_review')
   ipcMain.handle('lab-active',e=>owner(e).isVisible()||smoke)
   ipcMain.on('lab-action',(e,action)=>{
     const win=owner(e)
@@ -69,6 +84,6 @@ app.whenReady().then(async()=>{
     if(smoke)win.webContents.on('paint',()=>{})
   }
   await Promise.all(windows.map(w=>w.loadFile(html)))
-  if(smoke){await require('./smoke.cjs')(windows,panel);await stop(0)}
+  if(smoke){await require('./smoke.cjs')(windows,panel,upgrade);await stop(0)}
   else windows[0].show()
 }).catch(err=>{console.error(err);stop(1)})

@@ -2,7 +2,8 @@ const path=require('node:path')
 const {spawnSync}=require('node:child_process')
 const shell=path.resolve(__dirname,'../../experiments/windows-shell')
 const cwd=path.join(shell,'calendar')
-const smoke=process.argv.includes('--smoke')
+const upgrade=process.argv.includes('--upgrade-smoke')
+const smoke=upgrade||process.argv.includes('--smoke')
 function run(exe,args,windowsHide){
   const result=spawnSync(exe,args,{cwd,stdio:'inherit',windowsHide})
   if(result.error)console.error(result.error.message)
@@ -11,4 +12,4 @@ function run(exe,args,windowsHide){
 run(process.execPath,['node_modules/vite/bin/vite.js','build','--mode','product',
   '--outDir',path.resolve(__dirname,'../../build/te8/client')],true)
 run(require(path.join(shell,'node_modules/electron')),[path.join(__dirname,'main.cjs'),
-  ...(smoke?['--smoke']:[])],smoke)
+  ...(upgrade?['--upgrade-smoke']:smoke?['--smoke']:[])],smoke)

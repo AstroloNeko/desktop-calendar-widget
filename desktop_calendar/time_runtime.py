@@ -34,8 +34,10 @@ def _bounds(values, policy, zone):
 class TimeRuntime:
     @classmethod
     @contextmanager
-    def open(cls, options, confirm, **kwargs):
-        with open_time_storage(options, confirm, series_reader=True) as repo:
+    def open(cls, options, confirm, *, review_json=None, **kwargs):
+        if review_json is not None:
+            _zone(kwargs['zone'])  # Validate the host time zone before any profile change.
+        with open_time_storage(options, confirm, series_reader=True, review_json=review_json) as repo:
             owner = cls(repo, **kwargs)
             owner.isolated_root = options.isolated_directory
             try:

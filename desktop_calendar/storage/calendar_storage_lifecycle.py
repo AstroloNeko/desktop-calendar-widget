@@ -235,7 +235,7 @@ class StorageLifecycle:
             if digest(self._path(state['protection']))!=state['protection_hash']:
                 raise LifecycleError('restore_protection_changed')
 
-    def _finish(self,state):
+    def _verify_publication_source(self,state):
         self._verify_source(state)
         if 'upgrade_snapshot' in state:
             from desktop_calendar.storage.upgrade_snapshot import FOLDER, verify_snapshot
@@ -245,6 +245,44 @@ class StorageLifecycle:
                     raise LifecycleError('import_snapshot_mismatch')
             elif saved['purpose'] != 'migration' or saved['files']['profile/calendar_data.json']['sha256'] != state['source_hash']:
                 raise LifecycleError('migration_snapshot_mismatch')
+
+    def _publication_link(self, state):
+        """Only the v1 publication pair may share an inode. Never remove a replacement."""
+        from .upgrade_snapshot import _exists
+        token = state['epoch']
+        if (not re.fullmatch('[0-9a-f]{32}',token)
+                or state.get('candidate') != 'candidate-'+token+'.sqlite3'
+                or state.get('database') != 'calendar-'+token+'.sqlite3'):
+            raise LifecycleError('invalid_publication_names')
+        candidate = self._path(state['candidate'])
+        final = self._path(state['database'])
+        if not _exists(final):
+            raise LifecycleError('missing_publication_target')
+        if not _exists(candidate):
+            if final.stat().st_nlink != 1:
+                raise LifecycleError('ambiguous_publication_links')
+            return None
+        info = final.stat()
+        if info.st_nlink != 2 or not os.path.samestat(info,candidate.stat()):
+            raise LifecycleError('ambiguous_publication_links')
+        # A read-only WAL inspection may leave a zero-byte log and its shared
+        # index. Neither holds changes. Never unlink a name with pending pages.
+        for path in (candidate, final):
+            for suffix in ('-wal','-journal'):
+                sidecar = path.with_name(path.name+suffix)
+                if _exists(sidecar) and sidecar.stat().st_size:
+                    raise LifecycleError('publication_log_requires_review')
+        return candidate
+
+    def _retire_publication_link(self, state):
+        if state['state'] != 'ACTIVE' or self._read() != state:
+            raise LifecycleError('source_changed')
+        link = self._publication_link(state)
+        if link is not None:
+            link.unlink()
+
+    def _finish(self,state):
+        self._verify_publication_source(state)
         if state.get('operation') in ('restore','import_json','disaster_restore') and not state.get('journals_retired'):
             self.retire_journals()
             state = dict(state, journals_retired=True)
@@ -261,9 +299,9 @@ class StorageLifecycle:
             self._verify_candidate(state,final)
         if state['operation']=='initialize':
             self._verify_source(state)
+        self._publication_link(state)
         state=dict(state,state='ACTIVE');self._write(state)
-        # The final file is now the only live link. Candidate is no longer mutable.
-        candidate.unlink(missing_ok=True)
+        self._retire_publication_link(state)
         return state
 
     def migrate(self, *, expected_source_hash=None, expected_identity=None):

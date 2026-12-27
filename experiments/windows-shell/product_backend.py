@@ -10,39 +10,67 @@ from notification_backend import WindowsNotificationBackend
 from desktop_storage_startup import prepare_product_storage
 
 
+def _send(protocol, **message):
+    protocol.write(json.dumps(dict(jsonrpc='2.0', **message)).encode() + b'\n')
+    protocol.flush()
+
+
+def _review_json(source, protocol, path):
+    _send(protocol, method='storage.review', params={'source': str(path)})
+    return source.readline(32) == b'upgrade-sqlite\n'
+
+
+def _startup_error(protocol, exc):
+    code = getattr(exc, 'code', None)
+    if code not in ('migration_cancelled', 'directory_busy', 'invalid_source', 'source_changed',
+                    'conversion_changed', 'conversion_space', 'recovery_required', 'time_authority'):
+        code = 'storage_review_failed'
+    _send(protocol, id=0, error={'code': -32000, 'message': code})
+
+
 def prepare(source, protocol):
-    """One private startup exchange with Main. No renderer RPC or path input."""
-    def send(**message):
-        protocol.write(json.dumps(dict(jsonrpc='2.0', **message)).encode() + b'\n')
-        protocol.flush()
-
-    def confirm(path):
-        send(method='storage.review', params={'source': str(path)})
-        return source.readline(32) == b'upgrade-sqlite\n'
-
+    """Private JSON startup exchange with Main. No renderer RPC or path input."""
     try:
-        prepare_product_storage(confirm)
+        prepare_product_storage(lambda path: _review_json(source, protocol, path))
     except Exception as exc:
-        code = getattr(exc, 'code', None)
-        if code not in ('migration_cancelled', 'directory_busy', 'invalid_source', 'source_changed'):
-            code = 'storage_review_failed'
-        send(id=0, error={'code': -32000, 'message': code})
+        _startup_error(protocol, exc)
         return False
-    send(id=0, result=True)
+    _send(protocol, id=0, result=True)
     return True
 
 
 def serve_desktop(source, protocol, *, executable=None, isolated_directory=None, zone=None,
-                  time_delivery=None, time_protection=None, time_chat=None):
+                  time_delivery=None, time_protection=None, time_chat=None, review_upgrade=False):
     """Select the owner once, before reading any renderer requests."""
     frozen = getattr(sys, 'frozen', False)
     if isolated_directory is not None:
-        # Only an in-process source fixture can supply an already activated copy.
+        # Only in-process source fixtures may opt into upgrade review.
         if frozen or executable is not None or not zone:
             raise ValueError('isolated_copy_required')
-        return serve(isolated_directory, source, protocol, time_session=dict(confirm=None, zone=zone),
-                     time_delivery=time_delivery, time_protection=time_protection, time_chat=time_chat)
-    if (not frozen or executable is None or zone is not None or time_delivery is not None
+        def confirm(info):
+            _send(protocol, method='storage.timeReview', params=dict(source=str(info.path),
+                                                                    revision=info.revision))
+            return source.readline(32) == b'upgrade-time-v2\n'
+
+        admitted = False
+        def ready():
+            nonlocal admitted
+            admitted = True
+            _send(protocol, id=0, result=True)
+
+        session = dict(confirm=None, zone=zone)
+        if review_upgrade is True:
+            session.update(confirm=confirm, review_json=lambda path: _review_json(source, protocol, path))
+        try:
+            return serve(isolated_directory, source, protocol, time_session=session,
+                         time_delivery=time_delivery, time_protection=time_protection, time_chat=time_chat,
+                         on_ready=ready if review_upgrade is True else None)
+        except Exception as exc:
+            if admitted or review_upgrade is not True:
+                raise
+            _startup_error(protocol, exc)
+            return
+    if (not frozen or executable is None or zone is not None or time_delivery is not None or review_upgrade is not False
             or time_protection is not None or time_chat is not None):
         raise ValueError('invalid_desktop_startup')
     native = WindowsNotificationBackend(Path(sys._MEIPASS), DATA_FILE, executable=executable)

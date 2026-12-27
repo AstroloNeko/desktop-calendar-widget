@@ -76,6 +76,12 @@ if __name__ == '__main__':
                 friday = today + timedelta(days=4-today.weekday())
                 store.upsert(Event('legacy-book','图书馆还书',friday.isoformat()+'T00:00',
                                    has_time=False, color='#5282D2'))
+        if sys.argv[1:] == ['--upgrade-smoke']:
+            # Only the disposable v1 fixture above is eligible. The real desktop
+            # admission protocol must finish before either window can read it.
+            serve_desktop(sys.stdin.buffer, sys.stdout.buffer, isolated_directory=directory,
+                          zone='Asia/Shanghai', review_upgrade=True)
+            sys.exit(0)
         # Finish and release the synthetic writer before starting the interactive owner.
         with TimeRuntime.open(StartupOptions(directory), confirm=lambda _:True,
                               zone='Asia/Shanghai', notify=lambda *_:None) as runtime:

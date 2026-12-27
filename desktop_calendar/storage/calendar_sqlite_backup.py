@@ -2,6 +2,7 @@
 from contextlib import closing
 from datetime import datetime,timezone
 import hashlib
+from io import BytesIO
 import json
 from pathlib import Path
 import sqlite3
@@ -68,12 +69,22 @@ def create_sqlite_backup(path,destination,*,time_schema=False):
     return manifest
 
 
-def read_container(path,*,allow_time=False):
+def read_container(path,*,allow_time=False,expected_sha256=None):
     """Bounded allowlist reads; never extract paths from an untrusted ZIP."""
     path=Path(path)
     try:
-        if path.stat().st_size>LIMIT+1024*1024:raise LifecycleError('backup_too_large')
-        with zipfile.ZipFile(path) as archive:
+        limit = LIMIT + 1024*1024
+        if path.stat().st_size>limit:raise LifecycleError('backup_too_large')
+        source = path
+        if expected_sha256 is not None:
+            # Review and activation must decode exactly the approved bytes. A
+            # second open of the chosen filename is not a stable snapshot.
+            with path.open('rb') as stream:
+                raw = stream.read(limit+1)
+            if len(raw)>limit or hashlib.sha256(raw).hexdigest()!=expected_sha256:
+                raise LifecycleError('backup_changed_since_review')
+            source = BytesIO(raw)
+        with zipfile.ZipFile(source) as archive:
             members=archive.infolist();names=[m.filename for m in members]
             if len(names)!=2 or set(names) not in ({'manifest.json','calendar.sqlite3'},{'manifest.json','calendar_data.json'}):
                 raise LifecycleError('backup_members')
@@ -85,9 +96,9 @@ def read_container(path,*,allow_time=False):
             name=next(n for n in names if n!='manifest.json');data=archive.read(name)
         if name=='calendar_data.json':
             # Existing format-1 verification, followed later by strict B3a import.
-            from data_backup import read_backup
+            from data_backup import read_backup, read_backup_bytes
             from desktop_calendar.storage.calendar_migration_validation import validate_format1
-            manifest, data = read_backup(path)
+            manifest, data = read_backup(path) if expected_sha256 is None else read_backup_bytes(raw)
             if not validate_format1(data).valid:
                 raise LifecycleError('legacy_backup_invalid')
             return manifest, data, 'json'

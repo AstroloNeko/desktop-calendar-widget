@@ -8,9 +8,11 @@ const dir = process.env.RC_BRIDGE_TEST_DIR || __dirname
 const read = file => readFileSync(path.join(dir,file),'utf8')
 const diagnostics = ['disconnect','resources','day','month','edit','delete']
 
-for(const consent of [false,true]) test('product startup before hello, consent='+consent,async()=>{
+for(const scenario of ['json-allow','json-deny','time-allow','time-deny','both-allow','both-deny',
+                       'time-missing','time-repeat','time-invalid']) test('product startup before hello: '+scenario,async()=>{
   const {Bridge}=require(path.join(dir,'bridge.js'))
   const source=path.resolve('fixture','calendar_data.json')
+  const database=path.resolve('fixture','calendar-'+'1'.repeat(32)+'.sqlite3')
   const child=new EventEmitter(), frames=[]
   const reply=data=>child.stdout.emit('data',Buffer.from(JSON.stringify({jsonrpc:'2.0',...data})+'\n'))
   child.stdout=new EventEmitter()
@@ -27,20 +29,46 @@ for(const consent of [false,true]) test('product startup before hello, consent='
   })
   const client=new Bridge(null,{product:true,bundledBackend:'fixture',
     launch:(_file,args)=>{assert.deepEqual(args,['--desktop-stdio']);return child},
-    confirmUpgrade:path=>{assert.equal(path,source);return consent}})
+    confirmUpgrade:path=>{assert.equal(path,source);return scenario!=='json-deny'},
+    confirmTimeUpgrade:scenario==='time-missing'?undefined:(path,revision)=>{
+      assert.equal(path,database)
+      assert.equal(revision,17)
+      return !scenario.endsWith('-deny')
+    }})
   const start=client.start()
   assert.deepEqual(frames,[])
-  reply({method:'storage.review',params:{source}})
-  assert.deepEqual(frames,[consent?'upgrade-sqlite\n':'cancel\n'])
-  if(!consent){
+  const expected=[]
+  if(!scenario.startsWith('time-')){
+    reply({method:'storage.review',params:{source}})
+    expected.push(scenario==='json-deny'?'cancel\n':'upgrade-sqlite\n')
+  }
+  if(!scenario.startsWith('json-')){
+    const prompt={method:'storage.timeReview',params:{source:database,revision:17}}
+    if(scenario==='time-invalid'){
+      reply({...prompt,params:{source,revision:-1}})
+      await assert.rejects(start,/invalid_protocol/)
+      assert.deepEqual(frames,[])
+      return
+    }
+    reply(prompt)
+    expected.push(scenario.endsWith('-deny')||scenario==='time-missing'?'cancel\n':'upgrade-time-v2\n')
+    if(scenario==='time-repeat'){
+      reply(prompt)
+      await assert.rejects(start,/invalid_protocol/)
+      assert.deepEqual(frames,expected)
+      return
+    }
+  }
+  assert.deepEqual(frames,expected)
+  if(expected.at(-1)==='cancel\n'){
     reply({id:0,error:{message:'migration_cancelled'}})
     await assert.rejects(start,/migration_cancelled/)
-    assert.equal(frames.length,1)
+    assert.deepEqual(frames,expected)
   }else{
     assert.equal(client.storageReplacementChild,child)
     reply({id:0,result:true})
     await start
-    assert.deepEqual(frames.slice(1).map(line=>JSON.parse(line).method),['hello','subscribe'])
+    assert.deepEqual(frames.slice(expected.length).map(line=>JSON.parse(line).method),['hello','subscribe'])
     assert.equal(client.storageReplacementChild,null)
     await client.stop()
   }
@@ -284,7 +312,7 @@ test('file operations require native consent, reviewed identity and a single app
   const calls=[]
   const handlers=new Map()
   const profile=path.resolve('synthetic-profile'), source=path.resolve('backup.dcalbackup')
-  let cancel=true, answer=0, verified=true, fail=false
+  let cancel=true, answer=0, reviewedSource=source, failure='', timeSchema
   const owner={isDestroyed:()=>false,webContents:{
     mainFrame:{url:require('node:url').pathToFileURL(path.join(dir,'calendar','dist','index.html')).href},
     reload:()=>calls.push('reload')
@@ -292,8 +320,8 @@ test('file operations require native consent, reviewed identity and a single app
   class Bridge extends EventEmitter {
     async request(method,p){
       calls.push(method)
-      if(method==='storageReview')return {profile,source:verified?source:'',storage:'SQLite'}
-      if(method==='storageApply'&&fail)throw Error('unknown result')
+      if(method==='storageReview')return {profile,source:reviewedSource,storage:'SQLite',timeSchema}
+      if(method==='storageApply'&&failure)throw Error(failure)
       if(method==='backupTo')assert.equal(p.path,source)
       return true
     }
@@ -309,6 +337,7 @@ test('file operations require native consent, reviewed identity and a single app
         assert.equal(options.cancelId,0)
         assert.equal(options.defaultId,0)
         for(const text of [profile,source,'SQLite','保护副本','待确认'])assert.ok(options.detail.includes(text))
+        assert.equal(options.detail.includes('重新配对'),timeSchema===2)
       }
       return {response:answer}
     }
@@ -327,16 +356,22 @@ test('file operations require native consent, reviewed identity and a single app
   assert.deepEqual(calls.splice(0),['backupTo'])
   assert.equal(await invoke('restore'),false)
   assert.deepEqual(calls.splice(0),['storageReview','warning'])
-  verified=false
-  await assert.rejects(invoke('restore'),/无法核实/)
-  assert.deepEqual(calls.splice(0),['storageReview'])
-  verified=true
+  for(const value of ['',path.resolve('other.dcalbackup')]){
+    reviewedSource=value
+    await assert.rejects(invoke('restore'),/无法核实/)
+    assert.deepEqual(calls.splice(0),['storageReview'])
+  }
+  reviewedSource=source
+  timeSchema=2
   answer=1
   assert.equal(await invoke('restore'),true)
   assert.deepEqual(calls.splice(0),['storageReview','warning','storageApply','stop','reload'])
-  fail=true
-  await assert.rejects(invoke('restore'),/unknown result/)
-  assert.deepEqual(calls,['storageReview','warning','storageApply','error','stop','reload'])
+  for(const [reason,expected] of [['unknown result',/unknown result/],
+    ['profile_changed_since_review',/档案有新变动/],['execution_uncertain',/不要重复提交/]]){
+    failure=reason
+    await assert.rejects(invoke('restore'),expected)
+    assert.deepEqual(calls.splice(0),['storageReview','warning','storageApply','error','stop','reload'])
+  }
 })
 
 test('preload live appearance mirror survives unmounted React and cleans system listeners',()=>{

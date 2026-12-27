@@ -1,7 +1,7 @@
 """Schema 2 event transactions. Not a replacement for Store's v1 document loader.
 
 The caller owns the isolated lease and passes a trusted epoch and caller scope.
-No activation, file creation, model call or external authorization happens here.
+Maintenance uses the same lease and retires the owner before replacement.
 """
 from contextlib import contextmanager, closing
 from copy import deepcopy
@@ -178,6 +178,38 @@ class TimeRepository:
     def read_memos(self):
         with self._transaction(range_read=True) as db:
             return self._memo_document(db)
+
+    def export_backup(self, destination):
+        from .calendar_sqlite_backup import create_sqlite_backup
+        with self._transaction() as db:
+            self._token(db)
+            require(self._authority is not None and not self._uncertain, 'storage_review_required')
+            require(destination.is_absolute() and destination.resolve() == destination
+                    and not destination.is_relative_to(self._manager.root), 'invalid_backup_path')
+            create_sqlite_backup(self._path, destination, time_schema=True)
+
+    def review_replacement(self, action, source):
+        from .time_backup import review_replacement
+        with self._transaction() as db:
+            require(self._authority is not None and not self._uncertain, 'storage_review_required')
+            if action == 'import':
+                tables = ('events', 'categories', 'routines', 'date_states', 'reminder_delivery_state')
+                require(not any(db.execute('SELECT 1 FROM '+table+' LIMIT 1').fetchone()
+                                for table in tables) and not self._memo_document(db)['items'],
+                        'empty_calendar_required')
+            return review_replacement(action, source, self._path, self._token(db))
+
+    def replace_reviewed(self, review):
+        """After producers and executor stop, keep the directory lease through recovery."""
+        from .time_backup import restore_locked, time_source
+        with self._lock:
+            with self._transaction() as db:
+                require(self._authority is not None and not self._uncertain
+                        and self._token(db) == review.revision, 'profile_changed_since_review')
+                review.check(review.path, self._path)
+            self.close()
+            active = restore_locked(self._manager, self._lease, review.path, review.source.sha256, review=review)
+            time_source(self._manager, active)  # Verify the published authority before acknowledging.
 
     def commit_memo(self, method, params):
         from .time_backup import validate_contents

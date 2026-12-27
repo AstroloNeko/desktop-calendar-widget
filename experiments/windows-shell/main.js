@@ -601,7 +601,10 @@ async function start() {
         const reason={
           interaction_defaults_failed:'未能保存新版窗口偏好，请检查应用配置目录的写入权限和磁盘空间后重试。',
           directory_busy:'档案正在使用，请先退出其他实例。',
-          source_changed:'原 JSON 在确认后发生变化，请重新核对。',
+          source_changed:'档案来源已变化，请重新核对。',
+          conversion_changed:'确认后原档案发生了变化。请保留快照并重新核对。',
+          conversion_space:'磁盘空间不足，无法安全创建时间档案。请保留原件和快照，腾出空间后重试。',
+          recovery_required:'上次档案操作尚未完成，请保留现有文件和保护快照。',
           invalid_source:'旧 JSON 未通过校验，请保留原件并核对数据。'
         }[error.message]
         throw new Error(reason || '无法安全打开日历档案。请保留原件、快照及存储状态文件，核对磁盘空间和档案完整性。')

@@ -19,7 +19,7 @@ for (const method of ['timeEditorSave','timeUndo','timeRedo','timePatch','timeDe
 
 class Bridge extends EventEmitter {
   constructor(profile, { python, timeout = 10000,
-    launch = spawn, agentFixture=false, bundledBackend, product=false, confirmUpgrade } = {}) {
+    launch = spawn, agentFixture=false, bundledBackend, product=false, confirmUpgrade, confirmTimeUpgrade } = {}) {
     super()
     this.agentFixture=agentFixture
     this.profile = profile
@@ -27,6 +27,7 @@ class Bridge extends EventEmitter {
     this.bundledBackend = bundledBackend
     this.product = product
     this.confirmUpgrade = confirmUpgrade
+    this.confirmTimeUpgrade = confirmTimeUpgrade
     if (product && (!bundledBackend || agentFixture || profile)) throw new Error('invalid_product_backend')
     this.timeout = timeout
     this.launch = launch
@@ -47,7 +48,7 @@ class Bridge extends EventEmitter {
     this.closed = new Promise(resolve => child.once('close', resolve))
     // ID zero belongs to the packaged startup gate only. User consent and a
     // snapshot in progress must never race the ordinary hello timeout.
-    let reviewed = false
+    let reviewed = false, timeReviewed = false, declined = false
     const admission = this.product && new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>reject(new Error('storage_review_timeout')),Math.max(this.timeout,120000))
       this.pending.set(0,{method:'startup',resolve,reject,timer})
@@ -81,16 +82,24 @@ class Bridge extends EventEmitter {
           const msg = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, end)))
           buffer = buffer.subarray(end + 1)
           if (msg.jsonrpc !== '2.0') throw new Error('invalid_protocol')
-          if (msg.method === 'storage.review') {
+          if (msg.method === 'storage.review' || msg.method === 'storage.timeReview') {
             const source=msg.params?.source
-            if(!this.product || reviewed || !this.pending.has(0) || 'id' in msg ||
-                typeof source!=='string' || !path.isAbsolute(source) || path.basename(source)!=='calendar_data.json')
+            const time=msg.method==='storage.timeReview'
+            const revision=msg.params?.revision
+            if(!this.product || declined || timeReviewed || !this.pending.has(0) || 'id' in msg ||
+                typeof source!=='string' || !path.isAbsolute(source) || /[\x00-\x1f]/.test(source) ||
+                (time ? !/^calendar-[0-9a-f]{32}\.sqlite3$/.test(path.basename(source)) ||
+                        !Number.isSafeInteger(revision) || revision<0
+                      : reviewed || path.basename(source)!=='calendar_data.json'))
               throw new Error('invalid_storage_review')
-            reviewed=true
+            if(time)timeReviewed=true
+            else reviewed=true
             clearTimeout(this.pending.get(0).timer)
-            const allow=this.confirmUpgrade?.(source)===true && !this.closing
+            const allow=!this.closing && (time ? this.confirmTimeUpgrade?.(source,revision)
+                                             : this.confirmUpgrade?.(source))===true && !this.closing
             if(allow)this.storageReplacementChild=child
-            if(!this.closing)child.stdin.write(allow?'upgrade-sqlite\n':'cancel\n')
+            else declined=true
+            if(!this.closing)child.stdin.write(!allow?'cancel\n':time?'upgrade-time-v2\n':'upgrade-sqlite\n')
           }
           else if (msg.method === 'calendar.changed' && !('id' in msg)) this.emit('change', msg.params)
           else if (msg.method === 'remote.changed' && !('id' in msg)) this.emit('remote',msg.params)
@@ -123,7 +132,7 @@ class Bridge extends EventEmitter {
     })
     try {
       if(this.product){
-        if(await admission!==true)throw new Error('invalid_storage_admission')
+        if(await admission!==true||declined)throw new Error('invalid_storage_admission')
         this.storageReplacementChild=null
       }
       this.hello = await this.request('hello', {version:1})

@@ -70,6 +70,28 @@ def run(archive):
             print(phase,'OK',flush=True)
 
 
+def review_desktop_upgrade(manager):
+    """Drive the private startup protocol on the profile created by the old PYZ."""
+    from io import BytesIO
+    with patch.object(sys, 'path', [str(repo/'experiments/windows-shell'), *sys.path]):
+        import product_backend
+    state = manager._read()
+    source = manager.root/state['database']
+    original = sha(source)
+    for approve in (False, True):
+        stream = BytesIO(b'upgrade-time-v2\n' if approve else b'cancel\n')
+        output = BytesIO()
+        product_backend.serve_desktop(stream, output, isolated_directory=manager.root,
+                                      zone='Asia/Shanghai', review_upgrade=True)
+        review, admission = map(json.loads,output.getvalue().splitlines())
+        assert review['method']=='storage.timeReview' and Path(review['params']['source'])==source
+        assert admission['id']==0 and sha(source)==original
+        if approve:
+            assert admission['result'] is True and manager._read()['epoch']!=state['epoch']
+        else:
+            assert admission['error']['message']=='migration_cancelled' and manager._read()==state
+
+
 def child(archive,phase,root):
     assert root.parent==base and Path(os.environ['APPDATA']).parent==root
     tempfile.tempdir = str(root/'TEMP')
@@ -168,7 +190,8 @@ def child(archive,phase,root):
     formats = {read_container(p,allow_time=True)[0]['format_version'] for p in (profile/'backups').iterdir()}
     if phase=='convert':
         assert formats=={2}
-        with open_time_storage(StartupOptions(profile),lambda _:True) as r:
+        review_desktop_upgrade(m)
+        with open_time_storage(StartupOptions(profile),None) as r:
             assert r.get_event('sample').fields['title']=='synthetic'
     else:
         assert phase=='restore' and formats=={2,3}

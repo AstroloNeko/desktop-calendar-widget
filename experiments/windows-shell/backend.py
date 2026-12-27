@@ -106,7 +106,8 @@ def _geometry(settings):
 
 
 def serve(directory, source, output, *, provider=None, notification_backend=None,
-          time_session=None, time_protection=None, weather_transport=None, time_delivery=None, time_chat=None):
+          time_session=None, time_protection=None, weather_transport=None, time_delivery=None, time_chat=None,
+          on_ready=None):
     lock = Lock()
     subscribed = False
 
@@ -128,12 +129,15 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
             emit(dict(method='weather.changed', params={}))
 
     timed = time_session is not None
+    maintenance = (timed and callable(time_session.get('review_json'))
+                   and callable(time_session.get('confirm')))
     if time_chat is not None and (not timed or time_protection is None or getattr(sys, 'frozen', False)):
         raise ValueError('isolated_chat_required')
     if time_delivery is not None and not timed:
         raise ValueError('isolated_delivery_required')
-    with ChangeOutput(emit) as changes, ExitStack() as services:
-        runtime = services.enter_context(_desktop_owner(directory, notify, provider, notification_backend, time_session))
+    with ChangeOutput(emit) as changes, ExitStack() as owners:
+        runtime = owners.enter_context(_desktop_owner(directory, notify, provider, notification_backend, time_session))
+        services = owners.enter_context(ExitStack())
         if time_delivery is not None:
             time_delivery.on_open = lambda action: emit(dict(method='notification.open', params=action))
             services.enter_context(time_delivery.running(runtime))
@@ -173,6 +177,8 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                     core.apply_http()
                 except ChatError:
                     pass  # Keep the settings center reachable if the saved port is occupied.
+        if on_ready is not None:
+            on_ready()
         reviewed = None
         hello = False
         while line := source.readline(LIMIT + 2):
@@ -188,6 +194,8 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                 if not _valid_envelope(req):
                     raise ValueError('invalid_request')
                 rid, method, params = req['id'], req['method'], req.get('params', {})
+                if maintenance and method in ('hello', 'storageReview'):
+                    reviewed = None
                 code = -32602
                 if type(params) is not dict:
                     raise ValueError('invalid_params')
@@ -205,7 +213,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                 elif method == 'shutdown' and not params:
                     subscribed = False
                     try:
-                        services.close()
+                        owners.close()
                     except Exception:
                         emit(dict(id=rid, error=dict(code=-32603, message='shutdown_failed')))
                         return
@@ -253,8 +261,35 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                              dict(id=request_id,result=result))
                     chat.submit(method,params,reply,lambda: emit(dict(method='agent.changed',params={})))
                     continue
+                elif maintenance and method == 'backupTo' and set(params) == {'path'}:
+                    runtime.executor(lambda: runtime.repo.export_backup(Path(params['path'])))
+                    result = True
+                elif maintenance and method == 'storageReview' and set(params) == {'action','path'}:
+                    reviewed = runtime.executor(lambda: runtime.repo.review_replacement(
+                        params['action'], Path(params['path'])))
+                    result = dict(source=str(reviewed.path), profile=str(runtime.isolated_root.resolve()),
+                                  storage='SQLite', timeSchema=2)
+                elif maintenance and method == 'storageApply':
+                    ticket, reviewed = reviewed, None
+                    if params or ticket is None:
+                        raise ValueError('storage_review_required')
+                    subscribed = False
+                    try:
+                        # Drain every producer first. The outer owner keeps its original lease.
+                        services.close()
+                        runtime.stop()
+                        runtime.repo.replace_reviewed(ticket)
+                    except Exception as exc:
+                        if str(exc) in ('backup_changed_since_review', 'profile_changed_since_review',
+                                       'delivery_review_required', 'time_receipt_conflict'):
+                            emit(dict(id=rid, error=dict(code=-32000, message=str(exc))))
+                        else:
+                            emit(dict(id=rid, error=dict(code=-32603, message='execution_uncertain')))
+                    else:
+                        emit(dict(id=rid, result=True))
+                    return  # The retired owner must never accept another command.
                 elif timed:
-                    # No Store-only services, maintenance or producer controls on this path.
+                    # No Store-only services or producer controls on this path.
                     result = runtime.request(method, params)
                 elif method == 'resources' and not params:
                     import ctypes
@@ -444,6 +479,9 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                 raise
             except OSError as exc:
                 if timed:
+                    if maintenance and method == 'backupTo' and isinstance(exc, FileExistsError):
+                        emit(dict(id=rid,error=dict(code=-32000,message='请选择新的备份文件名，原文件未覆盖。')))
+                        continue
                     emit(dict(id=rid,error=dict(code=-32603,message='internal_error')))
                     continue
                 if method not in ('storageReview', 'backupTo'):
@@ -452,6 +490,11 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
             except Exception as exc:
                 if timed:
                     reason = str(exc)
+                    if maintenance and method == 'storageReview':
+                        message = ('导入旧 JSON 需要空的 SQLite 档案。' if reason == 'empty_calendar_required'
+                                   else '无法核实所选文件或当前档案，请保留原件并检查文件。')
+                        emit(dict(id=rid,error=dict(code=-32000,message=message)))
+                        continue
                     valid = isinstance(exc, ValueError) and reason.isascii() and reason.isidentifier() and len(reason)<64
                     emit(dict(id=rid,error=dict(code=-32602 if valid else -32603,
                                                message=reason if valid else 'internal_error')))

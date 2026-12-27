@@ -13,7 +13,10 @@ from desktop_calendar.storage.sqlite_calendar_repository import SqliteCalendarRe
 
 
 def candidate_from_backup(manager, backup, token):
-    manifest, data, backend = read_container(backup)
+    return candidate_from_container(manager, token, *read_container(backup))
+
+
+def candidate_from_container(manager, token, manifest, data, backend):
     if backend == 'json':
         return candidate_from_legacy_json(manager, data, token, format1=True)
     candidate = manager._path('candidate-' + token + '.sqlite3')
