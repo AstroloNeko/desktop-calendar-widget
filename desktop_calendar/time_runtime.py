@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import asdict, replace
 from datetime import timezone
+from uuid import uuid4
 import json
 
 from calendar_executor import SerialExecutor
@@ -47,6 +48,9 @@ class TimeRuntime:
 
     def __init__(self, repository, *, zone, notify, submit=None, brief_backend=None, brief_qq=None):
         self.isolated_root = None
+        self._core = None
+        self.pending_binding = None
+        self.settings_nonce = uuid4().bytes
         self.zone = _zone(zone)
         self.zone_id = zone
         self.repo = repository
@@ -161,6 +165,21 @@ class TimeRuntime:
         if method == 'health':
             _shape(params, ())
             return dict(cursor=cursor,storage='sqlite',contract=2)
+        if self._core is not None:
+            if method in ('saveProvider', 'saveRemote'):
+                from .bridge_settings import save
+                _shape(params, ('version','payload'))
+                return save(self, method, params)
+            if method == 'remoteHistory':
+                _shape(params, ())
+                from .bridge_settings import remote_history
+                return remote_history(self._core)
+            if method == 'releaseHistory':
+                _shape(params, ('version',))
+                from .bridge_settings import release_history
+                return release_history(params['version'])
+            if method in ('testDelivery', 'deliveryTests'):
+                return self._core.delivery.test_request(method, params)
         if method == 'weatherState':
             _shape(params, ())
             return dict(version=cursor['session'],enabled=False,city='',retryAfter=0,visible=False,status='disabled')

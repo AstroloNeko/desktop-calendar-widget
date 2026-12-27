@@ -220,19 +220,28 @@ class DesktopViews:
             from .storage.time_repository import DISPLAY_KEYS
             from .storage.time_records import unique
             _shape(p, ('version','payload'))
-            _check(p['version']==self.settings_version,'设置已变化，请重新打开设置后再保存。')
+            version = self.presentation(owner,cursor,'settingsState',{})['version']
+            _check(p['version']==version,'设置已变化，请重新打开设置后再保存。')
             _check(type(p['payload']) is str and len(p['payload'])<=65536,'invalid_payload')
             patch = json.loads(p['payload'],object_pairs_hook=unique)
             _check(type(patch) is dict and patch,'invalid_settings')
+            route = None
             if method=='saveAppearance':
                 _check(patch.keys() <= DISPLAY_KEYS,'invalid_appearance')
                 normalized = validated_appearance(self.presentation(owner,cursor,'appearanceState',{}),patch)
                 patch = {key:normalized[key] for key in patch}
                 kind = 'appearance'
             else:
-                _check(patch.pop('authorized',False) is False,'remote_unavailable')
+                authorized = patch.pop('authorized',False)
+                _check(type(authorized) is bool, 'invalid_settings')
+                if owner._core is None:
+                    _check(not authorized, 'remote_unavailable')
+                else:
+                    # This runs under the delivery locks and the verified worker generation.
+                    status, scope = owner.briefs.delivery.qq_status()
+                    route = 'verified' if authorized and status=='available' and scope else 'disable_only'
                 kind = 'reminders'
-            result = owner._commit('save_settings','settings:'+uuid4().hex,cursor,kind,patch)
+            result = owner._commit('save_settings','settings:'+uuid4().hex,cursor,kind,patch,route=route)
             if result['changed']:
                 self.settings_version = uuid4().hex
             return self.presentation(owner,result['cursor'],'settingsState',{})
@@ -280,6 +289,9 @@ class DesktopViews:
                     for r in found[start:start+20]])
         else:
             _shape(p, ())
+        if method=='settingsState' and owner._core is not None:
+            from .bridge_settings import snapshot
+            return snapshot(owner)
         if method in ('appearanceState','settingsState'):
             from .bridge_settings import appearance, REMINDERS
             prefs = appearance(SimpleNamespace(settings={'theme':'slate',**saved}))

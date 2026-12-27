@@ -10,7 +10,7 @@ from ..time_contract import _check, _zone
 from ..time_projection import DayPolicy, decode_item
 
 
-def prepare(raw, ledger, patch, records, document, zone):
+def prepare(raw, ledger, patch, records, document, zone, *, route=None):
     before = normalize_config(raw)
     versions = ledger.get('config_versions', {})
     _check(type(versions) is dict, 'delivery_review_required')
@@ -18,10 +18,12 @@ def prepare(raw, ledger, patch, records, document, zone):
     if not proposal['fields']:
         return None
     after = verify_plan(proposal, before, versions)
-    # This client has no binding verifier. Do not change or activate remote routes.
-    _check(not any(k in proposal['fields'] for k in ('qq','brief.qq')) and
-           not (proposal['remote_authorization'] and (after['qq'] or after['brief']['qq'])),
-           'remote_unavailable')
+    # The minimal time lab cannot change routes. A disconnected desktop can
+    # disable them, but cannot authorize a new push or reveal private titles.
+    if route is None:
+        _check(not proposal['fields'].keys() & {'qq','brief.qq'}, 'remote_unavailable')
+    if proposal['remote_authorization'] and (after['qq'] or after['brief']['qq']):
+        _check(route == 'verified','remote_unavailable')
     stored = deepcopy(raw)
     stored['legacy_explicit'] = before['legacy_explicit']
     versions = ledger.setdefault('config_versions', {})
@@ -33,24 +35,27 @@ def prepare(raw, ledger, patch, records, document, zone):
     local = now.astimezone(_zone(zone)).replace(tzinfo=None).isoformat()
     boundaries = ledger.setdefault('config_cutovers', {})
     _check(type(boundaries) is dict, 'cutover_review_required')
-    if after['windows'] and not before['windows']:
-        boundaries['event.windows'] = now.isoformat()
+    for channel in ('windows','qq'):
+        if after[channel] and not before[channel]:
+            boundaries['event.'+channel] = now.isoformat()
     if after['enabled'] and not before['enabled']:
         for channel in ('windows','qq'):
             boundaries['default_event.'+channel] = now.isoformat() if channel=='windows' else local
     for slot in BRIEF_SLOTS:
         old, new = before['brief'], after['brief']
-        if new['windows'] and brief_enabled(new,slot) and not (old['windows'] and brief_enabled(old,slot)):
-            boundaries[brief_policy_key(slot)+'.windows'] = local
+        for channel in ('windows','qq'):
+            if new[channel] and brief_enabled(new,slot) and not (old[channel] and brief_enabled(old,slot)):
+                boundaries[brief_policy_key(slot)+'.'+channel] = local
     for batch in ledger.get('batches',{}).values():
-        entry = batch['channels'].get('windows')
-        if not entry or entry['status'] not in ('pending','failed','rate_limited'):
-            continue
-        enabled = after['windows']
-        if batch['kind']=='brief':
-            enabled = after['brief']['windows'] and brief_enabled(after['brief'],batch.get('brief_slot','morning'))
-        if not enabled:
-            entry.update(status='cancelled',reason='提醒或通知通道设置已关闭')
+        for channel in ('windows','qq'):
+            entry = batch['channels'].get(channel)
+            if not entry or entry['status'] not in ('pending','failed','rate_limited'):
+                continue
+            enabled = after[channel]
+            if batch['kind']=='brief':
+                enabled = after['brief'][channel] and brief_enabled(after['brief'],batch.get('brief_slot','morning'))
+            if not enabled:
+                entry.update(status='cancelled',reason='提醒或通知通道设置已关闭')
 
     policy = DayPolicy(document['date_states'])
     snap = dict(ledger=ledger, notified=set(document['notified']))

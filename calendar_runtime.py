@@ -29,32 +29,11 @@ from desktop_calendar.remote_service import JOBS, RemoteStatus, RemoteWorker
 from desktop_calendar.remote_transport import normalize_url, valid_token
 
 
-class CalendarRuntime:
-    """Caller supplies ownership, refresh ports and existing desktop history."""
-    def __init__(self, store, history, dispatch, *, configuration=None, journal=None,
-                 provider=None, clock=time.time, refresh=lambda change: None,
-                 habit_refresh=lambda: None, writable=lambda: True, repository=None,
-                 remote_contract=NOTIFICATION_CONTRACT, on_remote_status_change=None, reminders=None):
-        self.state = 'starting'
-        self.http = None
-        self.remote = None
-        self.remote_contract = remote_contract
-        self.remote_tray_config = RemoteTrayConfig()
-        self.on_remote_status_change = on_remote_status_change
-        self.dispatch = dispatch
-        if repository is not None and repository is not store.repository:
-            raise ValueError('Repository must be the Store-owned adapter; inject its factory when creating Store.')
-        self.repository = store.repository
-        self.configuration = configuration or AIConfiguration(store.data_file.parent / 'ai-assistant')
-        self.journal = journal or ChatJournal(self.configuration.folder / 'sessions.sqlite3', self.configuration.protector)
-        self.gateway = CalendarActionGateway(store, history, dispatch, refresh,
-            lambda: self.state == 'running' and not store.load_error and writable(), habit_refresh,
-            reminders=reminders, reminder_now=lambda: datetime.fromtimestamp(clock()))
-        self.events = CalendarEventService(history)
-        self.mutations = CalendarMutationService(history)
-        self.service = CalendarChatService(self.gateway, self.journal,
-            provider if provider is not None else DeepSeekProvider(self.configuration), clock=clock)
-        self.state = 'running'
+class DesktopServices:
+    """Account, local API and worker lifecycle shared by the two desktop owners."""
+    def _remote_worker(self, ledger):
+        return RemoteWorker(self.service, ledger, contract=self.remote_contract,
+                            on_status_change=self.on_remote_status_change, pin_account=self._pin_remote_account)
 
     def apply_http(self, *, wait_requests=False, timeout=10):
         if self.state != 'running':
@@ -89,7 +68,7 @@ class CalendarRuntime:
                         thread.join(timeout)
                         if thread.is_alive():
                             raise ChatError('service_unavailable', '远程任务仍在退出。')
-            if not self.service.lock.acquire(timeout=timeout):
+            if not self.service.lock.acquire(timeout=-1 if timeout is None else timeout):
                 raise ChatError('service_unavailable', '模型请求尚未结束，关闭未完成。')
             self.service.lock.release()
         # Journal opens/closes a SQLite connection per operation; no retained handle.
@@ -106,8 +85,7 @@ class CalendarRuntime:
                 ledger = ChatJournal(self.configuration.folder / 'wechat-jobs.sqlite3', self.configuration.protector)
             except sqlite3.Error:
                 raise ChatError('service_unavailable', '远程服务台账暂不可用，请检查本机配置目录。') from None
-            self.remote = RemoteWorker(self.service, ledger, contract=self.remote_contract,
-                                       on_status_change=self.on_remote_status_change, pin_account=self._pin_remote_account)
+            self.remote = self._remote_worker(ledger)
         if self.remote:
             self.remote.configure(config)
         if self.on_remote_status_change:
@@ -192,6 +170,33 @@ class CalendarRuntime:
         self.save_settings(config)
         return self.configuration.load()
 
+
+class CalendarRuntime(DesktopServices):
+    """Caller supplies ownership, refresh ports and existing desktop history."""
+    def __init__(self, store, history, dispatch, *, configuration=None, journal=None,
+                 provider=None, clock=time.time, refresh=lambda change: None,
+                 habit_refresh=lambda: None, writable=lambda: True, repository=None,
+                 remote_contract=NOTIFICATION_CONTRACT, on_remote_status_change=None, reminders=None):
+        self.state = 'starting'
+        self.http = None
+        self.remote = None
+        self.remote_contract = remote_contract
+        self.remote_tray_config = RemoteTrayConfig()
+        self.on_remote_status_change = on_remote_status_change
+        self.dispatch = dispatch
+        if repository is not None and repository is not store.repository:
+            raise ValueError('Repository must be the Store-owned adapter; inject its factory when creating Store.')
+        self.repository = store.repository
+        self.configuration = configuration or AIConfiguration(store.data_file.parent / 'ai-assistant')
+        self.journal = journal or ChatJournal(self.configuration.folder / 'sessions.sqlite3', self.configuration.protector)
+        self.gateway = CalendarActionGateway(store, history, dispatch, refresh,
+            lambda: self.state == 'running' and not store.load_error and writable(), habit_refresh,
+            reminders=reminders, reminder_now=lambda: datetime.fromtimestamp(clock()))
+        self.events = CalendarEventService(history)
+        self.mutations = CalendarMutationService(history)
+        self.service = CalendarChatService(self.gateway, self.journal,
+            provider if provider is not None else DeepSeekProvider(self.configuration), clock=clock)
+        self.state = 'running'
 
 class _OwnedService:
     """Trusted in-process facade; arguments/results cannot leak canonical objects."""

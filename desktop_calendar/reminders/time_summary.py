@@ -1,4 +1,5 @@
 """One clock and privacy boundary for time-aware brief previews and delivery."""
+from contextlib import nullcontext
 from datetime import time
 from types import SimpleNamespace
 
@@ -58,7 +59,8 @@ class BriefOwner(ReminderEngine):
         # legacy settings path until both queues have seen the committed policy.
         queue = self.delivery
         before = self.config()
-        with queue.configuration_guard():
+        worker = self.runtime._core.remote if self.runtime._core is not None else None
+        with queue.configuration_guard(), worker.condition if worker else nullcontext():
             try:
                 result = self.runtime.desktop.presentation(self.runtime, cursor, 'saveReminders', params)
             except Exception:

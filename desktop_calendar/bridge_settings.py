@@ -39,14 +39,38 @@ AI = ('endpoint', 'model', 'timeout', 'consent', 'port', 'http_enabled')
 REMINDERS = ('enabled', 'private', 'windows', 'qq', 'aggregate', 'merge_backlog', 'time', 'general_days', 'ddl_days')
 
 
+def release_history(version):
+    from pathlib import Path
+    from .updates.release_notes import load_history, release_note_blocks
+    from version import __version__
+    entries = load_history(Path(__file__).resolve().parents[1]/'CHANGELOG.md', __version__)
+    selected = next((e for e in entries if e.version == version), entries[0])
+    return dict(versions=[e.version for e in entries], current=selected.version,
+                notes='\n'.join(b.text for b in release_note_blocks(selected.notes)))
+
+
+def remote_history(core):
+    from dataclasses import asdict
+    processing = core.remote.snapshot().processing_id if core.remote else ''
+    return [asdict(r) for r in core.recent_remote_history(core.configuration.load(), processing)]
+
+
 def snapshot(runtime):
     core = runtime._core
     config = core.configuration.load()
-    reminder = runtime._reminders.config() if runtime._reminders else {}
-    prefs = appearance(runtime._store)
+    from .time_runtime import TimeRuntime
+    if isinstance(runtime, TimeRuntime):
+        runtime._ensure()
+        engine = runtime.briefs
+        reminder = engine.config()
+        prefs = runtime.desktop.presentation(runtime, runtime._cursor(), 'appearanceState', {})
+    else:
+        engine = runtime._reminders
+        reminder = engine.config() if engine else {}
+        prefs = appearance(runtime._store)
     provider = {key: config[key] for key in AI}
     remote = {key: config[key] for key in ('remote_url','remote_enabled','remote_display_name','remote_safety_check_minutes')}
-    payload = [prefs, config, reminder, runtime._reminders.delivery.qq_status()[1] if runtime._reminders else None]
+    payload = [prefs, config, reminder, engine.delivery.qq_status()[1] if engine else None]
     version = sign(runtime.settings_nonce, json.dumps(payload, sort_keys=True).encode(), sha256).hexdigest()
     from version import __version__
     return dict(productVersion=__version__, appearance=prefs, version=version, provider=dict(provider, hasKey=bool(config['api_key']), httpRunning=bool(core.http)),

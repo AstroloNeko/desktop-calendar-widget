@@ -467,19 +467,23 @@ class TimeRepository:
             self._guard()
             db.commit()
 
-    def save_settings(self, kind, values, *, expected_revision, operation_id):
+    def save_settings(self, kind, values, *, expected_revision, operation_id, route=None):
         require(kind in ('appearance','reminders') and type(values) is dict and values,
                 'invalid_settings')
-        return self._execute('settings',operation_id,expected_revision,None,(kind,deepcopy(values)))
+        target = (kind, deepcopy(values))
+        if route is not None:
+            require(kind=='reminders' and route in ('verified','disable_only'), 'invalid_settings')
+            target += (route,)
+        return self._execute('settings',operation_id,expected_revision,None,target)
 
-    def _stage_settings(self, db, kind, values):
+    def _stage_settings(self, db, kind, values, route=None):
         from .time_backup import validate_contents
         from ..reminders.reminder_rules import CONFIG_KEY
         from ..reminders.time_settings import prepare
         if kind=='reminders':
             records, document = validate_contents(db)
             ledger = self._ledger(db)
-            config = prepare(Context(db).config,ledger,values,records,document,self.calendar_zone)
+            config = prepare(Context(db).config,ledger,values,records,document,self.calendar_zone,route=route)
             if config is None:
                 return False
             self._write_ledger(db,ledger)

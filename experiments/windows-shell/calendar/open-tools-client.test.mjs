@@ -11,6 +11,7 @@ import {
   OPEN_TOOL_SCOPES,
   OpenToolsController,
   buildCliExamples,
+  pairingScopes,
   buildMcpConfigSnippet,
   createMockOpenToolsAPI,
   resolveDcalCommandPath,
@@ -238,6 +239,35 @@ test('OpenToolsSettingsPanel SSR renders accessible controls, CLI/MCP separation
   assert.equal(checkboxes.length, OPEN_TOOL_SCOPES.length)
   for (const cb of checkboxes) {
     assert.doesNotMatch(cb, /\bchecked\b/, 'Pairing scopes must all be unchecked by default')
+  }
+
+  // Pairing and examples follow the currently admitted owner's contract.
+  for (const access of ['read', 'readWrite']) {
+    const timed = new OpenToolsController({...mock,
+      async toolsState() { return {...await mock.toolsState(), timeAccess: access, grants: []} },
+    })
+    await timed.refresh(true)
+    const markup = renderToStaticMarkup(createElement(OpenToolsSettingsPanel, {
+      standalone: true, controller: timed, initialShowPairing: true,
+    }))
+    timed.dispose()
+    const scopes = pairingScopes(access)
+    assert.equal((markup.match(/<input type="checkbox"/g) ?? []).length, access === 'read' ? 2 : 5)
+    assert.doesNotMatch(markup, /events\.complete|完成 \/ 取消完成事项|批准本次/)
+    const examples = buildCliExamples('3'.repeat(32), OPEN_TOOL_SCOPES.map(s=>s.id), 'dcal.exe', true, access)
+    const commands = examples.map(e=>e.command).join('\n')
+    assert.match(commands, /time range --start .* --stop .* --zone /)
+    assert.doesNotMatch(commands, / events | ddl list/)
+    assert.ok(examples.every(e => e.command.includes('--dev-profile --client')))
+    if (access === 'read') {
+      assert.ok(scopes.every(s=>s.id.endsWith('.read')))
+      assert.doesNotMatch(commands, /time create|time move|memos create/)
+    } else {
+      assert.match(markup, /新增精确时段/)
+      assert.deepEqual(scopes.filter(s=>s.needsNativeApproval).map(s=>s.id), ['events.create','events.update'])
+      assert.match(commands, /time create .* --availability busy --start /)
+      assert.match(commands, /time move .* --block-id .* --expected-revision /)
+    }
   }
 
   // 3. Unwired standalone view offers opt-in simulation without crashing

@@ -107,7 +107,7 @@ def _geometry(settings):
 
 def serve(directory, source, output, *, provider=None, notification_backend=None,
           time_session=None, time_protection=None, weather_transport=None, time_delivery=None, time_chat=None,
-          on_ready=None):
+          on_ready=None, time_channels=None):
     lock = Lock()
     subscribed = False
 
@@ -131,6 +131,13 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
     timed = time_session is not None
     maintenance = (timed and callable(time_session.get('review_json'))
                    and callable(time_session.get('confirm')))
+    if time_channels is not None:
+        from desktop_calendar.time_host import DesktopChannels
+        if (not maintenance or directory is None or not isinstance(time_channels, DesktopChannels)
+                or any(v is not None for v in (time_chat, time_delivery, time_protection, weather_transport))
+                or time_channels.protection is None or getattr(sys, 'frozen', False)):
+            raise ValueError('isolated_channels_required')
+        time_protection, weather_transport = time_channels.protection, time_channels.weather
     if time_chat is not None and (not timed or time_protection is None or getattr(sys, 'frozen', False)):
         raise ValueError('isolated_chat_required')
     if time_delivery is not None and not timed:
@@ -138,13 +145,25 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
     with ChangeOutput(emit) as changes, ExitStack() as owners:
         runtime = owners.enter_context(_desktop_owner(directory, notify, provider, notification_backend, time_session))
         services = owners.enter_context(ExitStack())
+
+        def emit_remote():
+            if subscribed:
+                badge, status = core.remote_tray_status()
+                emit(dict(method='remote.changed',params={'badge':badge,'status':status}))
+
+        tools = weather = None
+        if not timed or (time_protection is not None and time_channels is None):
+            tools = services.enter_context(closing(Endpoint(runtime, emit, time_protection=time_protection)))
+        if time_channels is not None:
+            from desktop_calendar.time_host import TimeDesktopServices
+            core = TimeDesktopServices(runtime, time_channels, lambda: tools is not None and tools.tools.agent,
+                                       emit_remote)
+            time_delivery = core.delivery
         if time_delivery is not None:
             time_delivery.on_open = lambda action: emit(dict(method='notification.open', params=action))
             services.enter_context(time_delivery.running(runtime))
-        tools = weather = None
-        if not timed or time_protection is not None:
-            tools = services.enter_context(closing(Endpoint(runtime, emit, time_protection=time_protection)))
-        # A time session remains offline. Only a scripted transport is allowed in QA.
+        if time_channels is not None:
+            services.callback(core.stop, wait=True, timeout=None)
         if not timed or weather_transport is not None:
             options = {} if weather_transport is None else {'transport': weather_transport}
             weather = services.enter_context(closing(WeatherService(
@@ -154,23 +173,26 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
         if time_chat is not None:
             service = services.enter_context(time_chat.running(runtime, time_protection, lambda: tools.tools.agent))
             chat = services.enter_context(closing(AgentPanel(runtime, time_service=service)))
+        if time_channels is not None:
+            chat = services.enter_context(closing(AgentPanel(runtime, time_service=core.service)))
+            # Existing grants can open a listener immediately. Attach the owner and
+            # both delivery queues first, then close admission before draining them.
+            tools = services.enter_context(closing(Endpoint(runtime, emit, time_protection=time_protection)))
+            runtime.executor(core.apply_remote)
         if not timed:
             chat = services.enter_context(closing(AgentPanel(runtime)))
-            checks = services.enter_context(ThreadPoolExecutor(max_workers=1))
             core = runtime._core
             runtime.on_notification = lambda action: emit(dict(method='notification.open',params=action))
             if getattr(provider, 'install_remote_fixture', None):
                 provider.install_remote_fixture(core)
-            def emit_remote():
-                if subscribed:
-                    badge, status = core.remote_tray_status()
-                    emit(dict(method='remote.changed',params={'badge':badge,'status':status}))
             core.on_remote_status_change = emit_remote
             from desktop_calendar.reminders.qq_reminders import QQReminderBackend
             from desktop_calendar.remote_transport import Client
             transport = core.remote.client_factory if core.remote else Client
             runtime.attach_delivery(QQReminderBackend(lambda: core.remote,client_factory=transport), getattr(runtime._reminders.backend,'submissions',None))
             runtime.start_producers(remote=True)
+        if not timed or time_channels is not None:
+            checks = services.enter_context(ThreadPoolExecutor(max_workers=1))
             if core.configuration.load()['http_enabled']:
                 from desktop_calendar.assistant.calendar_chat_protocol import ChatError
                 try:
@@ -271,6 +293,8 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                                   storage='SQLite', timeSchema=2)
                 elif maintenance and method == 'storageApply':
                     ticket, reviewed = reviewed, None
+                    if check_lock.locked():
+                        raise ValueError('连接操作进行中')
                     if params or ticket is None:
                         raise ValueError('storage_review_required')
                     subscribed = False
@@ -288,8 +312,10 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                     else:
                         emit(dict(id=rid, result=True))
                     return  # The retired owner must never accept another command.
-                elif timed:
-                    # No Store-only services or producer controls on this path.
+                elif timed and (time_channels is None or method not in (
+                        'resources', 'remoteBind', 'providerCheck', 'remoteHealth', 'checkUpdate', 'stageUpdate',
+                        'localToken', 'clearProvider', 'remoteUnbind', 'retryRemoteSave', 'remoteCheck')):
+                    # Store-only operations never reach the time owner.
                     result = runtime.request(method, params)
                 elif method == 'resources' and not params:
                     import ctypes
@@ -326,14 +352,18 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                                 from desktop_calendar.remote_transport import normalize_url
                                 from desktop_calendar.remote_service import test_connection
                                 url=normalize_url(p['url'])
-                                result = True if getattr(provider,'install_remote_fixture',None) else test_connection(url)
+                                if time_channels is not None:
+                                    result = time_channels.remote_health(url)
+                                else:
+                                    result = True if getattr(provider,'install_remote_fixture',None) else test_connection(url)
                             elif action=='providerCheck':
                                 core.service.provider.complete([{'role':'user','content':'连接测试'}], [])
                                 result = True
                             elif action=='checkUpdate':
                                 from desktop_calendar.updates.update_manager import check_for_update, is_newer_version
                                 from version import __version__
-                                check_fn = getattr(provider,'check_update',check_for_update)
+                                check_fn = (time_channels.check_update if time_channels is not None else
+                                            getattr(provider,'check_update',check_for_update))
                                 info = check_fn()
                                 newer = is_newer_version(info.version, __version__)
                                 runtime.executor(lambda: setattr(runtime,'checked_update',info if newer else None))
@@ -345,7 +375,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                                 info = runtime.executor(lambda: getattr(runtime,'checked_update',None))
                                 if not info or info.tag != p['tag'] or not is_newer_version(info.version):
                                     raise ValueError('请先检查更新并确认目标版本。')
-                                if not runtime.storage_session.manager.existing_only:
+                                if timed or not runtime.storage_session.manager.existing_only:
                                     raise ValueError('此隔离存储测试会话不允许覆盖安装正式程序。')
                                 if not running_as_packaged_app():
                                     raise ValueError('源码运行模式不能自动覆盖安装；请在 GitHub Release 中下载发布版。')

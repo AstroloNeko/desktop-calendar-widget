@@ -19,6 +19,14 @@ V1_CAPABILITIES = (*LEGACY_CAPABILITIES, 'quick_query')
 CAPABILITIES = (*V1_CAPABILITIES, 'proactive_action', 'reminder_quick_query', 'reminder_receipt')
 
 
+def time_owner(gateway):
+    """The agent adapter must not grant the remote worker the legacy write surface."""
+    from .assistant.time_gateway import TimeAgentGateway
+    if isinstance(gateway, TimeAgentGateway):
+        return gateway.owner
+    return gateway if isinstance(gateway, TimeRuntime) else None
+
+
 def capabilities_for(version):
     return CAPABILITIES if version == 2 else V1_CAPABILITIES if version == 1 else ()
 
@@ -174,7 +182,7 @@ def build_business_receipt(service, record, response):
         reminder_fields(receipt, response)
         result_type = receipt['result_type']
     # The isolated time reader has no legacy action targets or writable references.
-    if not record.get('session_id') or not record.get('route') or isinstance(service.gateway, TimeRuntime):
+    if not record.get('session_id') or not record.get('route') or time_owner(service.gateway) is not None:
         return receipt, private
 
     def add(kind, *, deadline=expires, index=None, **binding):
@@ -272,6 +280,8 @@ def proactive_id(record):
 
 
 def recover_proactive(service, record):
+    if time_owner(service.gateway) is not None:
+        return None
     def read():
         engine = service.gateway.reminders
         return engine.runtime_receipt(proactive_id(record)) if engine is not None else None
@@ -386,7 +396,8 @@ def _time_query(gateway, context, now=None, *, legacy_text=False):
 
 def execute_interaction(service, journal, scope, record, reference_now, *, context=None, worker=None):
     context = context or record['interaction']
-    timed = isinstance(service.gateway, TimeRuntime)
+    owner = time_owner(service.gateway)
+    timed = owner is not None
     if timed:
         context = interaction_from_job(context)
         if context['kind'] != 'quick_query' or not (context['command'] == 'brief' or
@@ -395,7 +406,7 @@ def execute_interaction(service, journal, scope, record, reference_now, *, conte
     if context['kind'] == 'quick_query':
         if context['command'] == 'brief' or (context['command'] == 'today' and context['start'] == context['end']):
             if timed:
-                result = service.gateway.executor(lambda: _time_query(service.gateway, context, reference_now))
+                result = owner.executor(lambda: _time_query(owner, context, reference_now))
             else:
                 result = service.gateway.dispatch(lambda: _time_query(
                     service.gateway, context, legacy_text=record.get('reminder_receipt') is not True))

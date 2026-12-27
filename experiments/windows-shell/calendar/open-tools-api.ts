@@ -16,6 +16,7 @@ export interface OpenToolGrant {
 }
 
 export interface OpenToolsState {
+  timeAccess?: 'read' | 'readWrite'
   development?: boolean
   agent: boolean
   listening: boolean

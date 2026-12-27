@@ -7,8 +7,13 @@ from desktop_calendar.remote_transport import normalize_url
 
 def scope(runtime):
     config = runtime._core.configuration.load()
-    return (runtime.session_id, runtime.storage_session.state.get('epoch'),
-            config['remote_url'], config['remote_account'], config['remote_token'])
+    from .time_runtime import TimeRuntime
+    if isinstance(runtime, TimeRuntime):
+        token = runtime.repo.revision()
+        session, epoch = token.handle, token.epoch
+    else:
+        session, epoch = runtime.session_id, runtime.storage_session.state.get('epoch')
+    return session, epoch, config['remote_url'], config['remote_account'], config['remote_token']
 
 
 def reply(runtime, code='', message=''):

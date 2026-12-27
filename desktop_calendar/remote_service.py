@@ -20,7 +20,7 @@ from desktop_calendar.remote_cloud import NOTIFICATION_CONTRACT, remote_scope, v
 from desktop_calendar.remote_history import describe_response
 from desktop_calendar.remote_interaction import (
     JOBS, UNDO_REPLIES, build_business_receipt, capabilities_for, capability_request, execute_interaction,
-    execute_undo_reply, interaction_capability, interaction_from_job, recover_proactive,
+    execute_undo_reply, interaction_capability, interaction_from_job, recover_proactive, time_owner,
 )
 from desktop_calendar.remote_notifications import ACCOUNT_MISMATCH, AUTH_REJECTED, NotificationListener, VerifiedAccount
 from desktop_calendar.remote_transport import (
@@ -408,6 +408,13 @@ class RemoteWorker:
                                                       if cap in profile.interaction_capabilities)
                 self.proactive_enabled = profile.proactive_enabled and self.interaction_version == 2
                 self.proactive_actions = profile.proactive_actions if self.proactive_enabled else ()
+                # A notification-only session can negotiate before a calendar
+                # gateway is attached. Task execution still requires a ready owner.
+                if time_owner(getattr(self.service, 'gateway', None)) is not None:
+                    self.interaction_capabilities = tuple(
+                        cap for cap in self.interaction_capabilities
+                        if cap in ('quick_query', 'reminder_quick_query', 'business_receipt', 'reminder_receipt'))
+                    self.proactive_actions = tuple(a for a in self.proactive_actions if a == 'view_today')
                 self.brief_context_version = profile.brief_context_version if self.proactive_enabled else 0
                 self.account_verified = True
                 self.condition.notify_all()
@@ -459,13 +466,12 @@ class RemoteWorker:
                     return
 
     def _calendar_ready(self):
-        from .time_runtime import TimeRuntime
         gateway = self.service.gateway
-        if isinstance(gateway, TimeRuntime):
-            # Source-only time sessions support structured read queries only.
-            if gateway.isolated_root is None:
+        owner = time_owner(gateway)
+        if owner is not None:
+            if owner.isolated_root is None:
                 return False
-            gateway.executor(gateway._ensure)
+            owner.executor(owner._ensure)
             return True
         return gateway.dispatch(gateway.writable)
 
@@ -722,8 +728,7 @@ class RemoteWorker:
                         undo_reply = (record.get('interaction_version') in (1,2) and
                                       record['text'].strip(' 。！!') in UNDO_REPLIES)
                         interaction = record.get('interaction')
-                        from .time_runtime import TimeRuntime
-                        if not interaction and isinstance(self.service.gateway, TimeRuntime):
+                        if not interaction and time_owner(self.service.gateway) is not None:
                             raise ChatError('unsupported_version', '当前时间档案只接受结构化只读查询。')
                         if interaction or undo_reply:
                             kind = interaction_capability(interaction) if interaction else 'action'

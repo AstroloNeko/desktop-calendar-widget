@@ -69,6 +69,23 @@ export const OPEN_TOOL_SCOPES: readonly OpenToolScopeMeta[] = [
   },
 ] as const
 
+export function pairingScopes(access: OpenToolsState['timeAccess']): readonly OpenToolScopeMeta[] {
+  if (!access) return OPEN_TOOL_SCOPES
+  return OPEN_TOOL_SCOPES.filter(item => item.id !== 'events.complete' &&
+    (access === 'readWrite' || item.id.endsWith('.read'))).map(item => {
+    switch (item.id) {
+      case 'events.read':
+        return {...item, desc: '按日期范围查询日程、截止时间和冲突，每次最多 31 天。'}
+      case 'events.create':
+        return {...item, label: '新增精确时段', desc: '每次新增一个时段，须在桌面确认。', needsNativeApproval: true}
+      case 'events.update':
+        return {...item, label: '移动精确时段', desc: '仅适用于单时段事项。需读取日程并在桌面确认。'}
+      default:
+        return item
+    }
+  })
+}
+
 const SCOPE_ORDER: readonly OpenToolScope[] = OPEN_TOOL_SCOPES.map(s => s.id)
 const READ_DEPENDENT_SCOPES: ReadonlySet<OpenToolScope> = new Set(['events.update', 'events.complete'])
 
@@ -328,13 +345,31 @@ export function buildCliExamples(
   scopes: readonly OpenToolScope[],
   dcalPath?: string | null,
   development=false,
+  access?: OpenToolsState['timeAccess'],
 ): CliCommandExample[] {
   const exe = resolveDcalCommandPath(dcalPath)
   const quotedExe = "& '" + exe.replaceAll("'", "''") + "'"
   const base = `${quotedExe}${development?' --dev-profile':''} --client ${grantId} --json`
   const items: CliCommandExample[] = []
 
-  if (scopes.includes('events.read')) {
+  if (access) {
+    const span = `--start '{"local":"2027-01-04T10:00","zone":"Asia/Shanghai"}' --end '{"local":"2027-01-04T11:00","zone":"Asia/Shanghai"}'`
+    if (scopes.includes('events.read')) {
+      items.push({title: '查看时间接口能力', command: `${base} time capabilities`}, {
+        title: '查询一周日程、截止时间和冲突',
+        command: `${base} time range --start 2027-01-04 --stop 2027-01-11 --zone Asia/Shanghai`,
+        note: '查询范围不含结束日。结果不完整时，请勿据此判断空闲。',
+      })
+    }
+    if (access === 'readWrite' && scopes.includes('events.create')) {
+      items.push({title: '申请新增精确时段（须桌面审批）',
+        command: `${base} time create --title "项目例会" --availability busy ${span} --operation-id $operationId`})
+    }
+    if (access === 'readWrite' && scopes.includes('events.update')) {
+      items.push({title: '申请移动单时段事项（须桌面审批）',
+        command: `${base} time move --id $eventId --block-id $blockId --expected-revision $revision ${span} --operation-id $operationId`})
+    }
+  } else if (scopes.includes('events.read')) {
     items.push({
       title: '查询区间日程与 DDL',
       command: `${base} events list --start 2026-12-01 --end 2026-12-31`,
@@ -347,25 +382,25 @@ export function buildCliExamples(
       command: `${base} categories list`,
     })
   }
-  if (scopes.includes('events.create')) {
+  if (!access && scopes.includes('events.create')) {
     items.push({
       title: '新增日程（必须预先生成 32 位小写 hex operationId）',
       command: `${base} events create --title "项目例会" --date 2026-12-20 --time 15:00 --operation-id $operationId`,
     })
   }
-  if (scopes.includes('events.update')) {
+  if (!access && scopes.includes('events.update')) {
     items.push({
       title: '修改日程（须触发原生对话框审批）',
       command: `${base} events update --id $eventId --expected-revision $revision --patch '{"time":"16:00"}' --operation-id $operationId`,
     })
   }
-  if (scopes.includes('events.complete')) {
+  if (!access && scopes.includes('events.complete')) {
     items.push({
       title: '标记完成事项（须触发原生对话框审批）',
       command: `${base} events complete --id $eventId --expected-revision $revision --operation-id $operationId`,
     })
   }
-  if (scopes.includes('memos.create')) {
+  if (access !== 'read' && scopes.includes('memos.create')) {
     items.push({
       title: '仅新增快捷备忘录（推荐 --content - 从 stdin 读 UTF-8）',
       command: `echo 待办摘录 | ${base} memos create --content - --operation-id $operationId`,

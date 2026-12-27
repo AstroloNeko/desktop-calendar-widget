@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict')
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
-module.exports=async (windows,panel,upgrade=false)=>{
+module.exports=async (windows,panel,upgrade=false,host=false)=>{
   const [global,compact]=windows.map(win=>s=>win.webContents.executeJavaScript(s))
   async function visible(text){
     for(let i=0;i<60;i++){
@@ -112,8 +112,38 @@ module.exports=async (windows,panel,upgrade=false)=>{
   const [settings]=panel.auxiliaryWindows()
   assert.equal(settings.isVisible(),false)
   const run=s=>settings.webContents.executeJavaScript(s)
-  for(let i=0;i<50&&!await run('!!document.querySelector(".brief-preview-box")');i++)await wait(100)
-  assert.deepEqual(await run('[...document.querySelectorAll(".settings-nav-item")].map(b=>b.innerText.trim())').then(a=>a.sort()),['外观','提醒','日期'])
+  const ready=async expr=>{
+    for(let i=0;i<60;i++){
+      if(await run(expr))return
+      await wait(100)
+    }
+    throw Error('missing '+expr)
+  }
+  const nav=tab=>run(`[...document.querySelectorAll('.settings-nav-item')].find(b=>b.innerText.trim()===${JSON.stringify(tab)}).click()`)
+  if(host){
+    await ready(`[...document.querySelectorAll('.settings-nav-item')].some(b=>b.innerText.trim()==='集成')`)
+    await nav('集成')
+    await ready(`[...document.querySelectorAll('button')].some(b=>b.innerText.trim()==='新建授权'&&!b.disabled)`)
+    await run(`[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='新建授权').click()`)
+    await ready('document.querySelectorAll(".ot-scope-option").length===5')
+    assert.equal(await run('document.querySelectorAll(".ot-scope-option input:checked").length'),0)
+    assert.equal(await run('typeof window.calendarTools.toolsDecision'),'undefined')
+    for(const read of [global,compact])assert.equal(await read('typeof window.calendarTools'),'undefined')
+    for(const kind of ['mcp','cli']){
+      const grant=await call(run,'calendarTools.toolsGrant',{kind,label:'Smoke',scopes:['events.read','events.update']})
+      const state=await run('window.calendarTools.toolsState({})')
+      assert.equal(state.timeAccess,'readWrite')
+      assert.equal(state.listening,true)
+      assert.deepEqual(state.grants.map(g=>g.id),[grant.id])
+      assert.equal(Object.hasOwn(state.grants[0],'secret'),false)
+      await call(run,'calendarTools.toolsRevoke',{id:grant.id})
+      assert.equal((await run('window.calendarTools.toolsState({})')).listening,false)
+    }
+    console.log('TE8 C5-E settings-only CLI/MCP grants, revocation and private approvals OK')
+    await nav('提醒')
+  }
+  await ready('!!document.querySelector(".brief-preview-box")')
+  if(!host)assert.deepEqual(await run('[...document.querySelectorAll(".settings-nav-item")].map(b=>b.innerText.trim())').then(a=>a.sort()),['外观','提醒','日期'])
   const readSettings=()=>run('window.calendarSettings.settingsState()')
   const initial=await readSettings()
   const clock=initial.reminders.time==='08:43'?'08:44':'08:43'
@@ -125,7 +155,13 @@ module.exports=async (windows,panel,upgrade=false)=>{
   assert.equal((await readSettings()).reminders.private,!initial.reminders.private)
   assert.equal((await readSettings()).reminders.time,clock)
   assert.equal((await readSettings()).reminders.enabled,true)
-  assert.equal(await run('document.body.innerText.includes("通道试发与回执")'),false)
+  assert.equal(await run('document.body.innerText.includes("通道试发与回执")'),host)
+  if(host){
+    await run(`[...document.querySelectorAll('.delivery-toolbar button')].find(b=>b.innerText.includes('Windows')).click()`)
+    await ready("window.calendarSettings.deliveryTests().then(rows=>rows.length===1&&rows[0].status==='submitted')")
+    assert.deepEqual(await run('window.calendarSettings.remoteHistory()'),[])
+    console.log('TE8 C5-E isolated Windows probe receipt and remote history OK')
+  }
   await run(`[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='查看提醒状态').click()`)
   const hasPlan=`[...document.querySelectorAll('.reminder-table tbody tr')].some(tr=>
     tr.innerText.includes("图书馆还书") && tr.innerText.includes("${clock}"))`
@@ -136,7 +172,7 @@ module.exports=async (windows,panel,upgrade=false)=>{
   assert.ok(book&&!book.snoozed)
   assert.equal(await call(run,'calendarSettings.cancelSnooze',{cursor:schedule.cursor,
     id:book.id,plan:book.plan}),false)
-  console.log('TE8 C5-B reminder plans, non-snooze rejection and no test-send controls OK')
+  console.log('TE8 C5-B reminder plans, non-snooze rejection and channel visibility OK')
   for(const name of ['晨间简报','晚间简报']){
     await run(`[...document.querySelectorAll("button")].find(b=>b.innerText.trim()==="预览${name}").click()`)
     for(let i=0;i<30&&!await run(`document.querySelector(".brief-preview-box").innerText.includes("${name}预览")`);i++)await wait(100)

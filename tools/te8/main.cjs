@@ -3,7 +3,8 @@ const {spawn}=require('node:child_process')
 const path=require('node:path'),fs=require('node:fs'),os=require('node:os')
 const {pathToFileURL}=require('node:url')
 const shell=path.resolve(__dirname,'../../experiments/windows-shell')
-const upgrade=process.argv.includes('--upgrade-smoke')
+const host=process.argv.includes('--host-smoke')
+const upgrade=host||process.argv.includes('--upgrade-smoke')
 const smoke=upgrade||process.argv.includes('--smoke')
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'te8-shell-'))
 const html=path.resolve(__dirname,'../../build/te8/client/index.html')
@@ -24,7 +25,7 @@ const review=upgrade?{
   }
 }:{}
 const bridge=new Bridge(null,{...review,launch:(exe,_,options)=>
-  spawn(exe,['-I','-B',path.resolve(__dirname,'../te6/session.py'),...(upgrade?['--upgrade-smoke']:[])],
+  spawn(exe,['-I','-B',path.resolve(__dirname,'../te6/session.py'),...(host?['--host-smoke']:upgrade?['--upgrade-smoke']:[])],
     {...options,env:{...options.env,APPDATA:root,LOCALAPPDATA:root,...(upgrade?{TMP:root,TEMP:root,TMPDIR:root}:{})}})})
 const methods=new Set(['connect','health','timeEditor','renderMonth','renderEvent','compactInfo','appearanceState','weatherState',
   'workspace','workspaceState','workspaceSearch','commandSearch','setSidebar','setDisplay','dayStatus','setDayStatus',
@@ -32,6 +33,11 @@ const methods=new Set(['connect','health','timeEditor','renderMonth','renderEven
   'previewSchedule','commitSchedule','editorRead','saveRoutine','deleteRoutine','completeRoutine','saveCategory','deleteCategory',
   'create','bulkEvents','receipt','undo','redo','timeViews','timeRange','timeSearch',
   'memoState','memoCreate','memoUpdate','memoDelete','memoReceipt'])
+if(host){
+  // Limit the development-only sender check to this Electron process's fresh temp directory.
+  process.env.LOCALAPPDATA=root
+  for(const key of ['testDelivery','deliveryTests','remoteHistory','releaseHistory'])methods.add(key)
+}
 const windows=[]
 let stopping=false
 async function stop(code){
@@ -48,7 +54,15 @@ function owner(e){
   return win
 }
 app.whenReady().then(async()=>{
-  const panel=require(path.join(shell,'bridge-panel')).bridgePanel(root,null,false,null,{bridge,html,methods,offscreen:smoke})
+  const shellRoot=host?path.join(root,'DesktopCalendarDev'):root
+  const controls=host?{
+    windowControls(action){
+      if(action!=='read')throw Error('offline_read_only')
+      return {behavior:'edge',locked:false,startup:false,revision:1}
+    },
+    registered:()=>({}),apply:()=>{},remoteStatus:()=>{},
+  }:null
+  const panel=require(path.join(shell,'bridge-panel')).bridgePanel(shellRoot,null,false,controls,{bridge,html,methods,offscreen:smoke})
   const hello=await bridge.start()
   if(hello.contract!==2||hello.readOnly!==false)throw Error('unexpected_owner')
   if(upgrade&&!reviewed)throw Error('missing_upgrade_review')
@@ -84,6 +98,6 @@ app.whenReady().then(async()=>{
     if(smoke)win.webContents.on('paint',()=>{})
   }
   await Promise.all(windows.map(w=>w.loadFile(html)))
-  if(smoke){await require('./smoke.cjs')(windows,panel,upgrade);await stop(0)}
+  if(smoke){await require('./smoke.cjs')(windows,panel,upgrade,host);await stop(0)}
   else windows[0].show()
 }).catch(err=>{console.error(err);stop(1)})

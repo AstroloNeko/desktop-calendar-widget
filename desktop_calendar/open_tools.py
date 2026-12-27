@@ -119,15 +119,20 @@ class Tools:
         """Private desktop pipe only. Secrets never travel to the renderer."""
         check(not self.broken, 'configuration_unavailable')
         if command == 'toolsState':
-            return dict(agent=self.agent, grants=[dict(id=k, kind=g['kind'], label=g['label'],
-                        scopes=g['scopes']) for k,g in self.grants.items()])
+            state = dict(agent=self.agent, grants=[dict(id=k, kind=g['kind'], label=g['label'],
+                         scopes=g['scopes']) for k,g in self.grants.items()])
+            if self.timed:
+                state['timeAccess'] = 'read' if self.r.snapshot['series'] else 'readWrite'
+            return state
         if command == 'toolsDecision':
             return self.decide(p['ticket'], p['approve'], p.get('warningsAccepted',False))
         old = self.grants.copy(), self.agent
         if command == 'toolsGrant':
             if self.timed:
-                check(isinstance(p['scopes'],list) and set(p['scopes']) <=
-                      {'events.read','events.create','events.update','memos.create','categories.read'})
+                allowed = {'events.read', 'categories.read'}
+                if not self.r.snapshot['series']:
+                    allowed.update(('events.create', 'events.update', 'memos.create'))
+                check(isinstance(p['scopes'], list) and set(p['scopes']) <= allowed)
             check(p['kind'] in ('cli','mcp') and re.fullmatch(r'[\w .-]{1,48}', p['label']))
             check(isinstance(p['scopes'], list) and p['scopes'] and set(p['scopes']) <= set(SCOPES.values()))
             if {'events.update','events.complete'}.intersection(p['scopes']):

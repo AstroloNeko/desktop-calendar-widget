@@ -62,6 +62,24 @@ def sample_week(runtime):
     runtime.apply(changes,cursor=runtime.request('subscribe',{})['cursor'],operation='te6-demo-week')
 
 
+def offline_channels():
+    """Only for the offscreen review fixture. Never construct native or cloud senders."""
+    from queue import Queue
+    from unittest.mock import Mock
+    from desktop_calendar.time_host import DesktopChannels
+    sys.path.insert(0, str(root/'tests'))
+    from test_calendar_runtime import EphemeralProtection, ScriptedProvider
+    def unavailable(*args, **kwargs):
+        raise AssertionError('offline only')
+    windows = Mock(events=Queue())
+    def accept(notice, title, text, actions):
+        windows.events.put(('notice_delivery', (notice.key, notice.attempt, 'submitted', '')))
+    windows.send.side_effect = accept
+    return DesktopChannels(protection=EphemeralProtection(), windows=windows, provider=lambda _:ScriptedProvider([]),
+                           client=unavailable, notifications=unavailable, weather=unavailable,
+                           check_update=unavailable, bind=unavailable, remote_health=unavailable)
+
+
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='calendar-editor-') as tmp:
         directory = Path(tmp)/'synthetic'
@@ -76,11 +94,12 @@ if __name__ == '__main__':
                 friday = today + timedelta(days=4-today.weekday())
                 store.upsert(Event('legacy-book','图书馆还书',friday.isoformat()+'T00:00',
                                    has_time=False, color='#5282D2'))
-        if sys.argv[1:] == ['--upgrade-smoke']:
+        host = sys.argv[1:] == ['--host-smoke']
+        if host or sys.argv[1:] == ['--upgrade-smoke']:
             # Only the disposable v1 fixture above is eligible. The real desktop
             # admission protocol must finish before either window can read it.
             serve_desktop(sys.stdin.buffer, sys.stdout.buffer, isolated_directory=directory,
-                          zone='Asia/Shanghai', review_upgrade=True)
+                          zone='Asia/Shanghai', review_upgrade=True, time_channels=offline_channels() if host else None)
             sys.exit(0)
         # Finish and release the synthetic writer before starting the interactive owner.
         with TimeRuntime.open(StartupOptions(directory), confirm=lambda _:True,

@@ -1,15 +1,18 @@
 """Desktop time owner delivery loop. Only explicitly injected offline channels for now."""
 from contextlib import contextmanager
-from datetime import timezone
+from datetime import timedelta, timezone
+import json
+from uuid import uuid4
 import logging
 from queue import Empty
 from threading import Event, Thread
 
-from .notification_model import Notice
+from .notification_model import BRIEF_SLOTS, Notice
 from .reminder_engine import CATCHUP, SNOOZES, notification_arguments
 from .time_actions import activate
 from .time_qq import EventOutbox, notice_kind
-from .time_summary import BriefOwner
+from .time_summary import BriefOwner, scheduled
+from ..time_contract import _check, _shape
 
 
 class TimeDelivery:
@@ -18,6 +21,7 @@ class TimeDelivery:
         self.qq = qq
         self.clock = clock
         self.claims = {}
+        self.tests = {}
         self.stop = Event()
         self.on_open = lambda action: None
 
@@ -81,6 +85,54 @@ class TimeDelivery:
         self.windows.send(notice, '桌面月历 · ' + notice.title, text, actions)
         # Queue admission is not delivery. Only an explicit receipt settles it.
 
+    def test_request(self, method, params):
+        """An explicit manual test never owns a real trigger, retry or click."""
+        owner = self.owner
+        now = self.clock().astimezone(timezone.utc)
+        for row in self.tests.values():
+            if row['status'] == 'pending' and now >= row['expires']:
+                row['status'] = 'unknown'
+        if method == 'deliveryTests':
+            _shape(params, ())
+            return [dict(channel=r['channel'], status=r['status'], detail=r['detail'])
+                    for r in self.tests.values()]
+        _shape(params, ('slot','channel','version','payload'))
+        slot, channel = params['slot'], params['channel']
+        _check(slot in (*BRIEF_SLOTS, 'test') and channel in ('qq','windows'), 'invalid_test')
+        _check(type(params['payload']) is str and len(params['payload']) <= 65536, 'invalid_payload')
+        draft = json.loads(params['payload'])
+        _shape(draft, ('private','brief'))
+        _check(type(draft['private']) is bool and type(draft['brief']) is dict, 'invalid_preview')
+        _check(not owner.snapshot['series'] and not self.stop.is_set(), 'test_unavailable')
+        _check(not any(r['status']=='pending' and r['channel']==channel for r in self.tests.values()),
+               '上一条试发仍在处理中')
+        config = owner.briefs.config()
+        private = slot == 'test' or config['private'] or draft['private']
+        day = now.astimezone(owner.zone).date()
+        summary = None if slot == 'test' else scheduled(
+            owner.snapshot, day.isoformat(), slot, owner.zone_id, draft['brief'], private)
+        key = uuid4().hex if summary is None else uuid4().hex + uuid4().hex
+        when = now if channel == 'qq' else now.astimezone(owner.zone).replace(tzinfo=None)
+        notice = Notice(key, 'test' if summary is None else 'brief', when, when+timedelta(minutes=2), (),
+                        manual_test=summary is not None, brief_slot='morning' if summary is None else slot,
+                        brief_date=day if summary is not None else None, time_brief=summary)
+        queue = owner.briefs.delivery
+        with queue.configuration_guard():
+            binding = queue.binding() if channel == 'qq' else None
+            _check(channel != 'qq' or binding is not None, '请先启用并核验远程绑定')
+            _check(params['version'] == owner.request('settingsState', {})['version'], '设置已变化')
+            if channel == 'qq':
+                _check(binding == queue.binding(), '绑定已变化')
+                self.qq.send(notice, binding, private)
+            else:
+                # Use the same cancellation guard as scheduled notices on a privacy change.
+                queue.current_notices[notice.tag] = (notice, (), private)
+                self.windows.send(notice, '桌面月历 · ' + notice.title + '（测试）', notice.windows_summary(), [])
+        if len(self.tests) >= 8:
+            del self.tests[next(k for k,r in self.tests.items() if r['status'] != 'pending')]
+        self.tests[key] = dict(channel=channel, status='pending', detail='', expires=now+timedelta(minutes=2))
+        return True
+
     def tick(self):
         return self.owner.executor(self._tick)
 
@@ -122,7 +174,13 @@ class TimeDelivery:
                     if kind != 'notice_delivery':
                         continue
                 key, attempt, status, reason = event
-                if type(attempt) is not int or attempt < 1:
+                if not isinstance(key, str) or type(attempt) is not int or attempt < 1:
+                    continue
+                probe = self.tests.get(key.removeprefix('brief-test:'))
+                if probe and probe['channel'] == channel and attempt == 1:
+                    if probe['status'] == 'pending':
+                        probe['status'] = status
+                        probe['detail'] = str(reason)
                     continue
                 if channel == 'windows' and (key, attempt) in self.claims:
                     self._settle(key, attempt, status)

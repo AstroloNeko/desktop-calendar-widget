@@ -40,7 +40,8 @@ def prepare(source, protocol):
 
 
 def serve_desktop(source, protocol, *, executable=None, isolated_directory=None, zone=None,
-                  time_delivery=None, time_protection=None, time_chat=None, review_upgrade=False):
+                  time_delivery=None, time_protection=None, time_chat=None, review_upgrade=False,
+                  time_channels=None):
     """Select the owner once, before reading any renderer requests."""
     frozen = getattr(sys, 'frozen', False)
     if isolated_directory is not None:
@@ -64,14 +65,14 @@ def serve_desktop(source, protocol, *, executable=None, isolated_directory=None,
         try:
             return serve(isolated_directory, source, protocol, time_session=session,
                          time_delivery=time_delivery, time_protection=time_protection, time_chat=time_chat,
-                         on_ready=ready if review_upgrade is True else None)
+                         on_ready=ready if review_upgrade is True else None, time_channels=time_channels)
         except Exception as exc:
             if admitted or review_upgrade is not True:
                 raise
             _startup_error(protocol, exc)
             return
     if (not frozen or executable is None or zone is not None or time_delivery is not None or review_upgrade is not False
-            or time_protection is not None or time_chat is not None):
+            or time_protection is not None or time_chat is not None or time_channels is not None):
         raise ValueError('invalid_desktop_startup')
     native = WindowsNotificationBackend(Path(sys._MEIPASS), DATA_FILE, executable=executable)
     try:

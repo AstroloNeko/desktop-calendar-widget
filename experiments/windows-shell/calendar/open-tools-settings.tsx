@@ -19,7 +19,7 @@ import {
   OPEN_TOOL_LABEL_MAX,
   OPEN_TOOL_MAX_GRANTS,
   OPEN_TOOL_MAX_WRITES_PER_GRANT,
-  OPEN_TOOL_SCOPES,
+  pairingScopes,
   OpenToolsController,
   buildCliExamples,
   buildMcpConfigSnippet,
@@ -121,6 +121,8 @@ export function OpenToolsSettingsPanel({
   },[snap.lastCreated?.id])
 
   const state=snap.state
+  const access=state?.timeAccess
+  const scopeOptions=pairingScopes(access)
   const grants=state?.grants??[]
   const mcpGrants=grants.filter(g=>g.kind==='mcp')
   const cliGrants=grants.filter(g=>g.kind==='cli')
@@ -181,13 +183,13 @@ export function OpenToolsSettingsPanel({
       )
     }
 
-    const examples=buildCliExamples(grant.id,grant.scopes,snap.dcalPath,state?.development)
+    const examples=buildCliExamples(grant.id,grant.scopes,snap.dcalPath,state?.development,access)
     return (
       <div className="ot-snippet-box" aria-label={`CLI 调用示例 ${grant.label}`}>
         <div className="ot-snippet-head">
           <span>PowerShell 7.3+ · {resolvedDcal}</span>
         </div>
-        <p className="bento-desc">每笔新写入先执行 <code>$operationId = [guid]::NewGuid().ToString('N')</code> 并保存该值。修改前从查询结果填写 $eventId 和 $revision。结果未知时仅用原 ID 查询。</p>
+        <p className="bento-desc">每笔新写入先执行 <code>$operationId = [guid]::NewGuid().ToString('N')</code> 并保存该值。修改前从查询结果填写 {access?'$eventId、$blockId 和 $revision':'$eventId 和 $revision'}。结果未知时仅用原 ID 查询。</p>
         {examples.map(item=>(
           <div key={item.title} className="ot-cli-item">
             <div className="ot-cli-item-head">
@@ -283,7 +285,7 @@ export function OpenToolsSettingsPanel({
 
               <div className="ot-scope-chips" aria-label="已授予权限">
                 {grant.scopes.map(sc=>{
-                  const meta=OPEN_TOOL_SCOPES.find(s=>s.id===sc)
+                  const meta=scopeOptions.find(s=>s.id===sc)
                   const tagKind=meta?.isMemoCreateOnly
                     ?'memo'
                     :meta?.needsNativeApproval
@@ -552,7 +554,7 @@ export function OpenToolsSettingsPanel({
             </label>
 
             <div className="ot-scope-grid" role="group" aria-label="选择最小权限范围">
-              {OPEN_TOOL_SCOPES.map(item=>{
+              {scopeOptions.map(item=>{
                 const checked=draftScopes.includes(item.id)
                 return (
                   <label
@@ -664,11 +666,14 @@ export function OpenToolsSettingsPanel({
             <div className="ot-callout-main">
               <ShieldCheckIcon size={14}/>
               <span>
-                <code>events.update</code> 与 <code>events.complete</code> 强制由 Electron 主进程原生确认框裁决（单次票据 120 秒有效、超时默认拒绝、拒绝并发弹窗）。设置页不持有审批票据，也不开放任何批准按钮或审批裁决接口。
+                {access ? (access==='read' ? '当前时间档案仅支持查询。' :
+                  '新增或移动精确时段须由你在桌面逐次确认。请核对调用方、起止时间、时区、截止时间和冲突提示。120 秒内未确认将自动拒绝。') :
+                  <><code>events.update</code> 与 <code>events.complete</code> 强制由 Electron 主进程原生确认框裁决（单次票据 120 秒有效、超时默认拒绝、拒绝并发弹窗）。设置页不持有审批票据，也不开放任何批准按钮或审批裁决接口。</>}
               </span>
             </div>
           </div>
 
+          {!access&&<>
           <div className="ot-approval-tabs" role="tablist" aria-label="审批状态示例">
             {APPROVAL_SPECIMENS.map(item=>(
               <button
@@ -712,6 +717,7 @@ export function OpenToolsSettingsPanel({
 
             <p className="bento-desc">{specimen.guidance}</p>
           </div>
+          </>}
 
           <span className="bento-subhead">dcal.exe CLI 返回退出码与状态核对参考</span>
           <ul className="ot-exit-list">

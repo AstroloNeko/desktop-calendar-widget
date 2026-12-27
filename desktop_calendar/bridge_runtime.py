@@ -366,12 +366,7 @@ class BridgeRuntime(HeadlessRuntime):
             return dict(cursor=self.cursor(), storage='sqlite',
                         authority=self.storage_session.state['state'])
         if method=='releaseHistory':
-            from desktop_calendar.updates.release_notes import load_history,release_note_blocks
-            from version import __version__
-            entries=load_history(Path(__file__).resolve().parents[1]/'CHANGELOG.md',__version__)
-            selected=next((e for e in entries if e.version==p['version']),entries[0])
-            return dict(versions=[e.version for e in entries],current=selected.version,
-                        notes='\n'.join(b.text for b in release_note_blocks(selected.notes)))
+            return bridge_settings.release_history(p['version'])
         if method == 'appearanceState':
             return bridge_settings.appearance(self._store)
         if method == 'settingsState':
@@ -412,9 +407,7 @@ class BridgeRuntime(HeadlessRuntime):
             self._presentation = True
             return self._reminders.cancel_snooze(p['id'],key=p['plan'],now=datetime.now())
         if method == 'remoteHistory':
-            worker = self._core.remote
-            processing = worker.snapshot().processing_id if worker else ''
-            return [asdict(r) for r in self._core.recent_remote_history(self._core.configuration.load(),processing)]
+            return bridge_settings.remote_history(self._core)
         if method == 'deliveryTests':
             return list(self.delivery_tests.values())
         if method in ('briefPreview','testDelivery'):
