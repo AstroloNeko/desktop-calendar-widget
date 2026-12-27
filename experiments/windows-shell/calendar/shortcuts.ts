@@ -20,8 +20,13 @@ export function useCalendarKeys(prefs:Appearance|undefined,selected:string,go:(d
       if(!cmd||target?.closest('.agent-chat'))return
       const dialog=document.querySelector('dialog[open]')
       if(dialog){
-        if(!dialog.matches('.event-editor')||!['save_editor','save_event'].includes(cmd))return
-        dialog.dispatchEvent(new CustomEvent('calendar-save',{detail:cmd}))
+        if(!['save_editor','save_event'].includes(cmd))return
+        if(dialog.matches('.te-desktop-dialog')){
+          // Reuse the form's validation and write lock. Delete and loading states have no submit control.
+          if(!event.repeat)dialog.querySelector<HTMLButtonElement>('form.te-editor button[type="submit"]:enabled')?.click()
+        }else if(dialog.matches('.event-editor')){
+          dialog.dispatchEvent(new CustomEvent('calendar-save',{detail:cmd}))
+        }else return
       }else{
         if(target?.closest('input,textarea,select,[contenteditable=true]'))return
         if(cmd==='search')window.dispatchEvent(new Event('calendar-search'))

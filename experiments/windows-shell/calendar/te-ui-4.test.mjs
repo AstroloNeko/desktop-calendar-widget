@@ -68,7 +68,7 @@ const state = window.__te4 = {
     show_holidays: true,
     window_mode: 'global',
     global_pinned: false,
-    keyboard_hotkeys: {primary:'Enter',up_week:'Up',down_week:'Down'},
+    keyboard_hotkeys: {primary:'Enter',up_week:'Up',down_week:'Down',save_editor:'Ctrl+Enter',save_event:'Ctrl+S'},
     global_view_hotkey: '',
     assistant_hotkey: '',
   },
@@ -760,6 +760,12 @@ test('Time grid inspection, dialog dismissal and pending writes stay independent
     }
   }
   const esc = () => key('Escape', 27)
+  const saveKey = async name => {
+    for(const type of ['keyDown','keyUp']){
+      await send('Input.dispatchKeyEvent', {type, key:name, code:name==='s'?'KeyS':'Enter',
+        windowsVirtualKeyCode:name==='s'?83:13, modifiers:2})
+    }
+  }
   const dialog = 'dialog.te-desktop-dialog'
   const mounted = '!!document.querySelector("'+dialog+'")'
   const opened = '!!document.querySelector("'+dialog+'[open]")'
@@ -828,9 +834,13 @@ test('Time grid inspection, dialog dismissal and pending writes stay independent
   assert.equal(await evaluate('window.__te4.calls.grid'),3)
   await send('Emulation.setDeviceMetricsOverride',{width:960,height:720,deviceScaleFactor:1,mobile:false})
   assert.ok(await waitFor('document.querySelector(".tg-scroll").scrollWidth > document.querySelector(".tg-scroll").clientWidth + 65'))
+  // Wait for the resize observer's initial centering before simulating a user scroll.
+  await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))')
   await evaluate('document.querySelector(".tg-scroll").scrollLeft=65;true')
   assert.ok(await waitFor(`document.querySelector('.tg-scroll').scrollLeft >= 64 &&
     document.querySelector('${chip} .tg-name').getBoundingClientRect().left >= document.querySelector('.tg-label').getBoundingClientRect().right`))
+  assert.ok(await waitFor(`document.querySelector('.tg-chip[data-inspect="all-1"] .tg-name').getBoundingClientRect().left >=
+    document.querySelector('.tg-label').getBoundingClientRect().right`))
   await send('Emulation.setDeviceMetricsOverride',{width:1280,height:820,deviceScaleFactor:1,mobile:false})
 
   const del = '.work-side .agenda-list .icon-act.danger'
@@ -871,8 +881,15 @@ test('Time grid inspection, dialog dismissal and pending writes stay independent
   for(const [op, button, finish] of [['remove','.te-btn-danger','__finishRemove'], ['save','.te-btn-primary','__finishSave']]){
     await click(op==='remove'?del:'.work-side .agenda-list .icon-act:not(.danger)')
     assert.ok(await waitFor('!!document.querySelector("dialog[open] '+button+'")'))
+    if(op==='remove'){
+      await saveKey('s')
+      await saveKey('Enter')
+      assert.equal(await evaluate('window.__te4.calls.remove'),0)
+    }
     await click('dialog[open] '+button)
     assert.ok(await waitFor('!!window.'+finish))
+    await saveKey('s')
+    await saveKey('Enter')
     // Disabling the submitting control may move focus outside the form.
     // Reopening from "close" must not mask an intervening loss of modality.
     await evaluate(`(() => {
@@ -890,6 +907,21 @@ test('Time grid inspection, dialog dismissal and pending writes stay independent
     await click('dialog[open] '+button)
     assert.equal(await evaluate('window.__te4.calls.'+op), 1)
     await evaluate('window.'+finish+'(null); true')
+    assert.ok(await waitFor('!!document.querySelector("dialog[open] .te-close-btn:not(:disabled)")'))
+    await saveKey('Enter')
+    assert.equal(await evaluate('window.__te4.calls.'+op), 1)
+    await esc()
+    assert.ok(await waitFor('!'+mounted))
+  }
+  for(const [i,name] of ['s','Enter'].entries()){
+    await click('.work-side .agenda-list .icon-act:not(.danger)')
+    assert.ok(await waitFor('!!document.querySelector("dialog[open] .te-btn-primary:not(:disabled)")'))
+    await evaluate('document.querySelector(".te-input-title").focus();true')
+    await saveKey(name)
+    assert.equal(await evaluate('window.__te4.calls.save'),i+2, 'Ctrl+'+name)
+    await saveKey(name)
+    assert.equal(await evaluate('window.__te4.calls.save'),i+2)
+    await evaluate('window.__finishSave(null);true')
     assert.ok(await waitFor('!!document.querySelector("dialog[open] .te-close-btn:not(:disabled)")'))
     await esc()
     assert.ok(await waitFor('!'+mounted))

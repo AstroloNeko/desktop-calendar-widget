@@ -268,7 +268,7 @@ export function Grid({data,date,today,single,select,filters,focus,inspect,select
               data-urgent={urgent||undefined} data-ddl={deadline>=0||undefined} data-conflict={conflicted||undefined}
               data-span={first!==last?'multi':'single'}
               style={{...style(e.color),gridColumn:(first+1)+' / '+(last+2),gridRow:row+1,
-                '--tg-start':first!==last?widths.slice(0,first).reduce((a,b)=>a+b,0)+'px':undefined} as CSSProperties} title={hint} aria-label={hint}>
+                '--tg-start':widths.slice(0,first).reduce((a,b)=>a+b,0)+'px'} as CSSProperties} title={hint} aria-label={hint}>
               {e.done&&<CheckIcon size={11} className="tg-done-icon"/>}
               {urgent&&<span className="tg-urgent" aria-label="紧急">!</span>}
               <span className="tg-name">{e.floatingTime&&visible.some((d,i)=>i>=first&&i<=last&&d.day.date===e.floatingDate)?e.floatingTime+' ':''}{e.title}</span>

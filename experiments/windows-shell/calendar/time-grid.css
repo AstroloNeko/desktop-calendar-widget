@@ -435,8 +435,8 @@
   transition: background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
 }
 
-.tg-chip[data-span="multi"] > :first-child {
-  margin-inline-start: clamp(0px, calc(var(--tg-pan, 0px) - var(--tg-start, 0px)), 100%);
+.tg-chip > :first-child {
+  margin-inline-start: clamp(0px, calc(var(--tg-pan, 0px) - var(--tg-start, 0px)), max(0px, 100% - 80px));
 }
 
 .tg-chip:hover {
