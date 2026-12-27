@@ -208,3 +208,42 @@ class ViewTests(unittest.TestCase):
             self.assertTrue(flow['weeks'][0]['blocks'][0]['before'])
             with self.assertRaisesRegex(ValueError,'invalid_view'):
                 self.read(rt,'unsupported')
+
+    def test_visible_window_skips_unrelated_history_without_changing_results(self):
+        from unittest.mock import patch
+        from desktop_calendar.time_projection import decode_item, project
+        from desktop_calendar.time_views import ViewCache
+        with self.runtime() as rt:
+            def cursor():
+                return rt.request('subscribe', {})['cursor']
+
+            def compare(first, stop, zone='Asia/Shanghai'):
+                params = dict(fromDate=first, toDateExclusive=stop, zone=zone, working=[], cursor=cursor())
+                expected = project(rt.snapshot, params, params['cursor'])
+                with patch('desktop_calendar.time_projection.decode_item', wraps=decode_item) as decode:
+                    self.assertEqual(rt.request('timeRange', params), expected)
+                return [call.args[0].fields['id'] for call in decode.call_args_list]
+
+            changes = {str(i):fixture.native(str(i)) for i in range(12)}
+            rt.apply(changes, cursor=cursor(), operation='january')
+            data = timed('2027-02-28T23:40', '2027-03-01T00:10')
+            data['deadline']['date'] = '2027-04-02'
+            saved = rt.request('timeEditorSave', dict(cursor=cursor(), eventId=None, operation='later', draft=data))
+            key = saved['eventId']
+            self.assertEqual(compare('2027-03-01','2027-03-02'), [key])
+            self.assertEqual(compare('2027-04-02','2027-04-03'), [key])
+            self.assertEqual(compare('2027-05-01','2027-05-02'), [])
+            # 18:05 Shanghai is the next day in UTC+14, outside the owner's span.
+            compare('2027-04-03','2027-04-04','Pacific/Kiritimati')
+            for mode in ('compact','flow','timeline'):
+                expected = ViewCache().read(rt.snapshot, cursor(), '2027-03-01', mode, rt.zone_id)
+                with patch('desktop_calendar.time_projection.decode_item', wraps=decode_item) as decode:
+                    self.assertEqual(self.read(rt,mode,'2027-03-01'), expected)
+                self.assertEqual(decode.call_count, 1)
+            self.assertEqual(len(rt.request('workspaceSearch',dict(text='draft'))['rows']), 12)
+            rt.request('timeEditorSave', dict(cursor=cursor(), eventId=key, operation='earlier', draft=timed()))
+            self.assertEqual(compare('2027-03-01','2027-03-02'), [])
+            self.assertEqual(self.read(rt,'timeline','2027-03-01')['total'], 0)
+            rt.request('undo', dict(cursor=cursor(), operation='restore-span'))
+            self.assertEqual(compare('2027-03-01','2027-03-02'), [key])
+            self.assertEqual(self.read(rt,'timeline','2027-03-01')['total'], 1)

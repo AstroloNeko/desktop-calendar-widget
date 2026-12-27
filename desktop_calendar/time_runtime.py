@@ -16,19 +16,25 @@ from .time_desktop import DesktopViews
 from .reminders.time_plans import plan, due
 
 
+def _timing_days(t, zone):
+    # Conservative endpoints only. The projection still clips half-open blocks
+    # and removes skipped workdays, including inside a multi-day interval.
+    for moment in (t.deadline, t.anchor.start_marker if t.anchor else None, t.anchor.start if t.anchor else None):
+        if moment:
+            yield moment.instant.astimezone(zone).date() if isinstance(moment, Moment) else moment
+    if t.anchor and t.anchor.end_exclusive:
+        yield t.anchor.last_day
+    for block in t.blocks:
+        for moment in (block.start, block.end):
+            yield moment.instant.astimezone(zone).date()
+
+
 def _bounds(values, policy, zone):
     days = []
     for value in values:
         if value is None:
             continue
-        t = decode_item(value, policy)[0].timing
-        for moment in (t.deadline, t.anchor.start_marker if t.anchor else None, t.anchor.start if t.anchor else None):
-            if moment:
-                days.append(moment.instant.astimezone(zone).date() if isinstance(moment,Moment) else moment)
-        if t.anchor and t.anchor.end_exclusive:
-            days.append(t.anchor.last_day)
-        for b in t.blocks:
-            days.extend(m.instant.astimezone(zone).date() for m in (b.start, b.end))
+        days.extend(_timing_days(decode_item(value, policy)[0].timing, zone))
     return (min(days).isoformat(), max(days).isoformat()) if days else (None, None)
 
 
@@ -108,6 +114,7 @@ class TimeRuntime:
             snap = self.repo.read_calendar_snapshot(scheduling=True)
             policy = DayPolicy(snap['date_states'])
             records = {v.fields['id']:v for v in snap['events']}
+            self._display_spans = {}
         else:
             updated, config, ledger = self.repo.read_time_changes(ids, revision)
             records = self.records.copy()
@@ -128,6 +135,7 @@ class TimeRuntime:
             self.plans.clear()
             self.review.clear()
         for key in records if ids is None else ids:
+            self._display_spans.pop(key, None)
             self.plans.pop(key, None)
             self.review.discard(key)
             if key not in records:
@@ -139,10 +147,19 @@ class TimeRuntime:
                     self.plans[key] = trigger
             except (ValueError, TypeError, OverflowError, AttributeError):
                 self.review.add(key)
+            else:
+                days = tuple(_timing_days(item.timing, self.zone))
+                if days:
+                    self._display_spans[key] = (min(days), max(days))
         self.snapshot = snap
         self.records = records
         self.policy = policy
         self.pending = sorted(self.plans.values(), key=lambda p:p.instant, reverse=True)
+
+    def _display_snapshot(self):
+        # Only bounded desktop reads get this hint. Search, reminders, writes
+        # and recovery always receive the unmodified authoritative snapshot.
+        return dict(self.snapshot, display_spans=(self.zone_id, self._display_spans))
 
     def _ensure(self):
         if self.snapshot is None or self.snapshot['revision'] != self.repo.revision():
@@ -206,11 +223,11 @@ class TimeRuntime:
             return self._commit('set_day_status', params['operation'], params['cursor'],
                                 params['date'], params['end'], params['status'])
         if method == 'timeRange':
-            return deepcopy(project(self.snapshot, params, cursor))
+            return deepcopy(project(self._display_snapshot(), params, cursor))
         if method in ('renderMonth','renderEvent'):
-            return self.desktop.render(self.snapshot,cursor,self.zone_id,method,params)
+            return self.desktop.render(self._display_snapshot(),cursor,self.zone_id,method,params)
         if method == 'workspace':
-            return self.desktop.schedule(self.snapshot,cursor,self.zone_id,params)
+            return self.desktop.schedule(self._display_snapshot(),cursor,self.zone_id,params)
         if method == 'saveReminders' and self.briefs:
             return self.briefs.save_preferences(cursor, params)
         if method in ('workspaceState','setDisplay','setSidebar','compactInfo','appearanceState','commandSearch',
@@ -232,7 +249,7 @@ class TimeRuntime:
             _zone(zone)
             if method == 'timeSearch':
                 return self.views.search(self.snapshot, cursor, zone, params['text'], params['page'])
-            return self.views.read(self.snapshot, cursor, params['date'], params['mode'], zone,
+            return self.views.read(self._display_snapshot(), cursor, params['date'], params['mode'], zone,
                                    params.get('page',0))
         if method in ('reminderStatus', 'cancelSnooze'):
             from .reminders.time_actions import reminder_request

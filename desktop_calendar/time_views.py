@@ -11,7 +11,7 @@ from timeline_model import TimelineItem, TimelineMonth, _segments_for, timeline_
 from .bridge_projection import day_state, dot_ids, CalendarProjection
 from .bridge_workspace import encode_item, encode_week
 from .time_contract import DAY, Moment, _check, _day, _zone
-from .time_projection import DayPolicy, calculate_range, decode_item
+from .time_projection import DayPolicy, calculate_range, decode_item, display_events
 from .time_service import _boundary, _on
 
 
@@ -205,7 +205,8 @@ class ViewCache:
             # Keep that warning until the next full calculation.
             partial = bool(old and self.changed and not snapshot.get('series') and not old['warnings']
                            and (not old['incomplete'] or desktop and old['issues']==['conflict_limit']))
-            records = snapshot['events']
+            first, stop = str(dates[0]), str(dates[-1]+DAY)
+            records = snapshot['events'] if partial else display_events(snapshot, first, stop, zone)
             if desktop:
                 # Never substitute a parent event ID for a recurrence instance.
                 _check(not snapshot.get('series'), 'series_read_only')
@@ -215,8 +216,7 @@ class ViewCache:
                            or _fields(v)['id']==reveal]
             if partial:
                 records = [v for v in records if _fields(v)['id'] in self.changed]
-            result, sources, warnings = calculate_range(dict(snapshot,events=records),
-                str(dates[0]), str(dates[-1]+DAY), zone)
+            result, sources, warnings = calculate_range(dict(snapshot,events=records), first, stop, zone)
             rows = _rows(result.days, sources, _zone(zone))
             if desktop:
                 # Pair enumeration can be capped without losing any day rows.

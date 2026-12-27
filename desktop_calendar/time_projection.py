@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 from calendar_core import Event, Store
-from .time_contract import Anchor, Moment, Timing, _check, _moment, _shape, _zone, decode_timing
+from .time_contract import Anchor, Moment, Timing, _check, _day, _moment, _shape, _zone, decode_timing
 from .time_service import Item, Span, calculate, _boundary
 from .time_recurrence import expand
 
@@ -61,6 +61,18 @@ def _mark(value, display_zone):
     return value.isoformat() if value else None
 
 
+def display_events(snapshot, first, stop, zone):
+    """Skip only records known to lie wholly outside the display window."""
+    events = snapshot['events']
+    hint = snapshot.get('display_spans')
+    if not hint or hint[0] != zone or snapshot.get('series'):
+        return events
+    start, end = _day(first), _day(stop, exclusive=True)
+    spans = hint[1]
+    return [v for v in events if (span := spans.get(v.fields['id'])) is None
+            or span[0] < end and span[1] >= start]
+
+
 def project(snapshot, params, cursor, *, page_budget=8):
     _shape(params, ('fromDate','toDateExclusive','zone','working','cursor'))
     _check(params['cursor'] == cursor, 'stale_cursor')
@@ -70,8 +82,9 @@ def project(snapshot, params, cursor, *, page_budget=8):
     for window in params['working']:
         _shape(window, ('start','end'))
         windows.append(Span(_moment(window['start']).instant, _moment(window['end']).instant))
-    result, sources, warnings = calculate_range(snapshot, params['fromDate'], params['toDateExclusive'],
-                                                params['zone'], windows, page_budget)
+    first, stop, zone = params['fromDate'], params['toDateExclusive'], params['zone']
+    events = display_events(snapshot, first, stop, zone)
+    result, sources, warnings = calculate_range(dict(snapshot, events=events), first, stop, zone, windows, page_budget)
     return _grid(result, sources, warnings, cursor, params)
 
 
