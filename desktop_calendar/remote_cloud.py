@@ -9,7 +9,9 @@ import time
 from urllib.parse import quote, urlsplit
 
 from desktop_calendar.assistant.calendar_chat_protocol import fingerprint
-from desktop_calendar.remote_interaction import CAPABILITY_REQUEST, LEGACY_CAPABILITIES, capabilities_for
+from desktop_calendar.remote_interaction import (
+    CAPABILITY_REQUEST, LEGACY_CAPABILITIES, TIME_CAPABILITIES, VERSION, capabilities_for, capability_request,
+)
 from desktop_calendar.remote_transport import Client, StatusError, Unavailable, normalize_url, valid_token
 
 
@@ -111,8 +113,13 @@ def _notification_seconds(value):
 class FirebaseNotificationContract:
     """Cloud Run issues a short-lived ID token for exactly one wakeup path."""
 
+    def __init__(self, *, time_read_only=False):
+        self.time_read_only = time_read_only
+        self.request_body = (build_notification_capability_request(capability_request(VERSION, TIME_CAPABILITIES))
+                             if time_read_only else NOTIFICATION_CAPABILITY_REQUEST)
+
     def notification_session(self, client, token, expected_account=''):
-        data = client.request('/api/notifications/session', token, NOTIFICATION_CAPABILITY_REQUEST)
+        data = client.request('/api/notifications/session', token, self.request_body)
         account = data.get('user_id')
         if expected_account and account != expected_account:
             raise AccountMismatch('通知账户与本机绑定账户不符。')
@@ -146,8 +153,14 @@ class FirebaseNotificationContract:
                    and type(proactive.get('protocol_version')) is int and proactive['protocol_version'] == 1
                    and proactive.get('endpoint') == '/api/notifications/proactive'
                    and isinstance(proactive.get('supported_actions'), list))
-        actions = tuple(action for action in ('acknowledge','view_items','snooze_10m','view_today','view_week','view_ddl')
-                        if action in proactive['supported_actions']) if enabled and 'proactive_action' in capabilities else ()
+        if self.time_read_only:
+            # A view link needs query access only. Never accept legacy write actions from a broader server.
+            capabilities = tuple(cap for cap in capabilities if cap in TIME_CAPABILITIES)
+            actions = (('view_today',) if enabled and 'quick_query' in capabilities
+                       and 'view_today' in proactive['supported_actions'] else ())
+        else:
+            actions = tuple(action for action in ('acknowledge','view_items','snooze_10m','view_today','view_week','view_ddl')
+                            if action in proactive['supported_actions']) if enabled and 'proactive_action' in capabilities else ()
         brief_context_version = parse_negotiated_brief_context_version(proactive, proactive_enabled=enabled)
         return NotificationSession(stream_url, data.get('id_token'), now + remaining, now + refresh_after, account,
                                    display_name(data.get('display_name')), version, capabilities, enabled, actions,

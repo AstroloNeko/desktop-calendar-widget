@@ -90,13 +90,12 @@ def _desktop_owner(directory, notify, provider, notification_backend, time_sessi
     if time_session is None:
         return BridgeRuntime(directory, notify, notification_backend=notification_backend or LabNotifications(),
                              provider=provider)
-    # The host may supply a synthetic session in-process only. No CLI, environment
-    # variable or renderer message can select a migration or a different profile.
-    if directory is None or provider is not None or notification_backend is not None:
+    if provider is not None or (directory is not None and notification_backend is not None):
         raise ValueError('isolated_copy_required')
     from desktop_calendar.time_runtime import TimeRuntime
     from desktop_storage_startup import StartupOptions
-    return TimeRuntime.open(StartupOptions(Path(directory)), notify=notify, **time_session)
+    options = StartupOptions(Path(directory)) if directory is not None else StartupOptions()
+    return TimeRuntime.open(options, notify=notify, **time_session)
 
 
 def _geometry(settings):
@@ -131,13 +130,19 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
     timed = time_session is not None
     maintenance = (timed and callable(time_session.get('review_json'))
                    and callable(time_session.get('confirm')))
-    if time_channels is not None:
+    installed_time = timed and directory is None
+    if installed_time:
+        if (not getattr(sys, 'frozen', False) or not maintenance or not callable(on_ready)
+                or notification_backend is None or provider is not None
+                or any(v is not None for v in (time_chat, time_delivery, time_protection,
+                                                time_channels, weather_transport))):
+            raise ValueError('isolated_copy_required')
+    elif time_channels is not None:
         from desktop_calendar.time_host import DesktopChannels
         if (not maintenance or directory is None or not isinstance(time_channels, DesktopChannels)
                 or any(v is not None for v in (time_chat, time_delivery, time_protection, weather_transport))
                 or time_channels.protection is None or getattr(sys, 'frozen', False)):
             raise ValueError('isolated_channels_required')
-        time_protection, weather_transport = time_channels.protection, time_channels.weather
     if time_chat is not None and (not timed or time_protection is None or getattr(sys, 'frozen', False)):
         raise ValueError('isolated_chat_required')
     if time_delivery is not None and not timed:
@@ -145,6 +150,11 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
     with ChangeOutput(emit) as changes, ExitStack() as owners:
         runtime = owners.enter_context(_desktop_owner(directory, notify, provider, notification_backend, time_session))
         services = owners.enter_context(ExitStack())
+        if installed_time:
+            from desktop_calendar.time_host import DesktopChannels
+            time_channels = DesktopChannels.installed(notification_backend)
+        if time_channels is not None:
+            time_protection, weather_transport = time_channels.protection, time_channels.weather
 
         def emit_remote():
             if subscribed:
@@ -289,7 +299,7 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                 elif maintenance and method == 'storageReview' and set(params) == {'action','path'}:
                     reviewed = runtime.executor(lambda: runtime.repo.review_replacement(
                         params['action'], Path(params['path'])))
-                    result = dict(source=str(reviewed.path), profile=str(runtime.isolated_root.resolve()),
+                    result = dict(source=str(reviewed.path), profile=str(runtime.profile_root),
                                   storage='SQLite', timeSchema=2)
                 elif maintenance and method == 'storageApply':
                     ticket, reviewed = reviewed, None
@@ -375,7 +385,8 @@ def serve(directory, source, output, *, provider=None, notification_backend=None
                                 info = runtime.executor(lambda: getattr(runtime,'checked_update',None))
                                 if not info or info.tag != p['tag'] or not is_newer_version(info.version):
                                     raise ValueError('请先检查更新并确认目标版本。')
-                                if timed or not runtime.storage_session.manager.existing_only:
+                                can_install = installed_time if timed else runtime.storage_session.manager.existing_only
+                                if not can_install:
                                     raise ValueError('此隔离存储测试会话不允许覆盖安装正式程序。')
                                 if not running_as_packaged_app():
                                     raise ValueError('源码运行模式不能自动覆盖安装；请在 GitHub Release 中下载发布版。')

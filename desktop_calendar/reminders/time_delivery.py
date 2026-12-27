@@ -1,4 +1,4 @@
-"""Desktop time owner delivery loop. Only explicitly injected offline channels for now."""
+"""Desktop time owner delivery loop. Channels are provided by the host."""
 from contextlib import contextmanager
 from datetime import timedelta, timezone
 import json
@@ -27,8 +27,8 @@ class TimeDelivery:
 
     @contextmanager
     def running(self, owner):
-        if owner.isolated_root is None or owner.submit or owner.briefs or self.stop.is_set():
-            raise ValueError('isolated_delivery_required')
+        if owner.profile_root is None or owner.submit or owner.briefs or self.stop.is_set():
+            raise ValueError('delivery_owner_required')
         self.owner = owner
         owner.briefs = BriefOwner(owner, self.windows, self.qq)
         self.outbox = EventOutbox(owner)
@@ -62,7 +62,7 @@ class TimeDelivery:
             try:
                 self.tick()
             except Exception:
-                logging.exception('Isolated time delivery tick failed')
+                logging.exception('Time delivery tick failed')
             self.stop.wait(2)
 
     def submit(self, trigger):

@@ -140,6 +140,11 @@ module.exports=async (windows,panel,upgrade=false,host=false)=>{
       assert.equal((await run('window.calendarTools.toolsState({})')).listening,false)
     }
     console.log('TE8 C5-E settings-only CLI/MCP grants, revocation and private approvals OK')
+    await nav('远程')
+    await ready('document.body.innerText.includes("/today 和 /brief")')
+    assert.ok(await run('document.querySelector(".remote-guide-item")?.parentElement.textContent.includes("发送 /today")'))
+    assert.equal(await run('document.body.textContent.includes("发送自然语言创建")'),false)
+    console.log('TE8 C5-F QQ read-only scope and guide OK')
     await nav('提醒')
   }
   await ready('!!document.querySelector(".brief-preview-box")')

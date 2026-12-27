@@ -494,6 +494,28 @@ class NotificationContractTests(unittest.TestCase):
         self.assertEqual(FirebaseNotificationContract().notification_session(
             client, fixture.CONFIG['remote_token']).stream_url, credentials.stream_url)
 
+    def test_time_profile_declaration_and_reply_never_offer_legacy_actions(self):
+        client = Mock()
+        contract = FirebaseNotificationContract(time_read_only=True)
+        expected = ('business_receipt', 'quick_query', 'reminder_quick_query', 'reminder_receipt')
+        proactive = dict(enabled=True, protocol_version=1, endpoint='/api/notifications/proactive',
+                         supported_actions=['view_today','view_week','view_ddl','snooze_10m','acknowledge'],
+                         brief_context_version=2)
+        client.request.return_value = self.document(
+            interaction_schema_version=2, proactive_notifications=proactive,
+            interaction_capabilities=[*expected,'action','reference','proactive_action'])
+        verified = contract.notification_session(client, fixture.CONFIG['remote_token'], 'owner-one')
+        body = json.loads(client.request.call_args.args[2])
+        self.assertEqual(body['capabilities'], list(expected))
+        self.assertEqual(body['supported_brief_context_versions'], [1,2])
+        self.assertEqual(verified.interaction_capabilities, expected)
+        self.assertEqual(verified.proactive_actions, ('view_today',))
+        self.assertEqual(verified.brief_context_version, 2)
+        client.request.return_value['interaction_capabilities'] = ['business_receipt']
+        limited = contract.notification_session(client, fixture.CONFIG['remote_token'], 'owner-one')
+        self.assertEqual(limited.proactive_actions, ())
+        self.assertEqual(limited.interaction_capabilities, ('business_receipt',))
+
     def test_brief_context_requires_explicit_verified_server_support(self):
         client = Mock()
         contract = FirebaseNotificationContract()

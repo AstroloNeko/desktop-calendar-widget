@@ -1,7 +1,8 @@
 """Offline only. Exercise signed-off 0.17 PYZ and locally frozen helper entry points.
 Never execute an installed desktop image, access a real profile or use the public mutex.
 Pass --components <staging tree under build/> to include the local desktop payload.
-Only the disposable archive receives the simulated 0.18 storage declarations.
+Default runs simulate the declarations. With --runtime-sha256 <digest> as the last
+argument, require real staging metadata and run only the pinned local stdio helper.
 """
 import hashlib
 import importlib.util
@@ -55,7 +56,10 @@ class Frozen:
         return ns
 
 
-def run(archive, components=None):
+RUNTIME = Path('_internal/CalendarRuntime/CalendarRuntime.exe')
+
+
+def run(archive, components=None, runtime_sha=None):
     assert sha(archive)=='2ce7bc1a8755647e5aef945f8a9138b1dd43dec21f1073aa8d8c7dcb7ae4b9fa'
     base.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=base) as tmp:
@@ -72,6 +76,8 @@ def run(archive, components=None):
             if phase in ('convert','restore'):
                 env['APPDATA'] = str(root/'OTHER')
             extra = [] if components is None else ['--components',str(components)]
+            if runtime_sha:
+                extra.extend(['--runtime-sha256',runtime_sha])
             subprocess.run([sys.executable,'-B',__file__,str(archive),phase,tmp,*extra],
                            env=env,check=True,timeout=100)
             print(phase,'OK',flush=True)
@@ -105,6 +111,52 @@ def review_desktop_upgrade(manager, loader=None):
             assert admission['error']['message']=='migration_cancelled' and manager._read()==state
 
 
+def review_runtime(manager, executable, expected_hash):
+    """Start the exact staged helper on this run's synthetic data. Never launch Electron."""
+    root = manager.root.parents[1]
+    assert root.parent == base and manager.root == root/'APPDATA/DesktopCalendar'
+    assert executable.resolve(strict=True) == root/'install/DesktopCalendar'/RUNTIME
+    assert sha(executable) == expected_hash
+    before = manager._read()
+    source = manager.root/before['database']
+    original = sha(source)
+    assert before['identity']['schema'] == 1
+    assert not (manager.root/'ai-assistant').exists()
+    env = dict(os.environ, APPDATA=str(manager.root.parent), DESKTOP_CALENDAR_BRIEF_ZONE='Asia/Shanghai')
+    for key in ('USERPROFILE','APPDATA','LOCALAPPDATA','TEMP','TMP'):
+        assert Path(env[key]).resolve(strict=True).parent == root
+    def exchange(answer):
+        body = answer + b''.join((json.dumps(dict(jsonrpc='2.0', id=i, method=method, params=params))+'\n').encode()
+                                 for i,(method,params) in enumerate([
+                                     ('hello',{'version':1}),('settingsState',{}),('shutdown',{})],1))
+        proc = subprocess.run([str(executable),'--desktop-stdio'], input=body, capture_output=True,
+                              cwd=executable.parent, env=env, timeout=45, check=True,
+                              creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        messages = [json.loads(line) for line in proc.stdout.splitlines()]
+        assert sha(source) == original and messages
+        if answer:
+            review = messages.pop(0)
+            assert review.get('method') == 'storage.timeReview', review.get('error')
+            assert Path(review['params']['source']) == source
+        if answer == b'cancel\n':
+            assert len(messages)==1 and messages[0]['id']==0
+            assert messages[0]['error']['message']=='migration_cancelled' and manager._read()==before
+            return
+        replies = [msg for msg in messages if 'id' in msg]
+        assert [msg['id'] for msg in replies]==[0,1,2,3], [msg.get('error') for msg in replies]
+        assert replies[0]['result'] is True and all('result' in msg for msg in replies)
+        hello = replies[1]['result']
+        assert hello['contract']==2 and hello['storage']=='sqlite' and hello['zone']=='Asia/Shanghai'
+        assert 'reminders' in replies[2]['result']
+        assert replies[2]['result']['remote']['qqQueryOnly'] is True
+        return hello['cursor']['epoch']
+    exchange(b'cancel\n')
+    epoch = exchange(b'upgrade-time-v2\n')
+    assert epoch != before['epoch'] and manager._read()['epoch']==epoch
+    assert exchange(b'')==epoch
+    print('Packaged Runtime: decline, approve, settings, restart OK',flush=True)
+
+
 def component_files(folder):
     assert folder.is_relative_to(repo/'build') and folder != repo/'build'
     for name in ('DesktopCalendar.exe', 'DesktopCalendarUpdater.exe', 'DesktopCalendarRepair.exe',
@@ -119,7 +171,7 @@ def component_files(folder):
             yield path.relative_to(folder)
 
 
-def child(archive,phase,root,components=None):
+def child(archive,phase,root,components=None,runtime_sha=None):
     assert root.parent==base and Path(os.environ['APPDATA']).parent==root
     tempfile.tempdir = str(root/'TEMP')
     profile = root/'APPDATA/DesktopCalendar'
@@ -128,7 +180,7 @@ def child(archive,phase,root,components=None):
     package = root/'qa.zip'
     helpers = components or base/'dist'
     if phase=='package':
-        from desktop_calendar.updates.update_storage_guard import capabilities,transition
+        from desktop_calendar.updates.update_storage_guard import check_directory, release_metadata
         with zipfile.ZipFile(package,'x') as z:
             if components:
                 for rel in component_files(components):
@@ -139,12 +191,13 @@ def child(archive,phase,root,components=None):
                 z.writestr('DesktopCalendar/DesktopCalendar.exe',b'inert QA boundary - never launch')
                 z.writestr('DesktopCalendar/_internal/qa.txt',b'fixture')
                 z.writestr('DesktopCalendar/resources/app/calendar/dist/assets/qa.js',b'// synthetic')
-            for name,content in {
-                'app-version.txt':'0.18.0',
-                'storage-capabilities.json':json.dumps(capabilities('0.18.0')),
-                'storage-transition.json':json.dumps(transition('0.18.0'))
-            }.items():
-                z.writestr('DesktopCalendar/'+name,content)
+            if runtime_sha:
+                assert check_directory(components,time_schema=True)=='0.18.0'
+            for name,content in release_metadata('0.18.0').items():
+                if runtime_sha:
+                    z.write(components/name,'DesktopCalendar/'+name)
+                else:
+                    z.writestr('DesktopCalendar/'+name,content)
         return
     if phase in ('stage','read'):
         loader = Frozen(old/'_internal/CalendarRuntime/CalendarRuntime.exe')
@@ -206,7 +259,10 @@ def child(archive,phase,root,components=None):
         with patch('subprocess.Popen') as launch:
             assert ns['main']()==0
             launch.assert_called_once()
-        assert (install/'app-version.txt').read_text()=='0.18.0'
+        assert (install/'app-version.txt').read_text().strip()=='0.18.0'
+        if runtime_sha:
+            for name in ('app-version.txt','storage-capabilities.json','storage-transition.json'):
+                assert sha(install/name)==sha(components/name)
         assets = 'resources/app/calendar/dist/assets'
         expected = {p.name for p in (components/assets).iterdir()} if components else {'qa.js'}
         assert expected and {p.name for p in (install/assets).iterdir()}==expected
@@ -215,7 +271,7 @@ def child(archive,phase,root,components=None):
                 assert sha(install/rel)==sha(components/rel), rel
         return
     loader = None
-    if components and phase=='convert':
+    if components and phase=='convert' and not runtime_sha:
         loader = Frozen(install/'_internal/CalendarRuntime/CalendarRuntime.exe')
         sys.meta_path.insert(0,loader)
     from desktop_calendar.storage.calendar_storage_lifecycle import StorageLifecycle
@@ -229,7 +285,10 @@ def child(archive,phase,root,components=None):
     formats = {read_container(p,allow_time=True)[0]['format_version'] for p in (profile/'backups').iterdir()}
     if phase=='convert':
         assert formats=={2}
-        review_desktop_upgrade(m, loader)
+        if runtime_sha:
+            review_runtime(m,install/RUNTIME,runtime_sha)
+        else:
+            review_desktop_upgrade(m, loader)
         if loader:
             assert sys.modules['desktop_calendar.time_runtime'].__loader__ is loader
         with open_time_storage(StartupOptions(profile),None) as r:
@@ -258,12 +317,18 @@ def child(archive,phase,root,components=None):
 
 if __name__=='__main__':
     archive = Path(sys.argv[1]).resolve(strict=True)
-    components = None
+    components = runtime_sha = None
+    if sys.argv[-2]=='--runtime-sha256':
+        runtime_sha = sys.argv[-1]
+        assert len(runtime_sha)==64
+        del sys.argv[-2:]
     if sys.argv[-2]=='--components':
         components = Path(sys.argv[-1]).resolve(strict=True)
         assert components.is_relative_to(repo/'build') and components != repo/'build'
         del sys.argv[-2:]
+    if runtime_sha:
+        assert components and sha(components/RUNTIME)==runtime_sha
     if len(sys.argv)==2:
-        run(archive,components)
+        run(archive,components,runtime_sha)
     else:
-        child(archive,sys.argv[2],Path(sys.argv[3]),components)
+        child(archive,sys.argv[2],Path(sys.argv[3]),components,runtime_sha)

@@ -113,12 +113,7 @@ foreach ($notice in $notices) {
     Copy-Item -LiteralPath (Join-Path $projectDir $notice) -Destination $appDir
 }
 # Program metadata for standalone Repair; never inferred from user data.
-$versionOutput = @(& $pythonExe -c "from version import __version__; print(__version__)")
-if ($LASTEXITCODE -ne 0) { throw "Unable to read build version" }
-$versionOutput[-1].Trim() | Set-Content -LiteralPath (Join-Path $appDir "app-version.txt") -Encoding ascii
-$storageOutput = @(& $pythonExe -c "import json; from version import __version__; from desktop_calendar.updates.update_storage_guard import capabilities; print(json.dumps(capabilities(__version__)))")
-if ($LASTEXITCODE -ne 0) { throw "Unable to read storage capabilities" }
-$storageOutput[-1] | Set-Content -LiteralPath (Join-Path $appDir "storage-capabilities.json") -Encoding ascii
+Invoke-PythonBuild -Arguments @((Join-Path $projectDir 'tools/write_storage_metadata.py'), $appDir, $version) -FailureMessage 'Unable to verify packaged storage declarations'
 
 & (Join-Path $projectDir 'tools/build_dcal.ps1') -PythonExe $pythonExe -AppDir $appDir -WorkDir (Join-Path $buildDir 'dcal-work')
 New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null

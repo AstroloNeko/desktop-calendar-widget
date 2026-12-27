@@ -1,6 +1,6 @@
 """Schema 2 event transactions. Not a replacement for Store's v1 document loader.
 
-The caller owns the isolated lease and passes a trusted epoch and caller scope.
+The caller owns the profile lease and passes a trusted epoch and caller scope.
 Maintenance uses the same lease and retires the owner before replacement.
 """
 from contextlib import contextmanager, closing
@@ -75,8 +75,11 @@ class TimeRepository:
         self._series_reader = series_reader
         self.calendar_zone = None
         require(type(epoch) is str and epoch.strip() and type(caller) is str and caller.strip())
-        require(not manager.existing_only and not manager.root.is_relative_to(DATA_DIR.resolve()),
-                'isolated_copy_required')
+        # A scratch repository may never target a real profile. For an active
+        # database active_path below validates admission, lease and file identity.
+        if _authority is None:
+            require(not manager.existing_only and not manager.root.is_relative_to(DATA_DIR.resolve()),
+                    'isolated_copy_required')
         self._manager, self._lease = manager, lease
         self._authority = _authority
         self._path = manager.root/'repository-v2.sqlite3'
@@ -113,6 +116,11 @@ class TimeRepository:
                         'invalid_conversion_proof')
             db.row_factory = sqlite3.Row
             Context(db).read()
+
+    @property
+    def profile_root(self):
+        require(self._authority is not None, 'active_profile_required')
+        return self._manager.root
 
     def _guard(self):
         if self._closed:

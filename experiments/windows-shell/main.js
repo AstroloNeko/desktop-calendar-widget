@@ -604,6 +604,9 @@ async function start() {
           source_changed:'档案来源已变化，请重新核对。',
           conversion_changed:'确认后原档案发生了变化。请保留快照并重新核对。',
           conversion_space:'磁盘空间不足，无法安全创建时间档案。请保留原件和快照，腾出空间后重试。',
+          timezone_data_unavailable:'无法确认本机时区或日历时区数据。请核对系统时区和安装文件后重试。',
+          invalid_time_installation:'日历程序与时间档案升级声明不一致，请核对安装文件。',
+          storage_transition_invalid:'此安装包的时间档案升级声明无效，请使用完整安装包。',
           recovery_required:'上次档案操作尚未完成，请保留现有文件和保护快照。',
           invalid_source:'旧 JSON 未通过校验，请保留原件并核对数据。'
         }[error.message]

@@ -504,7 +504,9 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const currentAppearanceMode=normalizeAppearanceMode(v?.appearance.appearance_mode)
   const resolvedColorMode=resolveColorMode(currentAppearanceMode,systemDark)
   const rangeDays=diffDaysInclusive(startDate,end)
-  const meta=TAB_META[tab]
+  const meta=tab==='远程'&&v?.remote.qqQueryOnly===true
+    ? {...TAB_META[tab],desc:'QQ 目前支持提醒、早晚简报、/today 和 /brief。其他查询、引用及远程修改暂不可用。'}
+    : TAB_META[tab]
   const liveRemoteStatus=v?(remoteStatus||String(v.remote.status||'')):''
   const remoteBound=Boolean(v?.remote.bound)
   const remotePendingSave=String(v?.remote.pendingSave||'')
@@ -1645,7 +1647,9 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                       </div>
                       <div className="remote-guide-item">
                         <strong>日常使用</strong>
-                        <p>向 QQ Bot 发送自然语言创建、修改、删除或查询日历事项；需要确认时按回复继续操作。电脑关机或月历未运行时，消息将在云端排队等待。</p>
+                        <p>{v.remote.qqQueryOnly===true
+                          ? '发送 /today 查看今天的日程，发送 /brief 获取即时简报。需要调整日程或稍后提醒时，请在桌面月历中操作。'
+                          : '向 QQ Bot 发送自然语言创建、修改、删除或查询日历事项；需要确认时按回复继续操作。电脑关机或月历未运行时，消息将在云端排队等待。'}</p>
                       </div>
                       <div className="remote-guide-item">
                         <strong>微信兼容</strong>

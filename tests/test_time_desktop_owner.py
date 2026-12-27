@@ -27,6 +27,7 @@ class DesktopOwnerTests(unittest.TestCase):
     def serve(self, source, output):
         product_backend.serve_desktop(source, output, isolated_directory=self.root, zone='Asia/Shanghai')
 
+    @patch('version.__version__', '0.17.0')
     def test_frozen_entry_stays_on_existing_startup_path(self):
         source, output = io.BytesIO(), io.BytesIO()
         exe = self.root.parent/'test.exe'

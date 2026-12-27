@@ -22,7 +22,7 @@ function bridgePanel(root, onConnected, agentFixture=false, shellSettings, isola
     confirmTimeUpgrade:(source,revision)=>require('electron').dialog.showMessageBoxSync({
       type:'warning',buttons:['退出','备份并升级时间格式'],defaultId:0,cancelId:0,
       message:'是否升级此 SQLite 档案以使用日周时间表？',
-      detail:`当前档案（修订 ${revision}）\n${source}\n\n先创建并验证完整快照，再在新文件中转换。原数据库会保留。升级后旧版无法直接打开新档案，待审批操作和撤销历史失效，外部工具需要重新配对。选择退出将保留当前档案。`
+      detail:`当前档案（修订 ${revision}）\n${source}\n\n先创建并验证完整快照，再在新文件中转换。原数据库会保留。升级后旧版无法直接打开新档案，待审批操作和撤销历史失效，外部工具需要重新配对。\n\nQQ 保留提醒、早晚简报、/today 和 /brief。其他查询、引用和远程修改暂不可用，请在桌面端操作。\n\n选择退出将保留当前档案。`
     })===1
   })
   const file = path.join(__dirname, 'bridge.html')

@@ -20,7 +20,7 @@ from desktop_calendar.remote_cloud import NOTIFICATION_CONTRACT, remote_scope, v
 from desktop_calendar.remote_history import describe_response
 from desktop_calendar.remote_interaction import (
     JOBS, UNDO_REPLIES, build_business_receipt, capabilities_for, capability_request, execute_interaction,
-    execute_undo_reply, interaction_capability, interaction_from_job, recover_proactive, time_owner,
+    execute_undo_reply, interaction_capability, interaction_from_job, recover_proactive, time_owner, TIME_CAPABILITIES,
 )
 from desktop_calendar.remote_notifications import ACCOUNT_MISMATCH, AUTH_REJECTED, NotificationListener, VerifiedAccount
 from desktop_calendar.remote_transport import (
@@ -413,8 +413,9 @@ class RemoteWorker:
                 if time_owner(getattr(self.service, 'gateway', None)) is not None:
                     self.interaction_capabilities = tuple(
                         cap for cap in self.interaction_capabilities
-                        if cap in ('quick_query', 'reminder_quick_query', 'business_receipt', 'reminder_receipt'))
-                    self.proactive_actions = tuple(a for a in self.proactive_actions if a == 'view_today')
+                        if cap in TIME_CAPABILITIES)
+                    self.proactive_actions = tuple(a for a in self.proactive_actions
+                                                   if a == 'view_today' and 'quick_query' in self.interaction_capabilities)
                 self.brief_context_version = profile.brief_context_version if self.proactive_enabled else 0
                 self.account_verified = True
                 self.condition.notify_all()
@@ -469,7 +470,7 @@ class RemoteWorker:
         gateway = self.service.gateway
         owner = time_owner(gateway)
         if owner is not None:
-            if owner.isolated_root is None:
+            if owner.profile_root is None:
                 return False
             owner.executor(owner._ensure)
             return True

@@ -222,6 +222,9 @@ class DesktopHostTests(unittest.TestCase):
                                   ('acknowledge','view_today','view_ddl','view_week'), 2)
         self.assertTrue(worker._verify_account(worker.generation,profile))
         self.assertEqual(worker.proactive_actions, ('view_today',))
+        self.assertTrue(state['remote']['qqQueryOnly'])
+        self.assertEqual(json.loads(self.core.remote_contract.request_body)['capabilities'],
+                         list(worker.interaction_capabilities))
         self.assertFalse(set(worker.interaction_capabilities)&{'reference','action','proactive_action'})
         self.assertTrue(worker._calendar_ready())
         return before, (yield from self.call('settingsState'))

@@ -8,7 +8,7 @@ from .assistant.llm_provider import AIConfiguration
 from .assistant.time_chat import desktop_service
 from .reminders.qq_reminders import QQReminderBackend
 from .reminders.time_delivery import TimeDelivery
-from .remote_cloud import NOTIFICATION_CONTRACT
+from .remote_cloud import FirebaseNotificationContract
 from .remote_presentation import RemoteTrayConfig
 from .remote_service import RemoteWorker
 
@@ -27,21 +27,35 @@ class DesktopChannels:
     remote_health: Callable
     clock: Callable = lambda: datetime.now(timezone.utc)
 
+    @classmethod
+    def installed(cls, windows):
+        """Create native adapters only in the packaged host, never from RPC data."""
+        from .assistant.llm_provider import DeepSeekProvider
+        from .remote_cloud import activate_binding
+        from .remote_notifications import NotificationListener
+        from .remote_service import test_connection
+        from .remote_transport import Client
+        from .updates.update_manager import check_for_update
+        from .user_protection import UserProtection
+        from .weather import fetch
+        return cls(UserProtection(), windows, DeepSeekProvider, Client, NotificationListener,
+                   fetch, check_for_update, activate_binding, test_connection)
+
 
 class TimeDesktopServices(DesktopServices):
     """Share desktop configuration and remote ownership, never the old Store."""
 
     def __init__(self, owner, channels, enabled, on_remote_status_change):
-        if owner.isolated_root is None or owner._core is not None:
-            raise ValueError('isolated_copy_required')
+        if owner.profile_root is None or owner._core is not None:
+            raise ValueError('active_profile_required')
         self.state = 'starting'
         self.channels = channels
         self.http = self.remote = None
-        self.remote_contract = NOTIFICATION_CONTRACT
+        self.remote_contract = FirebaseNotificationContract(time_read_only=True)
         self.remote_tray_config = RemoteTrayConfig()
         self.on_remote_status_change = on_remote_status_change
         self.dispatch = owner.executor
-        self.configuration = AIConfiguration(owner.isolated_root / 'ai-assistant', channels.protection)
+        self.configuration = AIConfiguration(owner.profile_root / 'ai-assistant', channels.protection)
         self.service = desktop_service(owner, channels.protection,
                                        channels.provider(self.configuration), channels.clock, enabled)
         self.journal = self.service.journal

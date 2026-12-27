@@ -86,8 +86,8 @@ class Tools:
         self.timed = time_protection is not None
         if self.timed:
             from .time_runtime import TimeRuntime
-            check(isinstance(runtime,TimeRuntime) and runtime.isolated_root is not None, 'denied')
-            folder = runtime.isolated_root / 'ai-assistant'
+            check(isinstance(runtime,TimeRuntime) and runtime.profile_root is not None, 'denied')
+            folder = runtime.profile_root / 'ai-assistant'
             self.protection = time_protection
         else:
             config = runtime._core.configuration

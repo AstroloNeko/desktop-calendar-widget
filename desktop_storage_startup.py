@@ -116,13 +116,17 @@ def open_time_storage(options, confirm, *, series_reader=False, review_json=None
     """Open Schema 2 with one lease from time review through repository shutdown.
 
     A plain opener cannot initialize a profile or resume a cutover. The full
-    desktop sequence needs both review callbacks and remains isolated.
+    desktop sequence needs both review callbacks. A production opener must
+    additionally prove installation identity before touching the profile.
     """
-    if options.isolated_directory is None:
-        raise LifecycleError('time_activation_not_enabled')
-    from desktop_calendar.storage.time_activation import prepare_locked
+    from desktop_calendar.storage.time_activation import InstalledTimeStorage, prepare_locked
     from desktop_calendar.storage.time_repository import TimeRepository
-    manager = options.manager()
+    if options.isolated_directory is None:
+        if not callable(review_json) or not callable(confirm):
+            raise LifecycleError('time_activation_not_enabled')
+        manager = InstalledTimeStorage()
+    else:
+        manager = options.manager()
     if review_json is not None:
         if not callable(review_json) or not callable(confirm):
             raise LifecycleError('storage_review_required')

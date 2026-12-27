@@ -17,6 +17,8 @@ VERSION = 2
 LEGACY_CAPABILITIES = ('business_receipt', 'action', 'reference')
 V1_CAPABILITIES = (*LEGACY_CAPABILITIES, 'quick_query')
 CAPABILITIES = (*V1_CAPABILITIES, 'proactive_action', 'reminder_quick_query', 'reminder_receipt')
+# Both the initial session and subsequent claims advertise the same limited surface.
+TIME_CAPABILITIES = ('business_receipt', 'quick_query', 'reminder_quick_query', 'reminder_receipt')
 
 
 def time_owner(gateway):

@@ -4,23 +4,45 @@ from hashlib import sha256
 from itertools import zip_longest
 import json
 import os
+from pathlib import Path
 import re
 import sqlite3
+import sys
 import uuid
 
 from calendar_core import DATA_DIR
 from . import time_conversion as conversion
-from .calendar_storage_lifecycle import digest
+from .calendar_storage_lifecycle import StorageLifecycle, digest
 from .time_conversion import _lease, _require
 from .time_records import Context
 from .upgrade_snapshot import FOLDER, _exists, _inventory
 
 
+class InstalledTimeStorage(StorageLifecycle):
+    """Only the installed Runtime may admit its fixed profile for a reviewed transition."""
+    def __init__(self):
+        from version import __version__
+        from ..updates.update_storage_guard import check_directory, uses_time_storage
+        _require(getattr(sys, 'frozen', False) and uses_time_storage(__version__),
+                 'time_activation_not_enabled')
+        executable = Path(sys.executable).resolve(strict=True)
+        _require(executable.name == 'CalendarRuntime.exe' and executable.parent.name == 'CalendarRuntime'
+                 and executable.parent.parent.name == '_internal', 'invalid_time_installation')
+        install = executable.parents[2]
+        _require((install/'DesktopCalendar.exe').is_file(), 'invalid_time_installation')
+        _require((install/'storage-transition.json').is_file(), 'storage_transition_invalid')
+        _require(check_directory(install, time_schema=True) == __version__, 'invalid_time_installation')
+        super().__init__(DATA_DIR, migration_authorized=True)
+
+
 def _scope(manager, lease):
     _lease(manager, lease)
-    # The production Store, backup and rollback consumers are not yet v2-ready.
-    _require(not manager.existing_only and not manager.root.is_relative_to(DATA_DIR.resolve()),
-             'time_activation_not_enabled')
+    profile = DATA_DIR.resolve()
+    if isinstance(manager, InstalledTimeStorage):
+        allowed = type(manager) is InstalledTimeStorage and manager.root == profile
+    else:
+        allowed = not manager.root.is_relative_to(profile)
+    _require(not manager.existing_only and allowed, 'time_activation_not_enabled')
 
 
 def _sealed(state):

@@ -15,6 +15,21 @@ def capabilities(version):
     return dict(format=1, application_version=version, sqlite_schemas=[1], storage_lifecycle=1, restore_epochs=True)
 
 
+def uses_time_storage(version):
+    """The compiled application version selects the owner, never a profile or environment flag."""
+    if not isinstance(version, str) or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
+        raise LifecycleError('invalid_application_version')
+    return tuple(map(int, version.split('.'))) >= (0, 18, 0)
+
+
+def release_metadata(version):
+    """Preserve the exact v1 updater contract and add the separate transition declaration."""
+    files = {'app-version.txt': version, 'storage-capabilities.json': json.dumps(capabilities(version))}
+    if uses_time_storage(version):
+        files['storage-transition.json'] = json.dumps(transition(version))
+    return files
+
+
 def validate_capabilities(data, version):
     try:
         value = json.loads(data)
@@ -43,7 +58,7 @@ def _transition(raw,version):
     try:
         version = version.strip()
         expected = json.dumps(transition(version),sort_keys=True)
-        if (len(raw)>4096 or tuple(map(int,version.split('.'))) < (0,18,0)
+        if (len(raw)>4096 or not uses_time_storage(version)
                 or json.dumps(json.loads(raw),sort_keys=True) != expected):
             raise ValueError
     except (TypeError,ValueError):
@@ -64,7 +79,7 @@ def check_archive(archive, root=None):
             version = package.read(ver).decode('ascii')
             validate_capabilities(package.read(cap), version)
             key = 'DesktopCalendar/storage-transition.json'
-            if time_schema or key in package.namelist() or tuple(map(int,version.strip().split('.')))>=(0,18,0):
+            if time_schema or key in package.namelist() or uses_time_storage(version.strip()):
                 if package.namelist().count(key)!=1 or package.getinfo(key).file_size>4096:
                     raise LifecycleError('storage_transition_required')
                 _transition(package.read(key),version)
@@ -77,7 +92,8 @@ def check_directory(source, *, time_schema=False):
         version = (source/'app-version.txt').read_text(encoding='ascii')
         validate_capabilities((source/'storage-capabilities.json').read_bytes(),version)
         marker = source/'storage-transition.json'
-        if time_schema or marker.exists() or tuple(map(int,version.strip().split('.')))>=(0,18,0):
+        if time_schema or marker.exists() or uses_time_storage(version.strip()):
             _transition(marker.read_bytes(),version)
+        return version.strip()
     except OSError as exc:
         raise LifecycleError('更新包缺少 SQLite 兼容声明，已拒绝安装。') from exc

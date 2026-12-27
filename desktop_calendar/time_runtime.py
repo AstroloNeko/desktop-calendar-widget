@@ -1,4 +1,4 @@
-"""Schema 2 desktop owner. Composed only under the isolated TE storage lease."""
+"""Schema 2 desktop owner. Composed under one verified profile lease."""
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import asdict, replace
@@ -40,14 +40,14 @@ class TimeRuntime:
             _zone(kwargs['zone'])  # Validate the host time zone before any profile change.
         with open_time_storage(options, confirm, series_reader=True, review_json=review_json) as repo:
             owner = cls(repo, **kwargs)
-            owner.isolated_root = options.isolated_directory
+            owner.profile_root = repo.profile_root
             try:
                 yield owner
             finally:
                 owner.stop()
 
     def __init__(self, repository, *, zone, notify, submit=None, brief_backend=None, brief_qq=None):
-        self.isolated_root = None
+        self.profile_root = None
         self._core = None
         self.pending_binding = None
         self.settings_nonce = uuid4().bytes
@@ -82,10 +82,10 @@ class TimeRuntime:
         return self.executor(read)
 
     def weather_profile(self):
-        _check(self.isolated_root is not None, 'isolated_copy_required')
+        _check(self.profile_root is not None, 'active_profile_required')
         def read():
             self._ensure()
-            return (self.isolated_root, self.snapshot['revision'].epoch,
+            return (self.profile_root, self.snapshot['revision'].epoch,
                     deepcopy(self.snapshot['preferences'].get('weather_v1')))
         return self.executor(read)
 

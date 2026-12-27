@@ -1,4 +1,4 @@
-"""Opt-in, source-only chat and loopback adapters for an isolated time session."""
+"""Shared epoch-scoped desktop chat and an opt-in isolated loopback fixture."""
 from contextlib import contextmanager
 import re
 
@@ -10,13 +10,13 @@ from .time_gateway import TimeAgentGateway
 
 def desktop_service(owner, protection, provider, clock, enabled):
     """Keep chat decisions in an epoch-specific journal, including after restore."""
-    if owner.isolated_root is None or protection is None or provider is None:
-        raise ValueError('isolated_chat_required')
+    if owner.profile_root is None or protection is None or provider is None:
+        raise ValueError('active_chat_profile_required')
     epoch = owner.request('subscribe', {})['cursor']['epoch']
     if not isinstance(epoch, str) or not re.fullmatch(r'[0-9a-f]{32}', epoch):
         raise ValueError('invalid_journal_epoch')
     # Use the same layout as the snapshot inventory and restore retirement pass.
-    folder = owner.isolated_root / 'ai-assistant' / ('epoch-' + epoch)
+    folder = owner.profile_root / 'ai-assistant' / ('epoch-' + epoch)
     journal = ChatJournal(folder / 'sessions.sqlite3', protection)
     service = CalendarChatService(TimeAgentGateway(owner, clock), journal, provider, auto_execute=False)
     service.inference_enabled = enabled

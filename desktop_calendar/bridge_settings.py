@@ -70,6 +70,8 @@ def snapshot(runtime):
         prefs = appearance(runtime._store)
     provider = {key: config[key] for key in AI}
     remote = {key: config[key] for key in ('remote_url','remote_enabled','remote_display_name','remote_safety_check_minutes')}
+    if isinstance(runtime, TimeRuntime):
+        remote['qqQueryOnly'] = True
     payload = [prefs, config, reminder, engine.delivery.qq_status()[1] if engine else None]
     version = sign(runtime.settings_nonce, json.dumps(payload, sort_keys=True).encode(), sha256).hexdigest()
     from version import __version__
