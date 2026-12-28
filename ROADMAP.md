@@ -14,6 +14,7 @@
 | 其他 v0.16.x · Stabilization | 真实反馈、稳定性与安全修复 | 按需维护 |
 | v0.17.0 · Interaction Evolution | 窗口行为、边缘面板、弹性动效、Agent 操作审批与日常体验优化 | [IE-8 GO · 已发布](docs/development/ie8-acceptance.md) |
 | v0.18.0 · Time Evolution | 精确时段管理 | [已发布](docs/releases/v0.18.0.md) |
+| v0.18.1 · Interaction Restoration | 恢复 QQ 完整交互，落实 Slate Frosted 方案 C | [IR-0 验收通过](docs/architecture/ir0-interaction-restoration.md) |
 | v0.19.0 · Connectivity | Google Calendar 双向同步 | 专属日历先行，Outlook 后置 |
 | v1.0.0 · Intelligence | 智能排期与产品成熟化 | 独立发布规划 |
 | 远期 · Further Evolution | 材质、多平台及其他扩展 | 独立预研 |
@@ -155,6 +156,14 @@ IE-7A 已对照 Solid / Frosted 的页面回调、原生尺寸事件及 GPU 粗�
 **[TE-1B 时间契约](docs/architecture/te1b-interop.md)**。无截止、固定截止、最后有效日联动均由 Python 校验，后两者可精确至分钟。普通重叠提示后允许直接保存，不放宽审批。多态忙闲仅在底层保留，界面不展开 Outlook 专属选项。
 
 统一跨日与跨午夜、循环实例与例外、时区及夏令时语义。验证存量数据兼容与安全迁移，协调分类、提醒和 DDL，适配 Calendar、Flow、Timeline、Compact、MCP、CLI 与内置 Agent。领域模型需兼顾 Google 与 Outlook 的事件语义及未来排期的时间约束，不预定 Schema、类型或 API。正式同步和智能排期均不列入本版验收。
+
+## v0.18.1 · Interaction Restoration
+
+[IR-0 范围与分工](docs/architecture/ir0-interaction-restoration.md)已验收通过。目标是在新时间档案中恢复 v0.17.0 的 QQ 交互，并落实 Slate Frosted 方案 C。本补丁不改变 v0.19.0 的同步路线。
+
+- **QQ**。恢复完整快捷查询、自然语言操作、按原编号引用、候选与确认、撤销、提醒动作和配置授权。快捷命令及确定性动作不依赖内置模型。精确时段写入复用本机预览、校验和事务，必须让用户看清起止、截止和影响范围。
+- **外观**。以分类色文字和浅底替代事项左侧粗色条，调整日周表头、全天栏和时间轴的通透度。浅深色分开，沿用正式版各组件的圆角与描边宽度，保留 Solid 和 Modern。
+- **顺序**。IR-1 查询 → IR-2 事项交互与撤销 → IR-3 提醒。IR-4 云端兼容和 IR-5 视觉可并行。IR-6 固定端云版本联合验收并交付 RC，IR-7 由产品负责人决定发布。
 
 ## v0.19.0 · Connectivity
 

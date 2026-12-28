@@ -2,6 +2,12 @@
 
 当前正式版为 [v0.18.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.18.0)，上一正式版为 v0.17.0。
 
+## v0.18.1 · Interaction Restoration · IR-0 · 2026-12-28
+
+[IR-0 范围、时间契约和验收清单](docs/architecture/ir0-interaction-restoration.md)已验收通过。客户端 `main` 基线 `6d92f40`，云端 `5613a06`。以 v0.17.0 的 QQ 交互为恢复基线，在 v0.18.0 的时间档案上验证。Slate Frosted 采用方案 C，保留各组件现有圆角和描边宽度。
+
+四份端云协议文件逐字节一致。现有离线基线 57 项通过，首次 30 项因临时档案硬链接权限受阻，原断言重跑全部通过。尚未验证恢复后的功能。下一步为 IR-1 查询与时间表达，IR-4 云端和 IR-5 前端可按分工并行。本轮未改产品、切库、部署或发布。
+
 ## v0.18.0 · Time Evolution · 2026-12-28
 
 日 / 周时间表和精确时段已发布。升级前请阅读[时间格式升级与 QQ 功能说明](docs/releases/v0.18.0.md)。[TE-10 验收记录](docs/development/te10-acceptance.md)汇总真实升级、审批、通知与 QQ 交互结果。以下为各阶段的历史记录。
