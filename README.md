@@ -1,12 +1,12 @@
 # 桌面月历 Desktop Calendar
 
-[![GitHub release](https://img.shields.io/github/v/release/AstroloNeko/desktop-calendar-widget)](https://github.com/AstroloNeko/desktop-calendar-widget/releases/latest)
+[![License: PolyForm NC 1.0.0](https://img.shields.io/badge/license-PolyForm%20NC%201.0.0-blue)](LICENSE) [![GitHub release](https://img.shields.io/github/v/release/AstroloNeko/desktop-calendar-widget)](https://github.com/AstroloNeko/desktop-calendar-widget/releases/latest)
 
 [下载最新正式版 Windows x64](https://github.com/AstroloNeko/desktop-calendar-widget/releases/latest) · [时间格式升级指南](docs/releases/v0.18.0.md) · [可选 DeepSeek Harness 插件](integrations/deepseek-harness/README.md)
 
 一个轻量的 Windows 桌面月历。平时用小窗查看日程，需要集中整理排期时，可以一键展开成无边框全局视图，管日程、盯 DDL、打习惯卡、收桌面提醒。
 
-**[v0.18.0 Time Evolution](docs/releases/v0.18.0.md)** 可以只记日期、只填一个时间点，或在日 / 周时间表中安排具体时段。首次打开旧档案前，请阅读[升级说明和 QQ 功能变化](docs/releases/v0.18.0.md)。
+**[v0.18.0 Time Evolution 正式版](docs/releases/v0.18.0.md)** 可以只记日期、只填一个时间点，或在日 / 周时间表中安排具体时段。首次打开旧档案前，请阅读[升级说明和 QQ 功能变化](docs/releases/v0.18.0.md)。
 
 纯本地即可直接使用，AI 助理和远程服务默认都是关闭的，不需要折腾服务器或账号。v0.15.0 起桌面客户端升级为 Electron + 本地独立 `CalendarRuntime` 架构，延续四选项卡提醒中心、晨晚简报、AI 助理与可选 QQ 主动推送，详见随附 `CHANGELOG.md` 或 [GitHub Releases](https://github.com/AstroloNeko/desktop-calendar-widget/releases/latest)。
 

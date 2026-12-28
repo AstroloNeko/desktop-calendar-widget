@@ -1,6 +1,10 @@
 # Desktop Calendar 项目状态
 
-当前正式版为 [v0.17.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.17.0)，上一正式版为 v0.16.1。
+当前正式版为 [v0.18.0](https://github.com/AstroloNeko/desktop-calendar-widget/releases/tag/v0.18.0)，上一正式版为 v0.17.0。
+
+## v0.18.0 · Time Evolution · 2026-12-28
+
+日 / 周时间表和精确时段已发布。升级前请阅读[时间格式升级与 QQ 功能说明](docs/releases/v0.18.0.md)。[TE-10 验收记录](docs/development/te10-acceptance.md)汇总真实升级、审批、通知与 QQ 交互结果。以下为各阶段的历史记录。
 
 ## v0.18 · TE-6B · 隔离时间网格试用
 

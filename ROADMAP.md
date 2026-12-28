@@ -13,7 +13,7 @@
 | v0.16.1 · Open Integration | 统一结构化业务接口、官方 MCP Server、CLI 与 Agent 解耦 | [已发布](docs/releases/v0.16.1.md) |
 | 其他 v0.16.x · Stabilization | 真实反馈、稳定性与安全修复 | 按需维护 |
 | v0.17.0 · Interaction Evolution | 窗口行为、边缘面板、弹性动效、Agent 操作审批与日常体验优化 | [IE-8 GO · 已发布](docs/development/ie8-acceptance.md) |
-| v0.18.0 · Time Evolution | 精确时段管理 | 独立发布规划 |
+| v0.18.0 · Time Evolution | 精确时段管理 | [已发布](docs/releases/v0.18.0.md) |
 | v0.19.0 · Connectivity | Google Calendar 双向同步 | 专属日历先行，Outlook 后置 |
 | v1.0.0 · Intelligence | 智能排期与产品成熟化 | 独立发布规划 |
 | 远期 · Further Evolution | 材质、多平台及其他扩展 | 独立预研 |
@@ -145,6 +145,8 @@ IE-7A 已对照 Solid / Frosted 的页面回调、原生尺寸事件及 GPU 粗�
 沿用 v0.16.x 的反馈清单，关注 Frosted 通透度与可读性。优先选择有复现证据、频率高或明显影响操作的问题，与窗口及动效改动一起验证，避免顺带重构。
 
 ## v0.18.0 · Time Evolution
+
+2026-12-28 发布。实际交付范围见[升级指南](docs/releases/v0.18.0.md)与[TE-10 验收](docs/development/te10-acceptance.md)。后续评估 QQ 完整交互恢复，优先补齐查询，再验证远程操作、审批、撤销和提醒兼容性。
 
 **精确时段管理（Advanced Time Management）**。参考 Outlook 与 Google Calendar，建设周时间网格和 Time Blocking。支持全天与分钟级起止、预计耗时与实际时段、拖动时间块及调整两端和持续时长、重叠布局与确定性冲突检测。
 
