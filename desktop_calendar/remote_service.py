@@ -177,8 +177,12 @@ class RemoteWorker:
 
     def __init__(self, service, journal, *, client_factory=Client, interval=INTERVAL, contract=None,
                  notification_factory=NotificationListener, safety_interval=None,
-                 fallback_grace=SSE_FALLBACK_GRACE, on_status_change=None, pin_account=None):
+                 fallback_grace=SSE_FALLBACK_GRACE, on_status_change=None, pin_account=None,
+                 time_queries=False):
         self.service, self.journal = service, journal
+        # Opt in only at composition, not from a cloud field or a version number.
+        # The released four capabilities do not identify a range-capable peer.
+        self.time_queries = time_queries is True
         self.agent_journal = str(service.journal.path.resolve())
         self.client_factory, self.interval = client_factory, interval
         self.condition = threading.Condition()
@@ -637,6 +641,9 @@ class RemoteWorker:
                 if interaction['kind'].startswith('proactive_') and (record['channel'] != 'qq' or not self.proactive_enabled):
                     raise ValueError('主动通知交互未启用。')
                 record['interaction'] = interaction
+                if (self.time_queries and record['channel'] == 'qq' and self.interaction_version == 2
+                        and interaction['kind'] == 'quick_query' and time_owner(self.service.gateway) is not None):
+                    record['time_query_capability'] = interaction_capability(interaction)
             kind = (record.get('interaction') or {}).get('kind')
             text = job.get('text', '')
             if not isinstance(text, str) or len(text.strip()) > 4000 or not (
@@ -687,6 +694,8 @@ class RemoteWorker:
                 # Optional rendering cannot make a committed operation fail or change the text receipt.
                 pass
         body, ids = make_receipt(response, record.get('text', ''), business=business)
+        if response.get('time_query'):
+            record['time_query_guard'] = response['time_query']
         record.update(state='ready', receipt=body, operation_ids=ids)
         record.update(history_result=describe_response(response), processed_at=time.time(),
                       model_unavailable=response.get('error_code') == 'model_unavailable')
@@ -776,8 +785,20 @@ class RemoteWorker:
         path = '/api/jobs/' + record['msg_id'] + '/complete'
         if record.get('verified_scope') != server or not self._current(generation):
             return False
+        body = record['receipt']
+        if record.get('time_query_guard'):
+            from .remote_time_queries import may_upload
+            if not record.get('query_withheld') and not may_upload(self, record):
+                # Keep the original journal receipt, but never release its data
+                # on a later retry, even if privacy is subsequently disabled.
+                record['query_withheld'] = True
+                self._save(server, record)
+            if record.get('query_withheld'):
+                body, _ = make_receipt(dict(status='ok', assistant_message='查询授权或档案状态已变化，请重新查询。'))
+            if not self._current(generation):
+                return False
         try:
-            result = client.request(path, token, record['receipt'].encode('utf-8'))
+            result = client.request(path, token, body.encode('utf-8'))
         except StatusError as error:
             if error.status in (401, 403) or transient(error.status):
                 raise

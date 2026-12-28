@@ -37,7 +37,7 @@ def describe_response(response):
         return {'expired': '操作已过期', 'committed_unverified': '已提交，效果待核验'}.get(status, '处理失败')
     if result.get('goal_satisfied') is True and result.get('committed') is False:
         return '已核验，无需写入'
-    if status == 'ok' and (response.get('candidates') or response.get('habit_candidates')
+    if status == 'ok' and (response.get('time_query') or response.get('candidates') or response.get('habit_candidates')
                            or response.get('assistant_message') == '当前查询条件下没有匹配结果。'):
         return '查询完成'
     return '消息已处理，写入状态未记录'

@@ -156,6 +156,8 @@ def _result_type(response):
         return 'failed'
     if status in ('cancelled', 'canceled'):
         return 'cancelled'
+    if response.get('time_query'):
+        return 'message'  # The v2 query card would discard end and deadline clocks.
     if outcome.get('goal_satisfied') is True:
         return outcome['action'] if outcome.get('action') in ('create', 'update', 'delete', 'complete', 'undo') else 'message'
     return 'query' if describe_response(response) == '查询完成' else 'message'
@@ -400,8 +402,18 @@ def execute_interaction(service, journal, scope, record, reference_now, *, conte
     context = context or record['interaction']
     owner = time_owner(service.gateway)
     timed = owner is not None
+    if record.get('time_query_capability') and not timed:
+        raise ChatError('unsupported_version', '查询档案已变化，请重新查询。')
     if timed:
         context = interaction_from_job(context)
+        if record.get('time_query_capability'):
+            if (context['kind'] != 'quick_query' or context['schema_version'] != 2
+                    or record.get('channel') != 'qq' or not scope or record.get('verified_scope') != scope
+                    or not record.get('route') or getattr(worker, 'time_queries', False) is not True
+                    or record['time_query_capability'] != interaction_capability(context)):
+                raise ChatError('unsupported_version', '当前会话不支持此查询。')
+            from .remote_time_queries import query_response
+            return query_response(owner, service.clock, context, record, reference_now)
         if context['kind'] != 'quick_query' or not (context['command'] == 'brief' or
                 context['command'] == 'today' and context['start'] == context['end']):
             raise ChatError('unsupported_version', '当前时间档案尚不支持该远程操作。')
