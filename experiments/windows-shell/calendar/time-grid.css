@@ -926,8 +926,8 @@
 
 /* ==========================================================================
    Frosted Material Layer — All 4 Quadrants (Modern/Slate x Light/Dark)
-   Zero backdrop-filter. Single stabilized reading veil on grid, opaque sticky
-   headers/axis/rail so scrolling events never bleed behind sticky labels.
+   Zero backdrop-filter. Date header, all-day rail and time axis are separate
+   from the scroll viewport, so they can share the translucent material.
    ========================================================================== */
 :is([data-theme][data-color-mode][data-material="frosted"],
     [data-theme][data-color-mode][data-material="frosted"].workspace) .time-grid {
@@ -970,14 +970,13 @@
   background: var(--frosted-canvas);
 }
 
-/* Sticky headers & time axis keep solid --frosted-sticky to avoid scroll ghosting */
 :is([data-theme][data-color-mode][data-material="frosted"],
     [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-corner,
 :is([data-theme][data-color-mode][data-material="frosted"],
     [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-day,
 :is([data-theme][data-color-mode][data-material="frosted"],
     [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-axis {
-  background: var(--frosted-sticky);
+  background: var(--frosted-tg-header);
   border-color: var(--frosted-grid-border);
 }
 
@@ -995,26 +994,35 @@
   border-right-color: var(--frosted-chrome-border);
 }
 
+[data-theme][data-color-mode][data-material="frosted"] .time-grid .tg-axis {
+  background-color: var(--frosted-tg-axis);
+}
+
 :is([data-theme][data-color-mode][data-material="frosted"],
     [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-day[data-weekend="true"] {
-  background: var(--bg-weekend-col);
+  background-image: linear-gradient(var(--frosted-weekend), var(--frosted-weekend));
 }
 
 :is([data-theme][data-color-mode][data-material="frosted"],
     [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-day[data-today="true"] {
-  background: color-mix(in srgb, var(--accent) 11%, var(--frosted-sticky));
+  background-image: linear-gradient(var(--frosted-today), var(--frosted-today));
 }
 
 :is([data-theme][data-color-mode][data-material="frosted"],
     [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-day[aria-current="date"] {
-  background: var(--state-selected);
+  background-image: linear-gradient(color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 12%, transparent));
+}
+
+[data-theme][data-color-mode][data-material="frosted"] .time-grid .tg-day:hover:not(:disabled) {
+  background-image: linear-gradient(var(--frosted-hover), var(--frosted-hover));
 }
 
 :is([data-theme][data-color-mode][data-material="frosted"],
     [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-rail,
 :is([data-theme][data-color-mode][data-material="frosted"],
     [data-theme][data-color-mode][data-material="frosted"].workspace) .tg-label {
-  background: var(--frosted-sticky-panel);
+  background: var(--frosted-tg-allday);
+  box-shadow: none;
   border-bottom-color: var(--frosted-chrome-border);
 }
 
@@ -1060,52 +1068,6 @@
   --_c-title: var(--tonal-title-dark);
 }
 
-/* Independent translucent Date Header, All-Day Rail, and Left Time Axis
-   (zero scroll bleed guaranteed by split non-overlapping .tg-top / .tg-body) */
-:is([data-theme="slate"][data-color-mode][data-material="frosted"],
-    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-corner,
-:is([data-theme="slate"][data-color-mode][data-material="frosted"],
-    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-day {
-  background-color: var(--frosted-tg-header);
-}
-
-:is([data-theme="slate"][data-color-mode][data-material="frosted"],
-    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-day[data-weekend="true"] {
-  background-color: var(--frosted-tg-header);
-  background-image: linear-gradient(var(--frosted-weekend), var(--frosted-weekend));
-}
-
-:is([data-theme="slate"][data-color-mode][data-material="frosted"],
-    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-day[data-today="true"] {
-  background-color: var(--frosted-tg-header);
-  background-image: linear-gradient(var(--frosted-today), var(--frosted-today));
-}
-
-:is([data-theme="slate"][data-color-mode][data-material="frosted"],
-    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-day[aria-current="date"] {
-  background-color: var(--frosted-tg-header);
-  background-image: linear-gradient(color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 12%, transparent));
-}
-
-:is([data-theme="slate"][data-color-mode][data-material="frosted"],
-    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-day:hover:not(:disabled) {
-  background-color: var(--frosted-tg-header);
-  background-image: linear-gradient(var(--frosted-hover), var(--frosted-hover));
-}
-
-:is([data-theme="slate"][data-color-mode][data-material="frosted"],
-    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-rail,
-:is([data-theme="slate"][data-color-mode][data-material="frosted"],
-    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-label {
-  background-color: var(--frosted-tg-allday);
-  box-shadow: none;
-}
-
-:is([data-theme="slate"][data-color-mode][data-material="frosted"],
-    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-axis {
-  background-color: var(--frosted-tg-axis);
-}
-
 :is([data-theme="slate"][data-color-mode="light"][data-material="frosted"],
     [data-theme="slate"][data-color-mode="light"][data-material="frosted"].workspace) .time-grid .tg-axis span {
   color: var(--frosted-hint);
@@ -1122,15 +1084,15 @@
     rgb(var(--_c-rgb) / calc(var(--frosted-stripe-alpha) * 0.35));
 }
 
-/* Keep Modern Dark Frosted stripes untouched */
-[data-theme="modern"][data-color-mode="dark"][data-material="frosted"] .tg-stripes {
+[data-theme="modern"][data-color-mode][data-material="frosted"] .tg-stripes {
+  --stripe: calc(var(--frosted-stripe-alpha) * 100%);
   background:
     repeating-linear-gradient(
       -45deg,
-      color-mix(in srgb, var(--slot) 15%, transparent) 0 2px,
+      color-mix(in srgb, var(--slot) var(--stripe), transparent) 0 2px,
       transparent 2px 11px
     ),
-    color-mix(in srgb, var(--slot) 5.5%, transparent);
+    color-mix(in srgb, var(--slot) calc(var(--stripe) * 0.35), transparent);
 }
 
 /* Scheme C — Timed Event Cards (.tg-card): single-conversion static alphas

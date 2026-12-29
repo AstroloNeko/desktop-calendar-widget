@@ -61,8 +61,11 @@ def show(turn, op, *, second=False):
 
 
 def require_current(turn, op):
+    # Undo consumes the original grant in one turn. Its local record is always
+    # created after the incoming message, unlike a separately confirmed preview.
+    earliest = op['preview']['confirmed_at'] if op['preview']['action']=='undo' else op['created_at']
     if (op['expires']<=turn.now() or op['guard']!=turn.guard
-            or turn.sent.timestamp()<int(op['created_at'])
+            or turn.sent.timestamp()<int(earliest)
             or op['preview']['cursor']!=turn.owner._cursor()):
         fail('预览已过期或档案已更改，请重新核对。','operation_conflict')
 
@@ -95,8 +98,10 @@ def undo(turn, binding):
     original=op['preview']
     preview = dict(object_type='time_event',event_id=original['event_id'],action='undo',
                    description='撤销',summary='撤销原操作',cursor=owner._cursor(),target=op['operation_id'],
+                   confirmed_at=op['confirmed_at'],
                    before=original['after'],after=original['before'])
     reverse = new_operation(turn,preview)
+    reverse['expires'] = min(reverse['expires'], op['undo_until'])
     turn.journal.put('operation',reverse['operation_id'],turn.user,reverse)
     return execute(turn,reverse)
 

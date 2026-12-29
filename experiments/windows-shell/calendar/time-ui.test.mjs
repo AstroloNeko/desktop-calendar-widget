@@ -84,6 +84,7 @@ async function compileBundle() {
     'tokens.css',
     'modern.css',
     'workspace.css',
+    'compact.css',
     'editor.css',
     'interaction.css',
     'time-grid.css',
@@ -375,7 +376,28 @@ test('CSS and layout invariants hold across Modern/Slate, Light/Dark, Solid/Fros
           const railRect = rail.getBoundingClientRect();
           const axisRect = axis.getBoundingClientRect();
           const scrollRect = scrollViewport.getBoundingClientRect();
+          const stripes = ['workspace','compact'].map(mode => {
+            const host = document.createElement('div');
+            Object.assign(host.dataset, document.documentElement.dataset);
+            host.className = mode;
+            host.hidden = true;
+            host.innerHTML = '<div class="agenda"><article style="--item-color:#467cd9"></article></div>';
+            document.body.append(host);
+            const article = host.querySelector('article');
+            const style = getComputedStyle(article, mode === 'compact' ? '::before' : null);
+            const stripe = mode === 'compact' ? [style.width,style.backgroundColor] : [style.borderLeftWidth,style.borderLeftColor];
+            host.remove();
+            return stripe;
+          });
+          const probe = document.createElement('div');
+          sheet.append(probe);
+          const layerColors = ['surface-shell-effective','frosted-chrome','frosted-sidebar','frosted-card'].map(token => {
+            probe.style.backgroundColor = 'var(--' + token + ')';
+            return getComputedStyle(probe).backgroundColor;
+          });
+          probe.remove();
           return {
+            stripes, layerColors,
             backdropValues: [dlg, day, rail, axis, sheet, card, overlapCard, chip, ddlCard].map(el => el ? getComputedStyle(el).backdropFilter : 'missing'),
             dlgBg: getComputedStyle(dlg).backgroundColor,
             dayBg: getComputedStyle(day).backgroundColor,
@@ -421,8 +443,8 @@ test('CSS and layout invariants hold across Modern/Slate, Light/Dark, Solid/Fros
         assert.equal(parseCssColor(metrics.dlgBg)?.a, 1, `${theme}/${colorMode}/${material} modal dialog must be opaque`)
         assert.equal(metrics.tracksBelowRail, true, `${theme}/${colorMode}/${material} scroll tracks must stay below all-day rail`)
         assert.equal(metrics.tracksRightOfAxis, true, `${theme}/${colorMode}/${material} scroll tracks must stay right of time axis`)
-        if (theme === 'slate' && material === 'frosted') {
-          // IR-5 Scheme C: independent translucent Date Header / All-Day Rail / Left Axis & single-conversion card alphas
+        if (material === 'frosted') {
+          // Both themes use independent translucent surfaces. Only Slate uses tonal grid cards.
           const expected = colorMode === 'dark'
             ? {day: 0.48, rail: 0.42, axis: 0.38, sheet: 0.38, cardSurface: 0.486, cardBorder: 0.2304}
             : {day: 0.52, rail: 0.45, axis: 0.45, sheet: 0.50, cardSurface: 0.63, cardBorder: 0.2016}
@@ -430,23 +452,24 @@ test('CSS and layout invariants hold across Modern/Slate, Light/Dark, Solid/Fros
           assert.ok(Math.abs(parseCssColor(metrics.railBg).a - expected.rail) < 0.02, `${theme}/${colorMode}/frosted all-day rail alpha ${metrics.railBg}`)
           assert.ok(Math.abs(parseCssColor(metrics.axisBg).a - expected.axis) < 0.02, `${theme}/${colorMode}/frosted left axis alpha ${metrics.axisBg}`)
           assert.ok(Math.abs(parseCssColor(metrics.sheetBg).a - expected.sheet) < 0.02, `${theme}/${colorMode}/frosted grid canvas alpha ${metrics.sheetBg}`)
-          assert.ok(Math.abs(parseCssColor(metrics.overlapBg).a - expected.cardSurface) < 0.015, `${theme}/${colorMode}/frosted static card surface alpha ${metrics.overlapBg}`)
-          assert.ok(Math.abs(parseCssColor(metrics.overlapBorderTopColor).a - expected.cardBorder) < 0.02, `${theme}/${colorMode}/frosted static card border alpha ${metrics.overlapBorderTopColor}`)
-          assert.equal(parseCssColor(metrics.overlapBorderLeftColor).a, 0, `${theme}/${colorMode}/frosted left bar must melt visually`)
-          assert.equal(metrics.overlapBorderLeftWidth, '3px', `${theme}/${colorMode}/frosted left border geometry width must stay 3px`)
-          assert.equal(metrics.overlapRadius, '6px', `${theme}/${colorMode}/frosted card border-radius must stay 6px`)
-          assert.ok(parseCssColor(metrics.cardBorderTopColor).a > 0.7, `${theme}/${colorMode}/frosted urgent card must preserve urgent border highlight`)
+          assert.deepEqual(metrics.layerColors.map(value => Math.round(parseCssColor(value).a * 100)), colorMode === 'dark' ? [34,18,28,54] : [42,26,38,70])
+          if (theme === 'slate') {
+            assert.ok(Math.abs(parseCssColor(metrics.overlapBg).a - expected.cardSurface) < 0.015, `${theme}/${colorMode}/frosted static card surface alpha ${metrics.overlapBg}`)
+            assert.ok(Math.abs(parseCssColor(metrics.overlapBorderTopColor).a - expected.cardBorder) < 0.02, `${theme}/${colorMode}/frosted static card border alpha ${metrics.overlapBorderTopColor}`)
+            assert.equal(parseCssColor(metrics.overlapBorderLeftColor).a, 0, `${theme}/${colorMode}/frosted left bar must melt visually`)
+            assert.equal(metrics.overlapBorderLeftWidth, '3px', `${theme}/${colorMode}/frosted left border geometry width must stay 3px`)
+            assert.equal(metrics.overlapRadius, '6px', `${theme}/${colorMode}/frosted card border-radius must stay 6px`)
+            assert.ok(parseCssColor(metrics.cardBorderTopColor).a > 0.7, `${theme}/${colorMode}/frosted urgent card must preserve urgent border highlight`)
+          } else {
+            assert.equal(parseCssColor(metrics.overlapBorderLeftColor).a, 1)
+          }
         } else {
           assert.equal(parseCssColor(metrics.dayBg)?.a, 1, `${theme}/${colorMode}/${material} sticky day header must be opaque`)
           assert.equal(parseCssColor(metrics.railBg)?.a, 1, `${theme}/${colorMode}/${material} sticky all-day rail must be opaque`)
           assert.equal(parseCssColor(metrics.axisBg)?.a, 1, `${theme}/${colorMode}/${material} sticky axis must be opaque`)
-          if (material === 'frosted') {
-            const sheetAlpha = parseCssColor(metrics.sheetBg)?.a
-            assert.ok(sheetAlpha > 0 && sheetAlpha < 1, `${theme}/${colorMode}/frosted grid sheet must be translucent, got ${metrics.sheetBg}`)
-          } else {
-            assert.equal(parseCssColor(metrics.sheetBg)?.a, 1, `${theme}/${colorMode}/solid grid sheet must be opaque`)
-          }
+          assert.equal(parseCssColor(metrics.sheetBg)?.a, 1, 'solid grid sheet must be opaque')
         }
+        assert.deepEqual(metrics.stripes, [['3px', 'rgb(70, 124, 217)'], ['3px', 'rgb(70, 124, 217)']])
         assert.equal(metrics.beforeTopRadius, '1px', 'cross-midnight continuation top corner stays flat')
         assert.equal(metrics.afterBottomRadius, '1px', 'cross-midnight split bottom corner stays flat')
         assert.equal(metrics.overflowX, false, `${theme}/${colorMode}/${material} editor scroll body must not overflow horizontally`)

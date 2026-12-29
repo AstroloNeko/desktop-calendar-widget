@@ -67,9 +67,10 @@ class InteractionFixture(read.QueryFixture):
         self.assertEqual(self.worker.interaction_capabilities,TIME_INTERACTIONS)
         self.addCleanup(self.worker.stop)
 
-    def post(self,text='',intent=None,context=None,*,ok=True,**kw):
+    def post(self,text='',intent=None,context=None,*,ok=True,delay=0,**kw):
         self.now+=timedelta(seconds=1)
         job=self.make_job(context,text,sent=self.now,**kw)
+        self.now+=timedelta(seconds=delay)
         row=read.jobs.RemoteServiceTests.process(self,job,[intent] if intent is not None else [])
         self.assertEqual(row['state'],'submitted',row)
         reply=wire(row)
@@ -240,6 +241,37 @@ class TimeInteractionTests(InteractionFixture,unittest.TestCase):
         self.assertIsNone(self.value('old'))
         self.post('撤销',context=ref(saved))
         self.assertEqual(self.value('old').fields['notes'],'secret')
+
+    def test_delayed_undo_uses_original_grant_for_text_reference_and_button(self):
+        self.start()
+        original=self.value('old')
+        for mode in ('direct','reference','button'):
+            with self.subTest(mode=mode):
+                review=self.post('删除Legacy',change('Legacy','delete'),delay=2)
+                saved=self.post(context=button(review),delay=2)
+                self.assertIsNone(self.value('old'))
+                context={'direct':None,'reference':ref(saved),'button':button(saved,'undo')}[mode]
+                self.now+=timedelta(seconds=3)
+                undone=self.post('' if mode=='button' else '撤销',context=context,delay=3)
+                self.assertIn('已撤销原操作',wire(undone)['reply_text'])
+                self.assertEqual(self.value('old'),original)
+                self.post(context=button(saved,'undo'),delay=2,ok=False)
+                self.assertEqual(self.value('old'),original)
+
+    def test_delayed_commands_cannot_predate_review_or_outlive_undo(self):
+        self.start()
+        original=self.value('old')
+        self.post('删除Legacy',change('Legacy','delete'),delay=5)
+        self.now-=timedelta(seconds=3)
+        self.post('确认删除',delay=4,ok=False)
+        self.assertEqual(self.value('old'),original)
+        saved=self.post('确认删除',delay=5)
+        self.now-=timedelta(seconds=3)
+        self.post('撤销',delay=4,ok=False)
+        self.assertIsNone(self.value('old'))
+        self.now+=timedelta(seconds=595)
+        self.post('撤销',context=ref(saved),delay=3,ok=False)
+        self.assertIsNone(self.value('old'))
 
     def test_complete_uncomplete_and_cancelled_proposal(self):
         self.start()

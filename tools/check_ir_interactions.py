@@ -106,7 +106,7 @@ def build_suite(ir, cloud):
             self.proactive_buttons = {b["render_data"]["label"]: b for b in cloud._kb_buttons(call["keyboard"])}
             return call["markdown"]
 
-        def send(self, text="", intent=None, *, ref=None, button=None, ok=True):
+        def send(self, text="", intent=None, *, ref=None, button=None, ok=True, delay=0):
             self.number += 1
             self.now = self.now_utc = self.now + timedelta(seconds=1)
             msg_id = f"joint-{self.number}"
@@ -116,6 +116,8 @@ def build_suite(ir, cloud):
                 self._send_quoted_c2c(self.u1_qq, text, msg_id, ref)
             else:
                 self._send_c2c(self.u1_qq, text, msg_id)
+            # The incoming QQ timestamp predates desktop receipt even on a healthy link.
+            self.now = self.now_utc = self.now + timedelta(seconds=delay)
             job = self._claim_job(self.u1_token, caps=self.caps).get("job")
             self.assertTrue(job, self.qq_rec.text_calls[-1:])
             self.last_job = job
@@ -149,7 +151,7 @@ def build_suite(ir, cloud):
             self.assertEqual(self.value("night").timing["blocks"][0]["start"]["local"], ir.DAY + "T22:30")
             self.assertEqual(self.value("night").timing["deadline"], original.timing["deadline"])
             self.assertEqual(len(self.buttons), 1, self.markdown)
-            self.send(button=self.buttons[0])
+            self.send(button=self.buttons[0], delay=3)
             self.assertEqual(self.value("night"), original)
             self.assertEqual(len(self.provider.messages), 1)
 
@@ -164,7 +166,7 @@ def build_suite(ir, cloud):
             self.assertEqual(self.values(), original)
             self.send(button=self.buttons[0])
             self.assertEqual(len(self.values()), len(original) - 1)
-            self.send("撤销", ref=self.ref)
+            self.send("撤销", ref=self.ref, delay=3)
             self.assertEqual(self.values(), original)
             self.assertEqual(len(self.provider.messages), 1)
 

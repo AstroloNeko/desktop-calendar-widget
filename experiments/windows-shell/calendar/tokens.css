@@ -569,11 +569,22 @@
 }
 
 [data-theme="modern"][data-color-mode="light"][data-material="frosted"] {
-  --material-shell-alpha: 80%;
-  --material-surface-alpha: 74%;
+  --material-shell-alpha: 42%;
+  --material-surface-alpha: 70%;
   --material-specular-border: rgba(255, 255, 255, 0.78);
   --material-inner-highlight: inset 0 1px 0 0 rgba(255, 255, 255, 0.85), inset 1px 0 0 0 rgba(255, 255, 255, 0.55);
   --frosted-window-border: rgba(255, 255, 255, 0.78);
+  --frosted-chrome: color-mix(in srgb, var(--surface-header) 26%, transparent);
+  --frosted-sidebar: color-mix(in srgb, var(--surface-sidebar) 38%, transparent);
+  --frosted-canvas: color-mix(in srgb, var(--surface-canvas) 50%, transparent);
+  --frosted-canvas-dim: color-mix(in srgb, var(--surface-canvas-dim) 45%, transparent);
+  --frosted-tg-header: color-mix(in srgb, var(--surface-header) 52%, transparent);
+  --frosted-tg-allday: color-mix(in srgb, var(--surface-panel) 45%, transparent);
+  --frosted-tg-axis: color-mix(in srgb, var(--surface-header) 45%, transparent);
+  --frosted-card: color-mix(in srgb, var(--surface-card) 70%, transparent);
+  --frosted-card-hover: color-mix(in srgb, var(--surface-card-hover) 82%, transparent);
+  --frosted-today: color-mix(in srgb, var(--accent) 9%, transparent);
+  --frosted-stripe-alpha: 0.14;
 }
 
 [data-theme="slate"][data-color-mode="light"][data-material="frosted"] {
@@ -630,19 +641,24 @@
 }
 
 [data-theme="modern"][data-color-mode="dark"][data-material="frosted"] {
-  --material-shell-alpha: 82%;
-  --material-surface-alpha: 68%;
+  --material-shell-alpha: 34%;
+  --material-surface-alpha: 54%;
   --material-specular-border: rgba(255, 248, 235, 0.16);
   --material-inner-highlight: inset 0 1px 0 0 rgba(255, 248, 235, 0.12), inset 1px 0 0 0 rgba(255, 248, 235, 0.07);
   --frosted-window-border: rgba(255, 248, 235, 0.16);
-  --frosted-chrome: color-mix(in srgb, var(--surface-header) 40%, transparent);
-  --frosted-sidebar: color-mix(in srgb, var(--surface-sidebar) 36%, transparent);
-  --frosted-canvas: color-mix(in srgb, var(--surface-canvas) 62%, transparent);
-  --frosted-canvas-dim: color-mix(in srgb, var(--surface-canvas-dim) 54%, transparent);
+  --frosted-chrome: color-mix(in srgb, var(--surface-header) 18%, transparent);
+  --frosted-sidebar: color-mix(in srgb, var(--surface-sidebar) 28%, transparent);
+  --frosted-canvas: color-mix(in srgb, var(--surface-canvas) 38%, transparent);
+  --frosted-canvas-dim: color-mix(in srgb, var(--surface-canvas-dim) 42%, transparent);
+  --frosted-tg-header: color-mix(in srgb, var(--surface-header) 48%, transparent);
+  --frosted-tg-allday: color-mix(in srgb, var(--surface-panel) 42%, transparent);
+  --frosted-tg-axis: color-mix(in srgb, var(--surface-header) 38%, transparent);
+  --frosted-card: color-mix(in srgb, var(--surface-card) 54%, transparent);
+  --frosted-card-hover: color-mix(in srgb, var(--surface-card-hover) 66%, transparent);
+  --frosted-today: color-mix(in srgb, var(--accent) 11%, transparent);
+  --frosted-stripe-alpha: 0.15;
   --frosted-sticky: var(--surface-canvas-dim);
   --frosted-sticky-panel: var(--surface-panel);
-  --frosted-card: color-mix(in srgb, var(--surface-card) 68%, transparent);
-  --frosted-card-hover: color-mix(in srgb, var(--surface-card-hover) 82%, transparent);
   --frosted-card-border: rgba(255, 248, 235, 0.13);
   --frosted-card-shadow: inset 0 1px 0 rgba(255, 248, 235, 0.08), 0 2px 8px rgba(8, 7, 5, 0.34);
   --frosted-chrome-border: rgba(255, 248, 235, 0.12);
@@ -655,7 +671,6 @@
   --frosted-selected: color-mix(in srgb, var(--state-selected) 88%, transparent);
   --frosted-weekend: color-mix(in srgb, var(--bg-weekend-col) 58%, transparent);
   --frosted-outside: color-mix(in srgb, var(--bg-outside-col) 55%, transparent);
-  --frosted-today: color-mix(in srgb, var(--bg-today-col) 74%, transparent);
 }
 
 [data-theme="slate"][data-color-mode="dark"][data-material="frosted"] {
