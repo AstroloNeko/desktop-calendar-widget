@@ -22,6 +22,12 @@ from test_calendar_runtime import EphemeralProtection
 from test_time_desktop_owner import backend, product_backend
 from test_time_desktop_upgrade import frame, messages, reply
 from tools.write_storage_metadata import write
+from version import __version__
+
+
+def newer_patch(offset=1):
+    series, patch_number = __version__.rsplit('.', 1)
+    return f'{series}.{int(patch_number) + offset}'
 
 
 class PackagedTimeTests(unittest.TestCase):
@@ -34,7 +40,8 @@ class PackagedTimeTests(unittest.TestCase):
         runtime.parent.mkdir(parents=True)
         for path in (self.window, runtime):
             path.write_bytes(b'test placeholder')
-        write(self.install, '0.18.0')
+        # Keep the installed metadata and the updater's import-time version in sync.
+        write(self.install, __version__)
         self.enterContext(patch.dict(os.environ, APPDATA=str(self.root.parent),
             LOCALAPPDATA=str(base/'local'), DESKTOP_CALENDAR_BRIEF_ZONE='Asia/Shanghai'))
         for module in ('calendar_core', 'desktop_storage_startup',
@@ -45,7 +52,6 @@ class PackagedTimeTests(unittest.TestCase):
         self.enterContext(patch.object(sys, 'frozen', True, create=True))
         self.enterContext(patch.object(sys, '_MEIPASS', str(runtime.parent), create=True))
         self.enterContext(patch.object(sys, 'executable', str(runtime)))
-        self.enterContext(patch('version.__version__', '0.18.0'))
         self.enterContext(patch.object(backend, 'BridgeRuntime', side_effect=AssertionError('legacy owner')))
         self.enterContext(patch.object(RemoteWorker, '_run', lambda worker: None))
         self.enterContext(patch.object(TimeDelivery, '_run', lambda delivery: delivery.stop.wait()))
@@ -93,8 +99,8 @@ class PackagedTimeTests(unittest.TestCase):
 
     def test_compiled_version_and_exact_transition_required(self):
         self.assertEqual(set(release_metadata('0.17.0')), {'app-version.txt','storage-capabilities.json'})
-        self.assertEqual(check_directory(self.install,time_schema=True),'0.18.0')
-        with patch('version.__version__','0.18.1'):
+        self.assertEqual(check_directory(self.install,time_schema=True),__version__)
+        with patch('version.__version__',newer_patch()):
             self.assertEqual(reply(self.pipe(),0)['error']['message'],'invalid_time_installation')
         marker = self.install/'storage-transition.json'
         marker.write_text('{}', encoding='ascii')
@@ -154,7 +160,7 @@ class PackagedTimeTests(unittest.TestCase):
 
     def test_only_checked_compatible_package_can_be_staged_from_the_installed_owner(self):
         from desktop_calendar.updates.update_manager import UpdateInfo
-        update = UpdateInfo('v0.18.1','0.18.1','QA','','','','')
+        update = UpdateInfo('v'+newer_patch(),newer_patch(),'QA','','','','')
         archive = self.install.parent/'qa.zip'
         def package(version):
             with ZipFile(archive,'w') as z:
@@ -177,7 +183,7 @@ class PackagedTimeTests(unittest.TestCase):
             self.assertEqual(read(1)['result']['contract'], 2)
             yield frame(2,'checkUpdate')
             self.assertTrue(read(2)['result']['newer'])
-            yield frame(3,'stageUpdate',tag='v0.18.2')
+            yield frame(3,'stageUpdate',tag='v'+newer_patch(2))
             self.assertIn('error',read(3))
             download.assert_not_called()
             package('0.17.0')

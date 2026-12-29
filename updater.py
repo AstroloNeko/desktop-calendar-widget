@@ -97,10 +97,23 @@ def payload_root(extracted: Path) -> Path:
     return extracted
 
 
-# Derived from the independently pinned v0.15.0 ZIP in release_evidence.
+# Derived from the pinned release ZIPs. Identical files are listed only once.
 # Never infer ownership from Vite filenames or the installed version string.
 _ASSETS = Path("resources/app/calendar/dist/assets")
 _RELEASED_ASSETS = {
+    # v0.18.0 ZIP 737fe077e58b7a5bf026ddd2a557043063ae373220b9ecdeed19563cd4207fc7
+    "chat-B_4kep65.js": "717043611d2527f2d065db138611fadf30c7f0729e77060ddd16088ac4fe8256",
+    "editor-D-xeZ7sW.js": "fbb8a7681dadff5f64884d4b03149631178155a620a40fcf7b7702b79c0f289f",
+    "index-Cldaf_r7.css": "2ae70f7d17641f60e48866d7e06c2a171db085c5c5e9bfa43b40df0d738f93e7",
+    "index-H6UZTE4E.js": "fbce458bb0bd8d3814f3014d395a7d79280494c966883e8027f93f3610c47daf",
+    "settings-DlOkEa03.css": "0ce1d572b193ecc0b7660cadc71ec76784987bc42e6ba907d237f349475e2a61",
+    "settings-ihkWV8ky.js": "9305a17ef44fd851302c171e03fd27e3ca6b144c22e176adc9abd111c870a398",
+    "time-desktop-editor-BrCDzims.js": "f987c3506d42eb265d09131717df5c00ce89cdbd8dfd69ed86aabeaf320703a4",
+    "time-desktop-editor-CgrT8bLw.css": "c960ab48818ebb72095c044fcf68bc7e0bf32d2d788c6454af25994e04630f57",
+    "time-desktop-grid-BexnlRk2.css": "29db3694f723f789a93c7aa30361d03505b77fc0a2df528f1c99bbc5e0447f5c",
+    "time-desktop-grid-DSi3UlTf.js": "57d05be5704239773f99cbabc10183043bef324708f5468193e0fce56abb2f57",
+    "workspace-BTl0Df-g.js": "ca0b9a20baef16137895801b27306fe2cd1543a9a93f08b6f50ecbb32a5f8c41",
+    "workspace-D5QiX_ye.css": "e6776ab2266d3d6c0d163dfc5af3f928ce300bdf396a9e1897190f79c39d3d14",
     # v0.17.0 ZIP 2ce7bc1a8755647e5aef945f8a9138b1dd43dec21f1073aa8d8c7dcb7ae4b9fa
     "chat-gsXlHcrI.js": "d207b02e70f7f421937f28c6a237613230f50f4a6e82e90fcefe070e5d11a238",
     "editor-CU2rLR19.js": "7bed274fc8f0ab3a22d725b1c4db1298c90cbdd21e63c75a043737469e28d106",
@@ -109,6 +122,7 @@ _RELEASED_ASSETS = {
     "settings-DxG4qJEP.js": "50e5897d254f1aab81fd55004e7bfe40de40dac57f9bc056b268e783de1be000",
     "workspace-BM8zgyqX.js": "edef2d8597a7d683ea8ef683558447555d6b115c41364bb688cf02fccfb341ff",
     "workspace-BOfqE5WK.css": "9cc83a28152882aed17fa3ea4edd0e801434919d6c6249dc0ac59a3909f8c842",
+    # v0.15.0 ZIP pinned in release_evidence
     "chat-BOg7lh8_.js": "8d38fe0c8429a303fa3886f124d1521953aa8d7050a8a8e750982e9507f57d67",
     "chat-Dz2aybZJ.css": "07290c6892a70668f3861a47fa3587dcde591f7e84c2b90e806d19523e35325b",
     "editor-BvaqrLcK.js": "93cfeacbff1ffe239468e16f07ce07bacbae8979b2d7aa36351faaccbbbd07db",

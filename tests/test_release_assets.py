@@ -8,6 +8,29 @@ import updater
 
 
 class ReleaseAssetsTests(unittest.TestCase):
+    def test_v0180_production_asset_manifest(self):
+        # All 13 files in the published ZIP, including CSS reused by later builds.
+        names = (
+            'chat-B_4kep65.js', 'chat-CF4p_qd9.css', 'editor-D-xeZ7sW.js',
+            'index-Cldaf_r7.css', 'index-H6UZTE4E.js', 'settings-DlOkEa03.css',
+            'settings-ihkWV8ky.js', 'time-desktop-editor-BrCDzims.js',
+            'time-desktop-editor-CgrT8bLw.css', 'time-desktop-grid-BexnlRk2.css',
+            'time-desktop-grid-DSi3UlTf.js', 'workspace-BTl0Df-g.js', 'workspace-D5QiX_ye.css',
+        )
+        rows = ''.join(f'{name} {updater._RELEASED_ASSETS[name]}\n' for name in sorted(names))
+        self.assertEqual(hashlib.sha256(rows.encode()).hexdigest(),
+                         '69a0e8576214cdeef9918ae3f92ffc7bb951600cf7feebf45ac860dfda2abb32')
+
+    def test_v0180_changed_asset_preserved_before_any_copy(self):
+        changed = self.old.with_name('chat-B_4kep65.js')
+        changed.write_bytes(b'changed after installation')
+        with patch('updater.shutil.copy2') as copy:
+            with self.assertRaisesRegex(ValueError, 'chat-B_4kep65'):
+                self.install()
+            copy.assert_not_called()
+        self.assertEqual(changed.read_bytes(), b'changed after installation')
+        self.assertEqual((self.dst / 'DesktopCalendar.exe').read_bytes(), b'target')
+
     def test_v0161_production_asset_manifest(self):
         # SHA-256 of sorted "filename digest\n" rows from the published ZIP.
         names = (
