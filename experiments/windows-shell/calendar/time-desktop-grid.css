@@ -237,6 +237,41 @@
   background: color-mix(in srgb, var(--accent) 18%, var(--surface-card));
 }
 
+/* Slate Frosted — IR-5 Scheme C Live Drag Preview (preserves 1.5px/3.5px dashed/solid geometry) */
+[data-theme="slate"][data-color-mode="light"][data-material="frosted"] .te-preview:not([data-action="create"]) {
+  --_c-rgb: var(--slot-rgb-light);
+  --_c-time: var(--tonal-time-light);
+  --_c-title: var(--tonal-title-light);
+}
+
+[data-theme="slate"][data-color-mode="dark"][data-material="frosted"] .te-preview:not([data-action="create"]) {
+  --_c-rgb: var(--slot-rgb-dark);
+  --_c-time: var(--tonal-time-dark);
+  --_c-title: var(--tonal-title-dark);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .te-preview:not([data-action="create"]) {
+  background-color: var(--tonal-surface-hover);
+  background-origin: border-box;
+  background-image:
+    linear-gradient(to right, rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha)) 0 1.5px, transparent 1.5px),
+    linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)));
+  border-top-color: rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha));
+  border-right-color: rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha));
+  border-bottom-color: rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha));
+  border-left-color: transparent;
+  color: var(--_c-title);
+  box-shadow: 0 6px 18px color-mix(in srgb, rgb(var(--_c-rgb)) 18%, var(--shadow));
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .te-preview:not([data-action="create"]) .te-preview-time {
+  color: var(--_c-time);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .te-preview:not([data-action="create"]) .te-preview-title {
+  color: var(--_c-title);
+}
+
 /* --- Non-Occluding Floating Duration / Range HUD Tip --- */
 .te-drag-tip {
   position: absolute;

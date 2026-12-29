@@ -162,11 +162,69 @@
   box-shadow: var(--shadow-card);
 }
 
-/* --- Scroll Viewport & Unified CSS Grid Sheet --- */
+/* --- Split 4-Quadrant Viewport (Zero-Bleed Header/Rail/Axis + Scrollable Sheet) --- */
+.tg-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.tg-top {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.tg-top-fixed {
+  flex: 0 0 var(--tg-axis-w);
+  width: var(--tg-axis-w);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tg-top-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  margin-right: var(--tg-sb-w, 0px);
+}
+
+.tg-head-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.tg-days-row {
+  display: grid;
+  width: 100%;
+}
+
+.tg-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.tg-axis-wrap {
+  flex: 0 0 var(--tg-axis-w);
+  width: var(--tg-axis-w);
+  overflow: hidden;
+  margin-bottom: var(--tg-sb-h, 0px);
+}
+
 .tg-scroll {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
+  min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -179,35 +237,26 @@
   align-items: start;
 }
 
-/* --- Sticky Headers & Time Axis --- */
+/* --- Headers, All-Day Rail & Time Axis --- */
 .time-grid .tg-day,
 .tg-corner,
 .tg-rail,
 .tg-label,
 .tg-axis {
-  position: sticky;
   background: var(--surface-header);
   color: var(--text-secondary);
 }
 
 .time-grid .tg-day,
 .tg-corner {
-  top: 0;
+  flex: 0 0 auto;
   height: var(--tg-head-h);
-  z-index: 6;
   border-radius: 0;
   border-bottom: 1px solid var(--tg-line-strong);
   box-sizing: border-box;
 }
 
-.tg-corner,
-.tg-axis,
-.tg-label {
-  left: 0;
-}
-
 .tg-corner {
-  z-index: 8;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -300,13 +349,10 @@
   line-height: 1.3;
 }
 
-/* --- All-Day & Multi-Day Sticky Rail --- */
+/* --- All-Day & Multi-Day Rail --- */
 .tg-rail {
-  grid-column: 2 / -1;
-  grid-row: 2;
   display: grid;
-  top: var(--tg-head-h);
-  z-index: 5;
+  width: 100%;
   max-height: min(192px, 32vh);
   padding: 4px 0 5px;
   overflow-y: auto;
@@ -318,10 +364,7 @@
 }
 
 .tg-label {
-  grid-column: 1;
-  grid-row: 2;
-  z-index: 7;
-  top: var(--tg-head-h);
+  flex: 1 1 auto;
   align-self: stretch;
   display: flex;
   align-items: center;
@@ -534,7 +577,9 @@
 
 /* --- Left Time Axis & Hourly / Half-Hour Grid --- */
 .tg-axis {
-  z-index: 4;
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
   text-align: right;
   border-right: 1px solid var(--tg-line-strong);
   user-select: none;
@@ -833,8 +878,8 @@
 [data-theme="slate"] .time-grid .tg-zone,
 [data-theme="slate"] .time-grid .tg-toggle,
 [data-theme="slate"] .time-grid .tg-toggle button[aria-pressed="true"],
-[data-theme="slate"] .time-grid .tg-chip:not([data-busy="true"]):not([data-done="true"]):not(:hover),
-[data-theme="slate"] .time-grid .tg-card[data-kind="block"]:not([data-free="true"]):not([data-urgent="true"]):not([data-done="true"]):not(:hover):not([data-drag-origin="true"]):not([data-linked-hover="true"]) {
+[data-theme="slate"]:not([data-material="frosted"]) .time-grid .tg-chip:not([data-busy="true"]):not([data-done="true"]):not(:hover),
+[data-theme="slate"]:not([data-material="frosted"]) .time-grid .tg-card[data-kind="block"]:not([data-free="true"]):not([data-urgent="true"]):not([data-done="true"]):not(:hover):not([data-drag-origin="true"]):not([data-linked-hover="true"]) {
   border-top-color: transparent;
   border-right-color: transparent;
   border-bottom-color: transparent;
@@ -998,27 +1043,87 @@
   background-color: color-mix(in srgb, var(--accent) 6.5%, transparent);
 }
 
-/* Slate Light Frosted: luminous pastel cards & crisp stripes */
-[data-theme="slate"][data-color-mode="light"][data-material="frosted"] .tg-axis span {
+/* ==========================================================================
+   Slate Frosted — IR-5 Scheme C (Tonal Typography) & Translucent Chrome
+   Light & Dark independent. Zero backdrop-filter. Preserves exact v0.18.0
+   corner radii, border widths/styles, hit targets, and risk indicators.
+   ========================================================================== */
+[data-theme="slate"][data-color-mode="light"][data-material="frosted"] :is(.tg-card, .tg-chip, .tg-stripes) {
+  --_c-rgb: var(--slot-rgb-light);
+  --_c-time: var(--tonal-time-light);
+  --_c-title: var(--tonal-title-light);
+}
+
+[data-theme="slate"][data-color-mode="dark"][data-material="frosted"] :is(.tg-card, .tg-chip, .tg-stripes) {
+  --_c-rgb: var(--slot-rgb-dark);
+  --_c-time: var(--tonal-time-dark);
+  --_c-title: var(--tonal-title-dark);
+}
+
+/* Independent translucent Date Header, All-Day Rail, and Left Time Axis
+   (zero scroll bleed guaranteed by split non-overlapping .tg-top / .tg-body) */
+:is([data-theme="slate"][data-color-mode][data-material="frosted"],
+    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-corner,
+:is([data-theme="slate"][data-color-mode][data-material="frosted"],
+    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-day {
+  background-color: var(--frosted-tg-header);
+}
+
+:is([data-theme="slate"][data-color-mode][data-material="frosted"],
+    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-day[data-weekend="true"] {
+  background-color: var(--frosted-tg-header);
+  background-image: linear-gradient(var(--frosted-weekend), var(--frosted-weekend));
+}
+
+:is([data-theme="slate"][data-color-mode][data-material="frosted"],
+    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-day[data-today="true"] {
+  background-color: var(--frosted-tg-header);
+  background-image: linear-gradient(var(--frosted-today), var(--frosted-today));
+}
+
+:is([data-theme="slate"][data-color-mode][data-material="frosted"],
+    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-day[aria-current="date"] {
+  background-color: var(--frosted-tg-header);
+  background-image: linear-gradient(color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 12%, transparent));
+}
+
+:is([data-theme="slate"][data-color-mode][data-material="frosted"],
+    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-day:hover:not(:disabled) {
+  background-color: var(--frosted-tg-header);
+  background-image: linear-gradient(var(--frosted-hover), var(--frosted-hover));
+}
+
+:is([data-theme="slate"][data-color-mode][data-material="frosted"],
+    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-rail,
+:is([data-theme="slate"][data-color-mode][data-material="frosted"],
+    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-label {
+  background-color: var(--frosted-tg-allday);
+  box-shadow: none;
+}
+
+:is([data-theme="slate"][data-color-mode][data-material="frosted"],
+    [data-theme="slate"][data-color-mode][data-material="frosted"].workspace) .time-grid .tg-axis {
+  background-color: var(--frosted-tg-axis);
+}
+
+:is([data-theme="slate"][data-color-mode="light"][data-material="frosted"],
+    [data-theme="slate"][data-color-mode="light"][data-material="frosted"].workspace) .time-grid .tg-axis span {
   color: var(--frosted-hint);
 }
 
-[data-theme="slate"][data-color-mode][data-material="frosted"] .tg-chip:not([data-busy="true"]):not([data-done="true"]),
-[data-theme="slate"][data-color-mode][data-material="frosted"] .tg-card[data-kind="block"]:not([data-free="true"]):not([data-done="true"]):not(:hover):not([data-drag-origin="true"]):not([data-linked-hover="true"]) {
-  background: color-mix(in srgb, color-mix(in srgb, var(--slot) 15%, var(--surface-card)) 88%, transparent);
-}
-
-[data-theme="slate"][data-color-mode="light"][data-material="frosted"] .tg-stripes {
+/* All-day busy diagonal stripes: 14% Light / 15% Dark */
+[data-theme="slate"][data-color-mode][data-material="frosted"] .tg-stripes {
   background:
     repeating-linear-gradient(
       -45deg,
-      color-mix(in srgb, var(--slot) 13%, transparent) 0 2px,
+      rgb(var(--_c-rgb) / var(--frosted-stripe-alpha)) 0 2px,
       transparent 2px 11px
     ),
-    color-mix(in srgb, var(--slot) 4.5%, transparent);
+    rgb(var(--_c-rgb) / calc(var(--frosted-stripe-alpha) * 0.35));
 }
 
-[data-theme][data-color-mode="dark"][data-material="frosted"] .tg-stripes {
+/* Keep Modern Dark Frosted stripes untouched */
+[data-theme="modern"][data-color-mode="dark"][data-material="frosted"] .tg-stripes {
   background:
     repeating-linear-gradient(
       -45deg,
@@ -1026,6 +1131,168 @@
       transparent 2px 11px
     ),
     color-mix(in srgb, var(--slot) 5.5%, transparent);
+}
+
+/* Scheme C — Timed Event Cards (.tg-card): single-conversion static alphas
+   Light 0.63 / 0.124 / 0.2016, Dark 0.486 / 0.1488 / 0.2304.
+   Left 3px stripe melts visually via border-left-color: transparent while
+   preserving exact border-left-width: 3px geometry; a 1px border-box left
+   hairline aligns flush with the outer rounded corner without an inner notch. */
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-card:not([data-kind="ddl"]):not([data-done="true"]) {
+  background-color: var(--tonal-surface);
+  background-origin: border-box;
+  background-image:
+    linear-gradient(to right, rgb(var(--_c-rgb) / var(--tonal-border-alpha)) 0 1px, transparent 1px),
+    linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-alpha)));
+  border-top-color: rgb(var(--_c-rgb) / var(--tonal-border-alpha));
+  border-right-color: rgb(var(--_c-rgb) / var(--tonal-border-alpha));
+  border-bottom-color: rgb(var(--_c-rgb) / var(--tonal-border-alpha));
+  border-left-color: transparent;
+  color: var(--_c-title);
+  box-shadow: var(--tonal-shadow);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-card:not([data-kind="ddl"]):not([data-done="true"]) time {
+  color: var(--_c-time);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-card:not([data-kind="ddl"]):not([data-done="true"]) b {
+  color: var(--_c-title);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-card[data-kind="point"]:not([data-done="true"]) {
+  background-image: linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-alpha)));
+  border-left-color: rgb(var(--_c-rgb) / var(--tonal-border-alpha));
+  box-shadow: var(--tonal-shadow);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-card[data-kind="point"]:not([data-done="true"])::before {
+  background: var(--_c-time);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-card[data-free="true"]:not([data-done="true"]) {
+  background-image:
+    linear-gradient(to right, rgb(var(--_c-rgb) / calc(var(--tonal-border-alpha) * 1.45)) 0 1px, transparent 1px),
+    linear-gradient(rgb(var(--_c-rgb) / calc(var(--tonal-tint-alpha) * 0.65)), rgb(var(--_c-rgb) / calc(var(--tonal-tint-alpha) * 0.65)));
+  border-top-color: rgb(var(--_c-rgb) / calc(var(--tonal-border-alpha) * 1.45));
+  border-right-color: rgb(var(--_c-rgb) / calc(var(--tonal-border-alpha) * 1.45));
+  border-bottom-color: rgb(var(--_c-rgb) / calc(var(--tonal-border-alpha) * 1.45));
+  border-left-color: transparent;
+  box-shadow: none;
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-card[data-before="true"]:not([data-kind="ddl"]):not([data-done="true"]) {
+  border-top-color: rgb(var(--_c-rgb) / 0.56);
+  background-image:
+    linear-gradient(to right, rgb(var(--_c-rgb) / var(--tonal-border-alpha)) 0 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--_c-rgb) / 0.16) 0, transparent 16px),
+    linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-alpha)));
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-card[data-after="true"]:not([data-kind="ddl"]):not([data-done="true"]) {
+  border-bottom-color: rgb(var(--_c-rgb) / 0.56);
+  background-image:
+    linear-gradient(to right, rgb(var(--_c-rgb) / var(--tonal-border-alpha)) 0 1px, transparent 1px),
+    linear-gradient(to top, rgb(var(--_c-rgb) / 0.16) 0, transparent 16px),
+    linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-alpha)));
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-card[data-urgent="true"]:not([data-kind="ddl"]):not([data-done="true"]) {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--urgent-border) 82%, rgb(var(--_c-rgb) / 0.34)) 0 1px, transparent 1px),
+    linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-alpha)));
+  border-top-color: color-mix(in srgb, var(--urgent-border) 82%, rgb(var(--_c-rgb) / 0.34));
+  border-right-color: color-mix(in srgb, var(--urgent-border) 82%, rgb(var(--_c-rgb) / 0.34));
+  border-bottom-color: color-mix(in srgb, var(--urgent-border) 82%, rgb(var(--_c-rgb) / 0.34));
+  box-shadow: var(--tonal-shadow);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-card[data-conflict="true"]:not([data-kind="ddl"]):not([data-done="true"]) {
+  box-shadow: inset -2.5px 0 0 color-mix(in srgb, var(--urgent-fg) 68%, var(--urgent-border)), var(--tonal-shadow);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-card:not([data-kind="ddl"]):not([data-done="true"]):is(:hover, [data-linked-hover="true"]) {
+  background-color: var(--tonal-surface-hover);
+  background-image:
+    linear-gradient(to right, rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha)) 0 1px, transparent 1px),
+    linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)));
+  border-top-color: rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha));
+  border-right-color: rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha));
+  border-bottom-color: rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha));
+  border-left-color: transparent;
+  box-shadow: var(--tonal-shadow-hover);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-card[data-kind="point"]:not([data-done="true"]):is(:hover, [data-linked-hover="true"]) {
+  background-image: linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)));
+  border-left-color: rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha));
+  box-shadow: var(--tonal-shadow-hover);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-card[data-conflict="true"]:not([data-kind="ddl"]):not([data-done="true"]):is(:hover, [data-linked-hover="true"]) {
+  box-shadow: inset -2.5px 0 0 color-mix(in srgb, var(--urgent-fg) 68%, var(--urgent-border)), var(--tonal-shadow-hover);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-card[data-drag-origin="true"] {
+  opacity: 0.42;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+/* Scheme C — All-Day & Multi-Day Chips (.tg-chip) */
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-chip:not([data-done="true"]) {
+  background-color: var(--tonal-surface);
+  background-origin: border-box;
+  background-image:
+    linear-gradient(to right, rgb(var(--_c-rgb) / var(--tonal-border-alpha)) 0 1px, transparent 1px),
+    linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-alpha)));
+  border-top-color: rgb(var(--_c-rgb) / var(--tonal-border-alpha));
+  border-right-color: rgb(var(--_c-rgb) / var(--tonal-border-alpha));
+  border-bottom-color: rgb(var(--_c-rgb) / var(--tonal-border-alpha));
+  border-left-color: transparent;
+  color: var(--_c-title);
+  box-shadow: var(--tonal-shadow);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-chip[data-busy="true"]:not([data-done="true"]) {
+  background-image:
+    linear-gradient(to right, rgb(var(--_c-rgb) / calc(var(--tonal-border-alpha) * 1.55)) 0 1px, transparent 1px),
+    linear-gradient(rgb(var(--_c-rgb) / calc(var(--tonal-tint-alpha) * 1.45)), rgb(var(--_c-rgb) / calc(var(--tonal-tint-alpha) * 1.45)));
+  border-top-color: rgb(var(--_c-rgb) / calc(var(--tonal-border-alpha) * 1.55));
+  border-right-color: rgb(var(--_c-rgb) / calc(var(--tonal-border-alpha) * 1.55));
+  border-bottom-color: rgb(var(--_c-rgb) / calc(var(--tonal-border-alpha) * 1.55));
+  border-left-color: transparent;
+  box-shadow: var(--tonal-shadow);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-chip[data-urgent="true"]:not([data-done="true"]) {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--urgent-border) 78%, rgb(var(--_c-rgb) / 0.34)) 0 1px, transparent 1px),
+    linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-alpha)));
+  border-top-color: color-mix(in srgb, var(--urgent-border) 78%, rgb(var(--_c-rgb) / 0.34));
+  border-right-color: color-mix(in srgb, var(--urgent-border) 78%, rgb(var(--_c-rgb) / 0.34));
+  border-bottom-color: color-mix(in srgb, var(--urgent-border) 78%, rgb(var(--_c-rgb) / 0.34));
+  box-shadow: var(--tonal-shadow);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-chip[data-conflict="true"]:not([data-done="true"]) {
+  box-shadow: inset -2.5px 0 0 color-mix(in srgb, var(--urgent-fg) 68%, var(--urgent-border)), var(--tonal-shadow);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-chip:not([data-done="true"]):hover {
+  background-color: var(--tonal-surface-hover);
+  background-image:
+    linear-gradient(to right, rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha)) 0 1px, transparent 1px),
+    linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)));
+  border-top-color: rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha));
+  border-right-color: rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha));
+  border-bottom-color: rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha));
+  border-left-color: transparent;
+  box-shadow: var(--tonal-shadow-hover);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"] .time-grid .tg-chip[data-conflict="true"]:not([data-done="true"]):hover {
+  box-shadow: inset -2.5px 0 0 color-mix(in srgb, var(--urgent-fg) 68%, var(--urgent-border)), var(--tonal-shadow-hover);
 }
 
 [data-theme="slate"][data-color-mode="dark"][data-material="frosted"] .tg-toggle button[aria-pressed="true"] {

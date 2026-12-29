@@ -1446,3 +1446,125 @@ button.axis-name[data-done="true"] .axis-meta,
 [data-theme][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll .axis-empty {
   background: transparent;
 }
+
+/* ==========================================================================
+   Slate Frosted — IR-5 Scheme C (Monthly Flow & Global Timeline)
+   Preserves exact v0.18.0 radii (--radius-xs / --radius-pill / 2px),
+   border widths (1px 1px 1px 3px on Flow, 1px on Timeline, 3px ::before on
+   axis-name), and single-conversion static alphas.
+   ========================================================================== */
+[data-theme="slate"][data-color-mode="light"][data-material="frosted"] :is(.flow-block, .axis-segment, button.axis-name) {
+  --_c-rgb: var(--slot-rgb-light);
+  --_c-time: var(--tonal-time-light);
+  --_c-title: var(--tonal-title-light);
+}
+
+[data-theme="slate"][data-color-mode="dark"][data-material="frosted"] :is(.flow-block, .axis-segment, button.axis-name) {
+  --_c-rgb: var(--slot-rgb-dark);
+  --_c-time: var(--tonal-time-dark);
+  --_c-title: var(--tonal-title-dark);
+}
+
+/* Monthly Flow blocks (.flow-block) */
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-block:not([data-done="true"]) {
+  background-color: var(--tonal-surface);
+  background-origin: border-box;
+  background-image:
+    linear-gradient(to right, rgb(var(--_c-rgb) / var(--tonal-border-alpha)) 0 1px, transparent 1px),
+    linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-alpha)));
+  border-top-color: rgb(var(--_c-rgb) / var(--tonal-border-alpha));
+  border-right-color: rgb(var(--_c-rgb) / var(--tonal-border-alpha));
+  border-bottom-color: rgb(var(--_c-rgb) / var(--tonal-border-alpha));
+  border-left-color: transparent;
+  color: var(--_c-title);
+  box-shadow: var(--tonal-shadow);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-block[data-urgent="true"]:not([data-done="true"]):not([aria-pressed="true"]):not(:hover) {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--urgent-border) 78%, rgb(var(--_c-rgb) / 0.32)) 0 1px, transparent 1px),
+    linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-alpha)));
+  border-top-color: color-mix(in srgb, var(--urgent-border) 78%, rgb(var(--_c-rgb) / 0.32));
+  border-right-color: color-mix(in srgb, var(--urgent-border) 78%, rgb(var(--_c-rgb) / 0.32));
+  border-bottom-color: color-mix(in srgb, var(--urgent-border) 78%, rgb(var(--_c-rgb) / 0.32));
+  border-left-color: transparent;
+  box-shadow: var(--tonal-shadow);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-block:hover:not(:disabled):not([data-preview]):not([data-done="true"]) {
+  background-color: var(--tonal-surface-hover);
+  background-image:
+    linear-gradient(to right, rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha)) 0 1px, transparent 1px),
+    linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)));
+  border-top-color: rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha));
+  border-right-color: rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha));
+  border-bottom-color: rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha));
+  border-left-color: transparent;
+  box-shadow: var(--tonal-shadow-hover);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-block[aria-pressed="true"]:not([data-done="true"]) {
+  background-color: var(--tonal-surface-hover);
+  background-image:
+    linear-gradient(to right, var(--accent) 0 1px, transparent 1px),
+    linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)));
+  border-top-color: var(--accent);
+  border-right-color: var(--accent);
+  border-bottom-color: var(--accent);
+  border-left-color: transparent;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), var(--tonal-shadow);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-block[data-preview] {
+  background-image:
+    linear-gradient(to right, var(--accent) 0 1px, transparent 1px),
+    linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)));
+  border-top-color: var(--accent);
+  border-right-color: var(--accent);
+  border-bottom-color: var(--accent);
+  border-left-color: transparent;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), var(--shadow-popover);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .work-center section.flow .flow-block:not([data-done="true"]) .flow-cont-pill {
+  background: rgb(var(--_c-rgb) / 0.12);
+  border-color: rgb(var(--_c-rgb) / 0.24);
+  color: var(--_c-time);
+}
+
+/* Task Timeline segments (.axis-segment) & sticky name rail (button.axis-name) */
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll .axis-segment:not([data-done="true"]) {
+  background-color: var(--tonal-surface);
+  background-image: linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-alpha)));
+  border-color: rgb(var(--_c-rgb) / var(--tonal-border-alpha));
+  color: var(--_c-title);
+  box-shadow: var(--tonal-shadow);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll .axis-segment:hover:not(:disabled):not([data-preview]):not([data-done="true"]) {
+  background-color: var(--tonal-surface-hover);
+  background-image: linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)));
+  border-color: rgb(var(--_c-rgb) / var(--tonal-border-hover-alpha));
+  box-shadow: var(--tonal-shadow-hover);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll .axis-segment[aria-pressed="true"]:not([data-done="true"]) {
+  box-shadow: 0 0 0 1.5px var(--surface-canvas), 0 0 0 3px var(--accent);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll .axis-segment[data-preview] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--accent), var(--shadow-popover);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll button.axis-name:not([data-done="true"])::before {
+  background: transparent;
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll button.axis-name:not([data-done="true"]) .axis-title {
+  color: var(--_c-title);
+}
+
+[data-theme="slate"][data-color-mode][data-material="frosted"].workspace .work-center section.axis-scroll button.axis-name:not([data-done="true"]) .axis-meta {
+  color: var(--_c-time);
+}

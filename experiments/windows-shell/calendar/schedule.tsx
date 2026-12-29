@@ -1,5 +1,6 @@
 import {memo,useEffect,useLayoutEffect,useRef} from 'react'
 import type {CSSProperties} from 'react'
+import {slotStyle} from './slot-palette'
 import type {Item,Schedule,Week} from './workspace-model'
 import './schedule.css'
 
@@ -114,7 +115,7 @@ const FlowWeek=memo(function FlowWeek({week,dayLabels,month,today,selected,date,
         tabIndex={refreshing?-1:undefined}
         aria-disabled={refreshing||undefined}
         aria-pressed={b.item.id===selected}
-        style={{gridColumn:(b.left+1)+' / '+(b.right+2),gridRow:b.lane+2,'--item-color':b.item.color} as CSSProperties}
+        style={{...slotStyle(b.item.color,'--item-color'),gridColumn:(b.left+1)+' / '+(b.right+2),gridRow:b.lane+2} as CSSProperties}
         title={(urgent?'紧急 · ':'')+b.item.title+(b.ddl?' · DDL '+b.ddl:'')}
         onClick={()=>{if(!refreshing)pick(b.item,b.start)}}
       >
@@ -298,7 +299,7 @@ export const Timeline=memo(function Timeline({data,today,selected,date,refreshin
             className="axis-name"
             tabIndex={refreshing?-1:undefined}
             aria-disabled={refreshing||undefined}
-            style={{gridRow:i+2,gridColumn:1,'--item-color':item.color} as CSSProperties}
+            style={{...slotStyle(item.color,'--item-color'),gridRow:i+2,gridColumn:1} as CSSProperties}
             title={item.title}
             aria-pressed={selected===item.id}
             onClick={()=>{if(!refreshing)pick(item,item.segments[0]?.[0]??item.start)}}
@@ -330,7 +331,7 @@ export const Timeline=memo(function Timeline({data,today,selected,date,refreshin
               title={item.title+' · '+start+(end!==start?' — '+end:'')+(item.ddl?' · DDL '+item.ddl:'')}
               aria-label={item.title+' '+start}
               aria-pressed={selected===item.id}
-              style={{gridRow:i+2,gridColumn:col(start)+' / '+(col(end)+1),'--item-color':item.color} as CSSProperties}
+              style={{...slotStyle(item.color,'--item-color'),gridRow:i+2,gridColumn:col(start)+' / '+(col(end)+1)} as CSSProperties}
               onClick={()=>{if(!refreshing)pick(item,start)}}
             >
               {isStart&&<span className="axis-resize-edge is-start" aria-hidden="true"/>}

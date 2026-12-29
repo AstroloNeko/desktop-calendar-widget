@@ -4,6 +4,7 @@ import {useCalendarMotion,useSurfaceTransition} from './content-motion'
 import {lazy,Suspense,useCallback,useEffect,useMemo,useReducer,useRef,useState,type CSSProperties,type PointerEvent as ReactPointerEvent} from 'react'
 import {useManagement} from './management'
 import {Agenda} from './calendar-components'
+import {slotStyle} from './slot-palette'
 import {iso,today} from './dates'
 import {View,equal,formatErrorText,sameEra,type Cursor,type Row} from './model'
 import {Flow,Timeline} from './schedule'
@@ -628,7 +629,7 @@ export default function Workspace(){
           ? <div className="side-chat"><Suspense fallback={<p className="side-loading">正在打开助理…</p>}><Chat/></Suspense></div>
           : <>
               <div className="side-body">
-                {item&&<section className="selected-item" style={{'--item-color':item.color} as CSSProperties}>
+                {item&&<section className="selected-item" style={slotStyle(item.color,'--item-color')}>
                   <div className="selected-head">
                     <h2>{item.title}</h2>
                     <button type="button" className="btn-edit-sm" onClick={()=>startEdit(item)}><EditIcon size={12}/>编辑事项</button>
@@ -649,7 +650,7 @@ export default function Workspace(){
                   <h2>{inspected.hint}</h2>
                   <p className="selected-dates">{date}{inspected.readOnly?' · 仅查看':''}</p>
                 </section>}
-                {!item&&dayItem&&<section className="selected-item" style={{'--item-color':dayItem.color} as CSSProperties}>
+                {!item&&dayItem&&<section className="selected-item" style={slotStyle(dayItem.color,'--item-color')}>
                   <div className="selected-head">
                     <h2>{dayItem.title}</h2>
                     {inspected?.readOnly||owner?.readOnly?<span className="meta-pill">仅查看</span>:

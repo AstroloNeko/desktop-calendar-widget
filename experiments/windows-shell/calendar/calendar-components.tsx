@@ -3,6 +3,7 @@ import type {DayState,Row} from './model'
 import {commits} from './metrics'
 import {AgendaSurface} from './content-motion'
 import {CheckIcon,EditIcon,TrashIcon} from './icons'
+import {slotStyle} from './slot-palette'
 
 const fmt=new Intl.DateTimeFormat('zh-CN',{weekday:'long'})
 function isRoutine(row:Row){return row.kind==='habit'||row.kind==='todo'}
@@ -150,7 +151,7 @@ export const Agenda=memo(function Agenda({date,rows,i,reserved,reservedHeight,co
           data-entity={routine?'routine':'event'}
           data-kind={r.kind}
           key={Number(routine)+r.id}
-          style={{'--item-color':r.color} as CSSProperties}
+          style={slotStyle(r.color,'--item-color')}
           onDoubleClick={()=>edit(r)}
         >
           <button
@@ -222,7 +223,7 @@ export const Agenda=memo(function Agenda({date,rows,i,reserved,reservedHeight,co
           data-kind={r.kind}
           data-selected={selectedId===r.id?'true':undefined}
           key={Number(routine)+r.id}
-          style={{'--item-color':r.color} as CSSProperties}
+          style={slotStyle(r.color,'--item-color')}
           onDoubleClick={()=>edit(r)}
         >
           {toggle&&<button

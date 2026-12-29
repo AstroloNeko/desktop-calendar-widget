@@ -2600,3 +2600,47 @@
 .compact[data-theme="slate"][data-material="frosted"] :is(.agenda-sub, .agenda-time) {
   color: var(--frosted-hint);
 }
+
+/* ==========================================================================
+   Slate Frosted — IR-5 Scheme C (Compact Agenda List)
+   Preserves exact v0.18.0 flush geometry (border-radius: 0, bottom hairline,
+   3px ::before placeholder width) across 372 / 420 / 460 DIP densities.
+   ========================================================================== */
+.compact[data-theme="slate"][data-color-mode="light"][data-material="frosted"] .agenda article {
+  --_c-rgb: var(--slot-rgb-light);
+  --_c-time: var(--tonal-time-light);
+  --_c-title: var(--tonal-title-light);
+}
+
+.compact[data-theme="slate"][data-color-mode="dark"][data-material="frosted"] .agenda article {
+  --_c-rgb: var(--slot-rgb-dark);
+  --_c-time: var(--tonal-time-dark);
+  --_c-title: var(--tonal-title-dark);
+}
+
+.compact[data-theme="slate"][data-color-mode][data-material="frosted"] .agenda article:not([data-done="true"]) {
+  background-color: var(--tonal-surface);
+  background-image: linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-alpha)));
+  border-bottom-color: rgb(var(--_c-rgb) / var(--tonal-border-alpha));
+}
+
+.compact[data-theme="slate"][data-color-mode][data-material="frosted"] .agenda article:not([data-done="true"])::before {
+  background: transparent;
+}
+
+.compact[data-theme="slate"][data-color-mode][data-material="frosted"] .agenda article:not([data-done="true"]):hover {
+  background-color: var(--tonal-surface-hover);
+  background-image: linear-gradient(rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)), rgb(var(--_c-rgb) / var(--tonal-tint-hover-alpha)));
+}
+
+.compact[data-theme="slate"][data-color-mode][data-material="frosted"] .agenda article:not([data-done="true"]) .agenda-title {
+  color: var(--_c-title);
+}
+
+.compact[data-theme="slate"][data-color-mode][data-material="frosted"] .agenda article:not([data-done="true"]) :is(.agenda-sub, .agenda-time) {
+  color: var(--_c-time);
+}
+
+.compact[data-theme="slate"][data-color-mode][data-material="frosted"] .agenda article[data-done="true"] {
+  background-image: none;
+}

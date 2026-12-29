@@ -371,6 +371,10 @@ test('CSS and layout invariants hold across Modern/Slate, Light/Dark, Solid/Fros
           const conflictPill = document.querySelector('.tg-conflict-summary');
           const ddlCard = document.querySelector('.tg-card[data-kind="ddl"]');
           const ddlTime = ddlCard?.querySelector('time');
+          const scrollViewport = document.querySelector('.tg-scroll');
+          const railRect = rail.getBoundingClientRect();
+          const axisRect = axis.getBoundingClientRect();
+          const scrollRect = scrollViewport.getBoundingClientRect();
           return {
             backdropValues: [dlg, day, rail, axis, sheet, card, overlapCard, chip, ddlCard].map(el => el ? getComputedStyle(el).backdropFilter : 'missing'),
             dlgBg: getComputedStyle(dlg).backgroundColor,
@@ -379,8 +383,17 @@ test('CSS and layout invariants hold across Modern/Slate, Light/Dark, Solid/Fros
             axisBg: getComputedStyle(axis).backgroundColor,
             sheetBg: getComputedStyle(sheet).backgroundColor,
             cardBg: getComputedStyle(card).backgroundColor,
+            cardBgImage: getComputedStyle(card).backgroundImage,
+            cardBorderTopColor: getComputedStyle(card).borderTopColor,
+            cardBorderLeftColor: getComputedStyle(card).borderLeftColor,
+            cardBorderLeftWidth: getComputedStyle(card).borderLeftWidth,
+            cardRadius: getComputedStyle(card).borderTopLeftRadius,
             cardTitleFg: getComputedStyle(cardTitle).color,
             overlapBg: getComputedStyle(overlapCard).backgroundColor,
+            overlapBorderTopColor: getComputedStyle(overlapCard).borderTopColor,
+            overlapBorderLeftColor: getComputedStyle(overlapCard).borderLeftColor,
+            overlapBorderLeftWidth: getComputedStyle(overlapCard).borderLeftWidth,
+            overlapRadius: getComputedStyle(overlapCard).borderTopLeftRadius,
             overlapFg: getComputedStyle(overlapCard.querySelector('b')).color,
             conflictCount: document.querySelectorAll('.tg-card[data-conflict="true"]').length,
             conflictPillText: conflictPill?.textContent || '',
@@ -395,6 +408,8 @@ test('CSS and layout invariants hold across Modern/Slate, Light/Dark, Solid/Fros
             beforeTopRadius: getComputedStyle(beforeCard).borderTopLeftRadius,
             afterBottomRadius: getComputedStyle(afterCard).borderBottomLeftRadius,
             overflowX: scrollBox ? scrollBox.scrollWidth > scrollBox.clientWidth : false,
+            tracksBelowRail: scrollRect.top >= railRect.bottom - 1,
+            tracksRightOfAxis: scrollRect.left >= axisRect.right - 1,
           };
         })()`)
 
@@ -404,14 +419,33 @@ test('CSS and layout invariants hold across Modern/Slate, Light/Dark, Solid/Fros
         assert.equal(metrics.conflictCount, 2, `${theme}/${colorMode}/${material} both overlapping cards must show conflict indicator`)
         assert.ok(metrics.conflictPillText.includes('1 处时间冲突'), `${theme}/${colorMode}/${material} missing conflict summary pill`)
         assert.equal(parseCssColor(metrics.dlgBg)?.a, 1, `${theme}/${colorMode}/${material} modal dialog must be opaque`)
-        assert.equal(parseCssColor(metrics.dayBg)?.a, 1, `${theme}/${colorMode}/${material} sticky day header must be opaque`)
-        assert.equal(parseCssColor(metrics.railBg)?.a, 1, `${theme}/${colorMode}/${material} sticky all-day rail must be opaque`)
-        assert.equal(parseCssColor(metrics.axisBg)?.a, 1, `${theme}/${colorMode}/${material} sticky axis must be opaque`)
-        if (material === 'frosted') {
-          const sheetAlpha = parseCssColor(metrics.sheetBg)?.a
-          assert.ok(sheetAlpha > 0 && sheetAlpha < 1, `${theme}/${colorMode}/frosted grid sheet must be translucent, got ${metrics.sheetBg}`)
+        assert.equal(metrics.tracksBelowRail, true, `${theme}/${colorMode}/${material} scroll tracks must stay below all-day rail`)
+        assert.equal(metrics.tracksRightOfAxis, true, `${theme}/${colorMode}/${material} scroll tracks must stay right of time axis`)
+        if (theme === 'slate' && material === 'frosted') {
+          // IR-5 Scheme C: independent translucent Date Header / All-Day Rail / Left Axis & single-conversion card alphas
+          const expected = colorMode === 'dark'
+            ? {day: 0.48, rail: 0.42, axis: 0.38, sheet: 0.38, cardSurface: 0.486, cardBorder: 0.2304}
+            : {day: 0.52, rail: 0.45, axis: 0.45, sheet: 0.50, cardSurface: 0.63, cardBorder: 0.2016}
+          assert.ok(Math.abs(parseCssColor(metrics.dayBg).a - expected.day) < 0.02, `${theme}/${colorMode}/frosted day header alpha ${metrics.dayBg}`)
+          assert.ok(Math.abs(parseCssColor(metrics.railBg).a - expected.rail) < 0.02, `${theme}/${colorMode}/frosted all-day rail alpha ${metrics.railBg}`)
+          assert.ok(Math.abs(parseCssColor(metrics.axisBg).a - expected.axis) < 0.02, `${theme}/${colorMode}/frosted left axis alpha ${metrics.axisBg}`)
+          assert.ok(Math.abs(parseCssColor(metrics.sheetBg).a - expected.sheet) < 0.02, `${theme}/${colorMode}/frosted grid canvas alpha ${metrics.sheetBg}`)
+          assert.ok(Math.abs(parseCssColor(metrics.overlapBg).a - expected.cardSurface) < 0.015, `${theme}/${colorMode}/frosted static card surface alpha ${metrics.overlapBg}`)
+          assert.ok(Math.abs(parseCssColor(metrics.overlapBorderTopColor).a - expected.cardBorder) < 0.02, `${theme}/${colorMode}/frosted static card border alpha ${metrics.overlapBorderTopColor}`)
+          assert.equal(parseCssColor(metrics.overlapBorderLeftColor).a, 0, `${theme}/${colorMode}/frosted left bar must melt visually`)
+          assert.equal(metrics.overlapBorderLeftWidth, '3px', `${theme}/${colorMode}/frosted left border geometry width must stay 3px`)
+          assert.equal(metrics.overlapRadius, '6px', `${theme}/${colorMode}/frosted card border-radius must stay 6px`)
+          assert.ok(parseCssColor(metrics.cardBorderTopColor).a > 0.7, `${theme}/${colorMode}/frosted urgent card must preserve urgent border highlight`)
         } else {
-          assert.equal(parseCssColor(metrics.sheetBg)?.a, 1, `${theme}/${colorMode}/solid grid sheet must be opaque`)
+          assert.equal(parseCssColor(metrics.dayBg)?.a, 1, `${theme}/${colorMode}/${material} sticky day header must be opaque`)
+          assert.equal(parseCssColor(metrics.railBg)?.a, 1, `${theme}/${colorMode}/${material} sticky all-day rail must be opaque`)
+          assert.equal(parseCssColor(metrics.axisBg)?.a, 1, `${theme}/${colorMode}/${material} sticky axis must be opaque`)
+          if (material === 'frosted') {
+            const sheetAlpha = parseCssColor(metrics.sheetBg)?.a
+            assert.ok(sheetAlpha > 0 && sheetAlpha < 1, `${theme}/${colorMode}/frosted grid sheet must be translucent, got ${metrics.sheetBg}`)
+          } else {
+            assert.equal(parseCssColor(metrics.sheetBg)?.a, 1, `${theme}/${colorMode}/solid grid sheet must be opaque`)
+          }
         }
         assert.equal(metrics.beforeTopRadius, '1px', 'cross-midnight continuation top corner stays flat')
         assert.equal(metrics.afterBottomRadius, '1px', 'cross-midnight split bottom corner stays flat')
@@ -419,10 +453,11 @@ test('CSS and layout invariants hold across Modern/Slate, Light/Dark, Solid/Fros
 
         const backdropBase = colorMode === 'dark' ? {r: 18, g: 24, b: 36, a: 1} : {r: 236, g: 242, b: 250, a: 1}
         const sheetEff = blendOver(parseCssColor(metrics.sheetBg), backdropBase, `sheet:${metrics.sheetBg}`)
+        const railEff = blendOver(parseCssColor(metrics.railBg), backdropBase, `rail:${metrics.railBg}`)
         const cardEff = blendOver(parseCssColor(metrics.cardBg), sheetEff, `card:${metrics.cardBg}`)
         const overlapEff = blendOver(parseCssColor(metrics.overlapBg), sheetEff, `overlap:${metrics.overlapBg}`)
         const ddlEff = blendOver(parseCssColor(metrics.ddlBg), sheetEff, `ddl:${metrics.ddlBg}`)
-        const chipEff = blendOver(parseCssColor(metrics.chipBg), parseCssColor(metrics.railBg), `chip:${metrics.chipBg}/${metrics.railBg}`)
+        const chipEff = blendOver(parseCssColor(metrics.chipBg), railEff, `chip:${metrics.chipBg}/${metrics.railBg}`)
         const cardCR = contrastRatio(parseCssColor(metrics.cardTitleFg), cardEff)
         const overlapCR = contrastRatio(parseCssColor(metrics.overlapFg), overlapEff)
         const ddlCR = contrastRatio(parseCssColor(metrics.ddlFg), ddlEff)

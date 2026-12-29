@@ -1297,6 +1297,7 @@ test('TE-UI-4 Part 2: extreme data layouts, ultra-short 1m/5m/15m hit-targets, 2
     const axisLeftScrolled = document.querySelector('.tg-axis').getBoundingClientRect().left;
     const cornerLeftScrolled = document.querySelector('.tg-corner').getBoundingClientRect().left;
     const labelRect = document.querySelector('.tg-label').getBoundingClientRect();
+    const frameRect = document.querySelector('.tg-frame').getBoundingClientRect();
     const scrollRect = scroll.getBoundingClientRect();
     scroll.scrollLeft = 0;
     return {
@@ -1306,7 +1307,7 @@ test('TE-UI-4 Part 2: extreme data layouts, ultra-short 1m/5m/15m hit-targets, 2
       rootOverflow: document.documentElement.scrollWidth - window.innerWidth,
       axisStuck: Math.abs(axisLeftScrolled - axisLeft0) <= 1,
       cornerStuck: Math.abs(cornerLeftScrolled - cornerLeft0) <= 1,
-      labelVisibleWhenScrolled: labelRect.left >= scrollRect.left - 1 && labelRect.right <= scrollRect.right,
+      labelVisibleWhenScrolled: labelRect.left >= frameRect.left - 1 && Math.abs(labelRect.left - cornerLeft0) <= 1 && labelRect.right <= scrollRect.left + 1,
     };
   })()`)
   assert.equal(ovStats.d0Count, 20)

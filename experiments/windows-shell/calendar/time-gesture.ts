@@ -1,4 +1,5 @@
 import type {RangeData} from './time-grid-model'
+import {applySlotStyle} from './slot-palette'
 import {formatElapsedDuration} from './time-motion'
 
 type Bounds={start:number;end:number}
@@ -81,7 +82,7 @@ export function gestures(host:HTMLElement,data:RangeData,submit:(p:Proposal,drop
       const box=document.createElement('div')
       box.className='te-preview'
       box.dataset.action=action
-      box.style.setProperty('--slot',cardEntry?.color||'var(--accent)')
+      applySlotStyle(box.style,cardEntry?.color,'--slot')
       box.hidden=true
       const timeEl=document.createElement('span')
       timeEl.className='te-preview-time'
