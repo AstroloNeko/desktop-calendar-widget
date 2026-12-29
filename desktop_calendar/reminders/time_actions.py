@@ -57,9 +57,45 @@ def stage_snooze(state, trigger, minutes, now):
            and _windows_status(state, trigger.key) == 'accepted'
            and trigger.key not in state.get('handled', {})
            and (trigger.base_key or base not in rows), 'stale_plan')
-    at = (now + timedelta(minutes=minutes)).isoformat()
-    rows[base] = dict(event=trigger.event_id, source=trigger.key, at=at,
-                      key=identity('time-snooze', base, trigger.key, at))
+    _schedule(state, trigger, now + timedelta(minutes=minutes))
+
+
+def _schedule(state, trigger, until):
+    base = trigger.base_key or trigger.key
+    at = until.astimezone(timezone.utc).isoformat()
+    state.setdefault('timeSnoozes', {})[base] = dict(
+        event=trigger.event_id, source=trigger.key, at=at,
+        key=identity('time-snooze', base, trigger.key, at))
+
+
+def stage_instances(state, triggers, action, now, until, operation):
+    """The caller has revalidated the grant and plan identities in the owner transaction."""
+    _check(action in ('acknowledge', 'snooze', 'cancel_snooze') and now.utcoffset() is not None,
+           'invalid_reminder_action')
+    if action == 'snooze':
+        _check(until is not None and until.utcoffset() is not None and now < until <= now + timedelta(days=1),
+               'invalid_snooze')
+    else:
+        _check(until is None, 'invalid_reminder_action')
+    handled = state.setdefault('handled', {})
+    for trigger in triggers:
+        if action == 'cancel_snooze':
+            stage_snooze(state, trigger, None, now)
+            continue
+        _check(trigger.key not in handled and now < trigger.instant + CATCHUP, 'stale_plan')
+        if action == 'snooze':
+            _check(trigger.instant < until, 'invalid_snooze')
+            _schedule(state, trigger, until)
+        else:
+            handled[trigger.key] = now.isoformat()
+    receipts = state.setdefault('runtime_actions', {})
+    _check(operation not in receipts, 'already_handled')
+    receipts[operation] = dict(action=action, count=len(triggers), changed=True,
+                               keys=[t.key for t in triggers], recorded_at=now.isoformat(),
+                               until=until.isoformat() if until else None)
+    while len(receipts) > 256:
+        previous = min((k for k in receipts if k != operation), key=lambda k: receipts[k].get('recorded_at', ''))
+        del receipts[previous]
 
 
 def _change(owner, trigger, minutes, now=None):

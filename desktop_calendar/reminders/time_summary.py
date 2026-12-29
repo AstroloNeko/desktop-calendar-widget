@@ -1,5 +1,5 @@
 """One clock and privacy boundary for time-aware brief previews and delivery."""
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from datetime import time
 from types import SimpleNamespace
 
@@ -55,14 +55,19 @@ class BriefOwner(ReminderEngine):
         self.delivery.time_brief = self.build
 
     def save_preferences(self, cursor, params):
+        worker = self.runtime._core.remote if self.runtime._core is not None else None
+        with self.preference_guard(worker):
+            return self.runtime.desktop.presentation(self.runtime, cursor, 'saveReminders', params)
+
+    @contextmanager
+    def preference_guard(self, worker):
         # The executor owns the snapshot. Hold the same dispatch guards as the
         # legacy settings path until both queues have seen the committed policy.
         queue = self.delivery
         before = self.config()
-        worker = self.runtime._core.remote if self.runtime._core is not None else None
         with queue.configuration_guard(), worker.condition if worker else nullcontext():
             try:
-                result = self.runtime.desktop.presentation(self.runtime, cursor, 'saveReminders', params)
+                yield
             except Exception:
                 # The repository may have committed but lost its return value.
                 # Re-read without repeating the write or trusting a stale cursor.
@@ -87,7 +92,6 @@ class BriefOwner(ReminderEngine):
                         queue.qq.set_privacy(after['private'])
                     if before != after:
                         queue.remove_stale(self._state_view(), refresh_brief=before['brief'] != after['brief'])
-            return result
 
     def build(self, at, prefs, slot, private):
         return scheduled(self.runtime.snapshot,at.date().isoformat(),slot,self.runtime.zone_id,prefs,private,

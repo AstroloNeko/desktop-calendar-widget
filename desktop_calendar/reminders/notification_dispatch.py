@@ -417,6 +417,9 @@ class DeliveryQueue:
                                 attempt, record["scope"], brief_slot=slot, progress=progress,time_brief=summary)
                 record, entry = mutable_batch()
                 entry.update(status="dispatching", attempts=attempt, at=now.isoformat(), reason="", tag=notice.tag)
+                if self.brief_only and channel == "qq" and is_brief:
+                    from .time_qq import issue_actions
+                    issue_actions(e.runtime, record, binding, config["private"], now)
                 if not is_brief:
                     entry["members"] = [list(member) for member in members]
                     if channel == "qq":
@@ -443,10 +446,10 @@ class DeliveryQueue:
                     self.send_windows(notice, members)
                 else:
                     if self.brief_only:
-                        # The time owner supports /today, but not /week or /ddl.
-                        # Narrow the queued binding so v1 fallback keeps the same limit.
-                        binding = replace(binding, supported_actions=tuple(
-                            action for action in binding.supported_actions if action == "view_today"))
+                        from .time_qq import grants_enabled
+                        if not grants_enabled(binding):
+                            binding = replace(binding, supported_actions=tuple(
+                                action for action in binding.supported_actions if action == "view_today"))
                     self.qq.send(notice, binding, config["private"])
             except Exception:
                 try:

@@ -71,6 +71,10 @@ class CalendarChatService:
     def _operation(self, session_id, operation_id, owner, *, resume_ready=False):
         self.get_session(session_id, owner)
         operation = self.journal.get('operation', operation_id, owner)
+        if operation.get('source') == 'qq_time':
+            # These previews can only be confirmed and recovered by their
+            # original verified QQ conversation on the serial time owner.
+            fail('请在原 QQ 会话中核对这项操作。','authentication_failed')
         if operation['session_id'] != session_id:
             fail('操作不属于当前会话。', 'authentication_failed')
         if operation['status'] in ('pending','ready') and self.clock() > operation['expires']:

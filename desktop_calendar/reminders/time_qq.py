@@ -6,7 +6,8 @@ import logging
 
 from calendar_core import Event
 from .notification_dispatch import ACK_TIMEOUT, MAX_ATTEMPTS, TERMINAL
-from .notification_model import Notice, batch_identity
+from .notification_model import Notice, batch_identity, identity
+from .qq_reminders import ACTIONS
 from .reminder_engine import CATCHUP, RETRY
 from .time_plans import channel_eligible
 from .time_retry import _instant
@@ -17,6 +18,34 @@ def notice_kind(owner, trigger):
         event = Event.from_dict(owner.records[trigger.event_id].fields.copy())
         return 'ddl' if owner.policy.event_has_deadline(event) else 'event'
     return 'ddl' if trigger.anchor == 'deadline' else 'event'
+
+
+def grants_enabled(binding):
+    return (binding is not None and getattr(binding.worker, 'time_reminders', False) is True
+            and bool(binding.time_authority) and binding.time_authority == binding.worker.time_authority
+            and 'proactive_action' in binding.worker.interaction_capabilities)
+
+
+def issue_actions(owner, batch, binding, private, now):
+    """Bind to this attempt before the handoff. Never upgrade a pre-existing notification."""
+    entry = batch['channels']['qq']
+    entry.pop('timeGrant', None)
+    if not grants_enabled(binding):
+        return
+    actions = [a for a in ACTIONS[batch['kind']] if a in binding.supported_actions
+               and (not private or a == 'acknowledge')]
+    if not actions:
+        return
+    snap = owner.snapshot
+    versions = snap['ledger'].get('config_versions', {})
+    fields = ('private', 'brief.qq', 'brief.enabled', 'brief.evening_enabled') if batch['kind'] == 'brief' else (
+        'private', 'qq', 'enabled')
+    entry['timeGrant'] = dict(
+        authority=binding.time_authority,
+        epoch=snap['revision'].epoch, revision=snap['revision'].generation, scope=binding.scope,
+        issued=now.isoformat(), attempt=entry['attempts'], kind=batch['kind'], actions=actions,
+        order=identity(entry.get('members', ())), private=private, zone=owner.zone_id,
+        versions={name: versions.get(name, 0) for name in fields})
 
 
 def _attempt(batch, task, queue, now, zone):
@@ -126,8 +155,8 @@ class EventOutbox:
             boundary = dict(scope=binding.scope, at=now.isoformat())
         start = _instant(boundary['at'], owner.zone_id)
         private = snap['config'].get('private', False) is not False
-        # Remote mutation buttons are not exposed without a time-aware verifier.
-        binding = replace(binding, supported_actions=())
+        if not grants_enabled(binding):
+            binding = replace(binding, supported_actions=())
         batches, outgoing, finished = {}, [], set()
         index = self._new(now,start,binding,batches)
         available = queue.qq.proactive_capability(binding) is True
@@ -162,6 +191,7 @@ class EventOutbox:
                 members = entry.setdefault('members', deepcopy(batch['members']))
                 attempt = entry['attempts'] + 1
                 entry.update(status=status, attempts=attempt, at=now.isoformat(), reason='')
+                issue_actions(owner, batch, binding, private, now)
                 items = tuple({} if private else {'title':owner.records[event].fields['title'][:200]}
                               for event,_ in members)
                 outgoing.append(Notice(key,batch['kind'],_instant(batch['when'],owner.zone_id),

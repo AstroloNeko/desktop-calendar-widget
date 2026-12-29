@@ -53,6 +53,7 @@ class ReminderMatch:
 class ReminderResult:
     rows: list
     notice: str
+    keys: tuple = ()  # Parallel private plan identities. Never part of the wire format.
 
 
 def _retry(owner, trigger, channel, batch, now, cutover):
@@ -143,7 +144,7 @@ def _evidence(owner, channels, binding):
     return instances, batches, incomplete
 
 
-def reminder_query(owner, config, first, last, kind, channel, now):
+def reminder_query(owner, config, first, last, kind, channel, now, *, title=None, at=None):
     """A channel filter restricts both the predicates and the displayed evidence."""
     snapshot = owner.snapshot
     ledger = snapshot['ledger']
@@ -172,6 +173,10 @@ def reminder_query(owner, config, first, last, kind, channel, now):
     rows = []
     for key, (event, when) in instances.items():
         if not first <= when.astimezone(owner.zone).date() <= last:
+            continue
+        if title and title.casefold() not in owner.records[event].fields['title'].casefold():
+            continue
+        if at and when.astimezone(owner.zone).strftime('%Y-%m-%dT%H:%M') != at:
             continue
         trigger, row, status = plans.get(key, (None, {}, {}))
         handled = bool(processed_at({'handled': handled_keys}, batches.get((key, 'qq'), {}), key))
@@ -224,4 +229,5 @@ def reminder_query(owner, config, first, last, kind, channel, now):
     notice.append('仅含当前计划与可核实的投递记录。')
     if incomplete:
         notice.append('部分记录无法核实。')
-    return ReminderResult([r for _, _, r in rows], ''.join(notice))
+    return ReminderResult([r for _, _, r in rows], ''.join(notice),
+                          tuple(None if row.historical else key for _, key, row in rows))

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 import json
 import re
+import secrets
 import sqlite3
 import threading
 import time
@@ -16,11 +17,12 @@ from desktop_calendar.assistant.calendar_chat_protocol import (
 )
 from desktop_calendar.assistant.operation_engine import event_action
 from desktop_calendar.remote_channels import conversation_from_job
-from desktop_calendar.remote_cloud import NOTIFICATION_CONTRACT, remote_scope, valid_account
+from desktop_calendar.remote_cloud import FirebaseNotificationContract, NOTIFICATION_CONTRACT, remote_scope, valid_account
 from desktop_calendar.remote_history import describe_response
 from desktop_calendar.remote_interaction import (
     JOBS, UNDO_REPLIES, build_business_receipt, capabilities_for, capability_request, execute_interaction,
-    execute_undo_reply, interaction_capability, interaction_from_job, recover_proactive, time_owner, TIME_CAPABILITIES,
+    execute_undo_reply, interaction_capability, interaction_from_job, recover_proactive, time_owner,
+    TIME_CAPABILITIES, TIME_INTERACTIONS,
 )
 from desktop_calendar.remote_notifications import ACCOUNT_MISMATCH, AUTH_REJECTED, NotificationListener, VerifiedAccount
 from desktop_calendar.remote_transport import (
@@ -29,6 +31,7 @@ from desktop_calendar.remote_transport import (
 
 
 CLAIM_INCIDENT = 'wechat-claim-incident'
+TIME_AUTHORITY = 'qq-time-authority'
 CHINA_TIME = timezone(timedelta(hours=8))
 MSG_ID = re.compile(r'[A-Za-z0-9_-]{1,128}')
 UNCERTAIN = '有任务执行结果待人工核查，已保留台账。'
@@ -121,7 +124,7 @@ def make_receipt(response, request_text='', *, business=None):
     prompt = response.get('assistant_message') if ok else response.get('error_message') or response.get('assistant_message')
     rows = [] if reminder_text else response.get('candidates') or response.get('habit_candidates') or []
     instruction = ''
-    if status in ('ok', 'succeeded', 'completed') and result.get('goal_satisfied') is True and result.get('action') in (
+    if not response.get('time_reply') and status in ('ok', 'succeeded', 'completed') and result.get('goal_satisfied') is True and result.get('action') in (
             'create', 'update', 'complete', 'delete'):
         explicit = requested_fields(request_text) | set(
             preview.get('field_provenance', {}).get('explicit', preview.get('requested_fields', ())))
@@ -178,11 +181,17 @@ class RemoteWorker:
     def __init__(self, service, journal, *, client_factory=Client, interval=INTERVAL, contract=None,
                  notification_factory=NotificationListener, safety_interval=None,
                  fallback_grace=SSE_FALLBACK_GRACE, on_status_change=None, pin_account=None,
-                 time_queries=False):
+                 time_queries=False, time_interactions=False, time_reminders=False):
         self.service, self.journal = service, journal
         # Opt in only at composition, not from a cloud field or a version number.
         # The released four capabilities do not identify a range-capable peer.
-        self.time_queries = time_queries is True
+        self.time_reminders = time_reminders is True
+        self.time_interactions = time_interactions is True or self.time_reminders
+        self.time_authority = ''
+        self._authority_unconfirmed = False
+        self.time_queries = time_queries is True or self.time_interactions
+        if self.time_interactions and not self.time_reminders and contract is None:
+            contract = FirebaseNotificationContract(time_interactions=True)
         self.agent_journal = str(service.journal.path.resolve())
         self.client_factory, self.interval = client_factory, interval
         self.condition = threading.Condition()
@@ -219,6 +228,40 @@ class RemoteWorker:
         self.pin_account = pin_account
         self.notifications = notification_factory(contract or NOTIFICATION_CONTRACT, client_factory, self._notification)
 
+    def _set_time_authority(self, *, verified=False):
+        """One durable grant per worker ledger. Restarting is not a new grant.
+
+        Called with the worker condition held. A narrower session, explicit
+        disconnect or rejected credential permanently retires earlier actions,
+        even if the identical credential and capabilities return later.
+        """
+        if not self.time_interactions:
+            return
+        # Do not keep processing if revocation races a transient ledger error.
+        # The next successful handshake must establish a fresh grant.
+        self.account_verified = False
+        self.time_authority = ''
+        may_resume = not self._authority_unconfirmed
+        self._authority_unconfirmed = True
+        profile = ''
+        if verified and self.interaction_version == 2 and set(TIME_INTERACTIONS) <= set(self.interaction_capabilities):
+            profile = fingerprint([self.config, sorted(self.interaction_capabilities),
+                                   self.proactive_enabled, sorted(self.proactive_actions)])
+        key = (TIME_AUTHORITY, 'active', 'local')
+        try:
+            previous = self.journal.get(*key)
+        except ChatError as error:
+            if error.code != 'authentication_failed':
+                raise
+            previous = {}
+        if may_resume and profile and previous.get('profile') == profile and previous.get('grant'):
+            self.time_authority = previous['grant']
+        elif profile or previous.get('grant'):
+            grant = secrets.token_hex(16) if profile else ''
+            self.journal.put(*key, dict(profile=profile, grant=grant))
+            self.time_authority = grant
+        self._authority_unconfirmed = False
+
     def configure(self, config):
         active = None
         safety_interval = None
@@ -244,6 +287,8 @@ class RemoteWorker:
                 self.condition.notify_all()
             if self.config == active:
                 return
+            if self.config is not None:
+                self._set_time_authority()
             self.config = active
             self.generation += 1
             self.status = '正在核验绑定账号。' if active else '远程服务已关闭。'
@@ -357,6 +402,7 @@ class RemoteWorker:
             if self._configured(generation):
                 self.auth_error = reason
                 self.account_verified = False
+                self._set_time_authority()
                 self.account_name = ''
                 self.interaction_version = 0
                 self.interaction_capabilities = ()
@@ -407,6 +453,7 @@ class RemoteWorker:
                     self._reject_authentication(generation, ACCOUNT_MISMATCH)
                     return False
                 self.account_name = profile.display_name
+                self.account_verified = False
                 self.interaction_version = profile.interaction_version
                 self.interaction_capabilities = tuple(cap for cap in capabilities_for(profile.interaction_version)
                                                       if cap in profile.interaction_capabilities)
@@ -415,11 +462,15 @@ class RemoteWorker:
                 # A notification-only session can negotiate before a calendar
                 # gateway is attached. Task execution still requires a ready owner.
                 if time_owner(getattr(self.service, 'gateway', None)) is not None:
-                    self.interaction_capabilities = tuple(
-                        cap for cap in self.interaction_capabilities
-                        if cap in TIME_CAPABILITIES)
-                    self.proactive_actions = tuple(a for a in self.proactive_actions
-                                                   if a == 'view_today' and 'quick_query' in self.interaction_capabilities)
+                    allowed = TIME_CAPABILITIES
+                    if (self.time_interactions and self.interaction_version == 2
+                            and set(TIME_INTERACTIONS) <= set(self.interaction_capabilities)):
+                        allowed = capabilities_for(2) if self.time_reminders else TIME_INTERACTIONS
+                    self.interaction_capabilities = tuple(cap for cap in self.interaction_capabilities if cap in allowed)
+                    if 'proactive_action' not in self.interaction_capabilities:
+                        self.proactive_actions = tuple(a for a in self.proactive_actions
+                                                       if a == 'view_today' and 'quick_query' in self.interaction_capabilities)
+                    self._set_time_authority(verified=True)
                 self.brief_context_version = profile.brief_context_version if self.proactive_enabled else 0
                 self.account_verified = True
                 self.condition.notify_all()
@@ -634,6 +685,9 @@ class RemoteWorker:
             if 'business_receipt' in capabilities:
                 record['interaction_version'] = self.interaction_version
                 record['reminder_receipt'] = self.interaction_version == 2 and 'reminder_receipt' in capabilities
+            if (self.time_interactions and record['channel']=='qq' and self.interaction_version==2
+                    and set(TIME_INTERACTIONS)<=set(capabilities) and time_owner(self.service.gateway) is not None):
+                record.update(time_turn=True, time_query_capability='action', time_authority=self.time_authority)
             if 'interaction' in job:
                 interaction = interaction_from_job(job['interaction'])
                 if interaction['schema_version'] != self.interaction_version or interaction_capability(interaction) not in capabilities:
@@ -641,8 +695,15 @@ class RemoteWorker:
                 if interaction['kind'].startswith('proactive_') and (record['channel'] != 'qq' or not self.proactive_enabled):
                     raise ValueError('主动通知交互未启用。')
                 record['interaction'] = interaction
+                if record.get('time_turn'):
+                    record['time_query_capability'] = interaction_capability(interaction)
                 if (self.time_queries and record['channel'] == 'qq' and self.interaction_version == 2
                         and interaction['kind'] == 'quick_query' and time_owner(self.service.gateway) is not None):
+                    # A reduced session must not inherit range support from the
+                    # installed binary or a task claimed by a previous worker.
+                    if (self.time_interactions and not record.get('time_turn')
+                            and interaction['command'] not in ('today','brief')):
+                        raise ValueError('当前会话只支持今天和简报。')
                     record['time_query_capability'] = interaction_capability(interaction)
             kind = (record.get('interaction') or {}).get('kind')
             text = job.get('text', '')
@@ -738,9 +799,12 @@ class RemoteWorker:
                         undo_reply = (record.get('interaction_version') in (1,2) and
                                       record['text'].strip(' 。！!') in UNDO_REPLIES)
                         interaction = record.get('interaction')
-                        if not interaction and time_owner(self.service.gateway) is not None:
+                        if record.get('time_turn'):
+                            from .remote_time_interaction import execute_turn
+                            response = execute_turn(self,record,server,generation)
+                        elif not interaction and time_owner(self.service.gateway) is not None:
                             raise ChatError('unsupported_version', '当前时间档案只接受结构化只读查询。')
-                        if interaction or undo_reply:
+                        elif interaction or undo_reply:
                             kind = interaction_capability(interaction) if interaction else 'action'
                             with self.condition:
                                 capability = (self._current(generation) and kind in self.interaction_capabilities
@@ -767,9 +831,14 @@ class RemoteWorker:
         if record['state'] in ('executing', 'uncertain'):
             response = None
             if record['agent_journal'] == self.agent_journal and record.get('session_id'):
-                response = (recover_proactive(self.service, record)
-                            if (record.get('interaction') or {}).get('kind','').startswith('proactive_')
-                            else self.service.recover_message(record['session_id'], record['request_id'], record['owner']))
+                if record.get('time_turn'):
+                    from .remote_time_interaction import recover_turn
+                    with self.service.lock:
+                        response = recover_turn(self,record,server,generation)
+                else:
+                    response = (recover_proactive(self.service, record)
+                                if (record.get('interaction') or {}).get('kind','').startswith('proactive_')
+                                else self.service.recover_message(record['session_id'], record['request_id'], record['owner']))
             if response is None:
                 record['state'] = 'uncertain'
                 self._save(server, record)
@@ -808,7 +877,7 @@ class RemoteWorker:
             self._cloud_status(generation, False)
             self._publish(generation, '回执待提交，15 秒后重传。')
             return False
-        receipt = json.loads(record['receipt'])
+        receipt = json.loads(body)
         expected_status = 'done' if receipt['ok'] else 'failed'
         if (result.get('status') != expected_status or result.get('exec_ok') is not receipt['ok']
                 or not isinstance(result.get('already_completed'), bool)

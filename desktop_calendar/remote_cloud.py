@@ -10,7 +10,7 @@ from urllib.parse import quote, urlsplit
 
 from desktop_calendar.assistant.calendar_chat_protocol import fingerprint
 from desktop_calendar.remote_interaction import (
-    CAPABILITY_REQUEST, LEGACY_CAPABILITIES, TIME_CAPABILITIES, VERSION, capabilities_for, capability_request,
+    CAPABILITY_REQUEST, LEGACY_CAPABILITIES, TIME_CAPABILITIES, TIME_INTERACTIONS, VERSION, capabilities_for, capability_request,
 )
 from desktop_calendar.remote_transport import Client, StatusError, Unavailable, normalize_url, valid_token
 
@@ -113,10 +113,11 @@ def _notification_seconds(value):
 class FirebaseNotificationContract:
     """Cloud Run issues a short-lived ID token for exactly one wakeup path."""
 
-    def __init__(self, *, time_read_only=False):
+    def __init__(self, *, time_read_only=False, time_interactions=False):
         self.time_read_only = time_read_only
-        self.request_body = (build_notification_capability_request(capability_request(VERSION, TIME_CAPABILITIES))
-                             if time_read_only else NOTIFICATION_CAPABILITY_REQUEST)
+        self.time_caps = TIME_CAPABILITIES if time_read_only else TIME_INTERACTIONS if time_interactions else ()
+        self.request_body = (build_notification_capability_request(capability_request(VERSION, self.time_caps))
+                             if self.time_caps else NOTIFICATION_CAPABILITY_REQUEST)
 
     def notification_session(self, client, token, expected_account=''):
         data = client.request('/api/notifications/session', token, self.request_body)
@@ -153,9 +154,9 @@ class FirebaseNotificationContract:
                    and type(proactive.get('protocol_version')) is int and proactive['protocol_version'] == 1
                    and proactive.get('endpoint') == '/api/notifications/proactive'
                    and isinstance(proactive.get('supported_actions'), list))
-        if self.time_read_only:
+        if self.time_caps:
             # A view link needs query access only. Never accept legacy write actions from a broader server.
-            capabilities = tuple(cap for cap in capabilities if cap in TIME_CAPABILITIES)
+            capabilities = tuple(cap for cap in capabilities if cap in self.time_caps)
             actions = (('view_today',) if enabled and 'quick_query' in capabilities
                        and 'view_today' in proactive['supported_actions'] else ())
         else:

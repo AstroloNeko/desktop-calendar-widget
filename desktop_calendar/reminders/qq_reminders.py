@@ -30,6 +30,7 @@ class VerifiedBinding:
     account: str
     supported_actions: tuple = ()
     brief_context_version: int = 0
+    time_authority: str = field(default='', repr=False)
 
     @property
     def scope(self):
@@ -65,6 +66,25 @@ def _brief_window_utc(notice):
     return start, min(end, limit)
 
 
+def _numbered_items(items):
+    """Reserve enough of the QQ 3500-byte card for every actionable ordinal.
+
+    Older renderers trim the entire body after escaping Markdown. Budget one
+    possible escape byte per character and keep the label, footer and indices
+    outside this budget. Truncate titles, never the tail of the numbered list.
+    """
+    budget = 2600 // max(1, min(20, len(items)))
+    for item in items[:20]:
+        line = ' '.join(item['title'].split()) or '未命名事项'
+        cost = 0
+        for index, char in enumerate(line):
+            cost += 1 + len(char.encode('utf-8'))
+            if cost > budget - 4:
+                line = line[:index] + '…'
+                break
+        yield dict(item, title=line)
+
+
 def notice_payload(notice, binding, private):
     if notice.time_brief is not None:
         from .qq_brief_v2_adapter import build_qq_brief_payload
@@ -88,15 +108,21 @@ def notice_payload(notice, binding, private):
         selected, brief_counts = legacy_brief_projection(selected, brief_counts)
     else:
         selected = () if private else notice.items[:50]
+        numbered = (not private and notice.kind in ('event','ddl') and len(notice.items)>1
+                    and getattr(binding.worker,'time_reminders',False) is True)
+        if numbered:
+            selected = tuple(_numbered_items(notice.items))
+            fallback = '\n'.join(f"{i}. {item['title']}" for i,item in enumerate(selected,1))
+        else:
+            fallback = notice.summary(20)[:3800]
         if notice.kind in ("event","ddl") and len(notice.items) > 20:
-            fallback = replace(notice, items=notice.items[:20]).summary(20)[:3800]
+            if not numbered:
+                fallback = replace(notice, items=notice.items[:20]).summary(20)[:3800]
             fallback += f"\n共 {len(notice.items)} 项，其余请在桌面月历查看。"
             if not notice.manual_test and "acknowledge" in binding.supported_actions:
                 fallback += "知道了作用于本批仍有效的全部提醒。"
             if not notice.manual_test and "snooze_10m" in binding.supported_actions:
                 fallback += "如需稍后提醒，请按编号引用或到桌面端处理。"
-        else:
-            fallback = notice.summary(20)[:3800]
     context = {}
     if notice.kind == "brief" and binding.brief_context_version in (1, 2) and notice.brief_slot in BRIEF_SLOTS:
         context["slot"] = notice.brief_slot
@@ -153,7 +179,8 @@ class QQReminderBackend:
                     url, token, _scope, account = worker.config
                     if account:
                         return VerifiedBinding(worker, worker.generation, url, token, account, worker.proactive_actions,
-                                               getattr(worker, "brief_context_version", 0))
+                                               getattr(worker, "brief_context_version", 0),
+                                               getattr(worker, "time_authority", ''))
         return None
 
     def send(self, notice, binding, private):
@@ -225,6 +252,7 @@ class QQReminderBackend:
         worker = binding.worker
         def active():
             return (worker._current(binding.generation) and worker.config[:2] == (binding.url, binding.token)
+                    and getattr(worker, "time_authority", '') == binding.time_authority
                     and worker.config[3] == binding.account and getattr(worker, "proactive_enabled", None) is True)
 
         with worker.condition:

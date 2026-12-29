@@ -52,6 +52,12 @@ def may_upload(worker, record):
     from .remote_interaction import time_owner
     owner = time_owner(worker.service.gateway)
     guard = record['time_query_guard']
+    if record.get('time_turn'):
+        from .assistant.calendar_chat_protocol import fingerprint
+        from .remote_time_interaction import enabled
+        if (not enabled(worker) or guard.get('binding') != fingerprint(worker.config)
+                or guard.get('authority') != worker.time_authority):
+            return False
     if (not worker.time_queries or not owner or worker.interaction_version != 2
             or record['agent_journal'] != worker.agent_journal
             or record['time_query_capability'] not in worker.interaction_capabilities):
@@ -144,7 +150,7 @@ def _date_range(first, last):
     return str(first) if first == last else f'{first} 至 {last}'
 
 
-def _numbered(header, lines, total):
+def _numbered(header, lines, total, *, on_shown=None):
     """Truncate between complete rows, before assigning any invisible numbers."""
     shown = 0
     result = header
@@ -154,6 +160,8 @@ def _numbered(header, lines, total):
         if shown == MAX_ROWS or len((candidate + more).encode('utf-8')) > TEXT_BUDGET:
             break
         result = candidate
+        if on_shown:
+            on_shown(shown)
         shown += 1
     if shown != total:
         result += f'\n另有 {total-shown} 项，请在桌面月历查看。'
@@ -230,7 +238,7 @@ def _agenda_line(item, source, tz, first, last, block_ids, ddl_only):
     return ' · '.join([title, *details])
 
 
-def _agenda(owner, context, first, last, private):
+def _agenda(owner, context, first, last, private, *, targets=None, keyword=''):
     start, stop = first.isoformat(), (last + DAY).isoformat()
     snapshot = owner._display_snapshot()
     events = display_events(snapshot, start, stop, owner.zone_id)
@@ -253,6 +261,8 @@ def _agenda(owner, context, first, last, private):
         for item in day.deadlines if ddl_only else day.items:
             if item.key in rows or done is not None and item.completed != done:
                 continue
+            if keyword and keyword.casefold() not in sources[item.event_id]['title'].casefold():
+                continue
             clock = clocks.get(item.key)
             floating = sources[item.event_id]['floatingTime']
             # Preserve elapsed order through a repeated local hour. A floating
@@ -273,14 +283,25 @@ def _agenda(owner, context, first, last, private):
     name = '未完成截止' if ddl_only else '日程'
     header = f'{name} · {_date_range(first, last)} · {owner.zone_id}\n{summary}'
 
+    ordered = sorted(rows.values())
+
     def lines():
-        for *_, item in sorted(rows.values()):
+        for *_, item in ordered:
             yield _agenda_line(item, sources[item.event_id], owner.zone, first, last,
                                blocks.get(item.key, ()), ddl_only)
-    return _numbered(header, lines(), count)
+
+    def bind(index):
+        # Keep holes for unsupported rows. A number on the phone must never
+        # slide to a different event when a recurring or complex row is shown.
+        from .assistant.time_event_plan import bind_target
+        item = ordered[index][-1]
+        targets.append(bind_target(owner, item.event_id) if item.occurrence_id is None else None)
+
+    return _numbered(header, lines(), count,
+                     on_shown=bind if targets is not None and not partial else None)
 
 
-def read_time_query(owner, context, text, sent, now):
+def read_time_query(owner, context, text, sent, now, *, targets=None, reminder_keys=None):
     """Called only for a validated QQ quick query, never for actions or chat."""
     first, last = query_days(context, text, sent, owner.zone)
     owner._ensure()
@@ -297,7 +318,8 @@ def read_time_query(owner, context, text, sent, now):
         channel = {'windows': 'Windows · ', 'qq': 'QQ · ', None: ''}[context.get('channel')]
         header = (f'{channel}{label} · {_date_range(first, last)} · {owner.zone_id}\n'
                   f'{result.notice}匹配 {count} 项')
-        return _numbered(header, (row.display(_title(row.title), owner.zone) for row in result.rows), count)
+        return _numbered(header, (row.display(_title(row.title), owner.zone) for row in result.rows), count,
+                         on_shown=(lambda n: reminder_keys.append(result.keys[n])) if reminder_keys is not None else None)
     if context['command'] == 'brief':
         brief = build_time_brief(snapshot, sent, owner.zone_id, config['brief'], scope=context['scope'],
                                  brief_date=first, private=private)
@@ -305,4 +327,4 @@ def read_time_query(owner, context, text, sent, now):
             return '简报未能完整展开，请在桌面月历查看。'
         header = '' if private else f'{"截止简报" if context["scope"] == "ddl" else "行程简报"} · {owner.zone_id}\n'
         return header + render_qq_text(brief, max_bytes=TEXT_BUDGET - len(header.encode('utf-8')))
-    return _agenda(owner, context, first, last, private)
+    return _agenda(owner, context, first, last, private, targets=targets)

@@ -19,6 +19,7 @@ V1_CAPABILITIES = (*LEGACY_CAPABILITIES, 'quick_query')
 CAPABILITIES = (*V1_CAPABILITIES, 'proactive_action', 'reminder_quick_query', 'reminder_receipt')
 # Both the initial session and subsequent claims advertise the same limited surface.
 TIME_CAPABILITIES = ('business_receipt', 'quick_query', 'reminder_quick_query', 'reminder_receipt')
+TIME_INTERACTIONS = tuple(cap for cap in CAPABILITIES if cap != 'proactive_action')
 
 
 def time_owner(gateway):
@@ -47,7 +48,7 @@ SOURCE = 'wechat'  # The published Agent's stored visibility source.
 UNDO_REPLIES = ('撤销', '撤销上一步', '撤销这次操作')
 _MSG_ID = re.compile(r'[A-Za-z0-9_-]{1,128}')
 _ACTION_ID = re.compile(r'[A-Za-z0-9_-]{24,64}')
-_ORDINAL = re.compile(r'第([零〇一二两三四五六七八九十0-9]+)[个项条]')
+_ORDINAL = re.compile(r'第\s*([零〇一二两三四五六七八九十0-9]+)\s*[个项条]')
 _NOTICE_ID = re.compile(r'[0-9a-f]{64}')
 
 
@@ -165,6 +166,9 @@ def _result_type(response):
 
 def build_business_receipt(service, record, response):
     """Return presentation data plus private references kept only on this device."""
+    if response.get('time_reply'):
+        from .remote_time_interaction import business_receipt
+        return business_receipt(service, record, response)
     result_type = _result_type(response)
     version = record.get('interaction_version', 1)
     extended = version == 2 and record.get('reminder_receipt')
@@ -251,9 +255,14 @@ def _reference_number(interaction, text, count):
     if matches:
         value = matches[0].replace('两', '二')
         if value.isdigit():
+            if len(value) > 2:
+                fail('请使用原通知中展示的有效编号。', 'reference_conflict')
             ordinal = int(value)
         elif len(value) == 1 and value in '一二三四五六七八九十':
             ordinal = '一二三四五六七八九十'.index(value) + 1
+        elif re.fullmatch(r'(?:[二三]?十)[一二三四五六七八九]?', value):
+            tens, ones = value.split('十')
+            ordinal = ('一二三'.index(tens or '一') + 1) * 10 + ('零一二三四五六七八九'.index(ones) if ones else 0)
         else:
             fail('请使用有效的数字编号。', 'reference_conflict')
     index = interaction.get('index', ordinal if ordinal is not None else (1 if count == 1 else 0))

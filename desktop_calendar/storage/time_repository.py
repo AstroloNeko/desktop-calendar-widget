@@ -368,6 +368,44 @@ class TimeRepository:
             db.commit()
             return state
 
+    def current_notice_members(self, members, observed, *, expected_revision):
+        """An edit and its undo advance the row revision even if the content is identical."""
+        _match(0 < len(members) <= 500 and type(observed) is int
+               and 0 <= observed <= expected_revision.generation, 'invalid_grant')
+        with self._transaction() as db:
+            _match(self._token(db) == expected_revision, 'stale_revision')
+            keys = [key for key, _ in members]
+            marks = ','.join('?' for _ in keys)
+            return {row[0] for row in db.execute(
+                f'SELECT id FROM events WHERE calendar_id=? AND revision<=? AND id IN ({marks})',
+                (self._calendar, observed, *keys))}
+
+    def change_instances(self, triggers, action, now, until, operation, *, expected_revision, expected_ledger):
+        """Atomically verify the original decisions, update plans and record their receipt."""
+        from ..reminders.time_actions import stage_instances
+        from ..time_projection import DayPolicy, decode_item
+        from ..reminders.time_plans import plan
+        keys = {t.event_id for t in triggers}
+        _match(operation and 0 < len(keys) == len(triggers) <= 500, 'invalid_targets')
+        with self._transaction(write=True) as db:
+            _match(self._token(db) == expected_revision, 'stale_revision')
+            state = self._ledger(db)
+            _match(state == expected_ledger, 'delivery_changed')
+            ctx = Context(db)
+            doc = SqliteCalendarRepository._document(None, db, public_settings=True, include_events=False)
+            policy = DayPolicy(doc['date_states'])
+            snap = dict(config=ctx.config, ledger=state, notified=set(doc['notified']))
+            for trigger in triggers:
+                stored = ctx.read(trigger.event_id).get(trigger.event_id)
+                _match(stored is not None, 'stale_plan')
+                current = plan(*decode_item(stored.value, policy), policy, snap, self.calendar_zone)
+                _match(current == trigger, 'stale_plan')
+            stage_instances(state, triggers, action, now, until, operation)
+            self._write_ledger(db, state)
+            self._guard()
+            db.commit()
+            return state
+
     def record_qq_events(self, batches, *, cutover, expected_revision, expected_ledger):
         """QQ-only claims share the ledger but never replace a Windows receipt."""
         from ..reminders.notification_model import batch_identity
