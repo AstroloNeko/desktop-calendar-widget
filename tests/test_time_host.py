@@ -221,11 +221,12 @@ class DesktopHostTests(unittest.TestCase):
         profile = VerifiedAccount('offline-qa', 'QA', 2, CAPABILITIES, True,
                                   ('acknowledge','view_today','view_ddl','view_week'), 2)
         self.assertTrue(worker._verify_account(worker.generation,profile))
-        self.assertEqual(worker.proactive_actions, ('view_today',))
-        self.assertTrue(state['remote']['qqQueryOnly'])
+        self.assertEqual(worker.proactive_actions, profile.proactive_actions)
+        self.assertFalse(state['remote']['qqQueryOnly'])
+        self.assertTrue(worker.time_reminders)
         self.assertEqual(json.loads(self.core.remote_contract.request_body)['capabilities'],
                          list(worker.interaction_capabilities))
-        self.assertFalse(set(worker.interaction_capabilities)&{'reference','action','proactive_action'})
+        self.assertEqual(worker.interaction_capabilities, CAPABILITIES)
         self.assertTrue(worker._calendar_ready())
         return before, (yield from self.call('settingsState'))
 
@@ -392,6 +393,74 @@ class DesktopHostTests(unittest.TestCase):
             self.assertNotIn('draft', str(query('brief', scope='agenda', date=day)))
             self.assertEqual((yield from self.call('subscribe'))['cursor'], protected)
             self.assertEqual(self.provider.messages, [])
+        self.session(scenario)
+
+    def test_product_qq_worker_uses_desktop_owner_and_handles_live_capability_changes(self):
+        from desktop_calendar.remote_interaction import TIME_CAPABILITIES, JOBS
+        from test_ir2_interaction import button, create, wire
+        from test_ir1_time_queries import shortcut
+        from test_remote_service import completion
+
+        def scenario():
+            _, state = yield from self.enable_qq()
+            worker = self.core.remote
+            self.assertFalse(state['remote']['qqQueryOnly'])
+            self.core.service.clock = lambda:self.now.timestamp()
+            client = Mock()
+            client.request.side_effect = lambda path, token, body: completion(body)
+
+            def receive(text='', interaction=None, intent=None, *, ok=True):
+                self.now += timedelta(seconds=1)
+                msg = dict(msg_id=uuid4().hex, text=text, owner_id='offline-qa',
+                           channel='qq', channel_app_id='123456789',
+                           conversation_key='qq:123456789:synthetic-qq-user',
+                           created_at_ts=int(self.now.timestamp()))
+                if interaction is not None:
+                    msg['interaction'] = interaction
+                _, token, scope, _ = worker.config
+                self.provider.replies = [intent] if intent else []
+                record = worker._intake(msg, scope)
+                self.assertTrue(worker._handle_active(record, client, token, scope, worker.generation))
+                row = worker.journal.get(JOBS, record['id'], scope)
+                self.assertEqual(row['state'], 'submitted')
+                self.assertIs(wire(row)['ok'], ok, wire(row))
+                return row
+
+            initial = (yield from self.call('subscribe'))['cursor']
+            yield from self.call('toolsAgent', enabled=False)
+            week = shortcut('week','2026-12-28','2027-01-03')
+            receive('/week', week)
+            receive('新建一项活动', ok=False)
+            self.assertFalse(self.provider.messages)
+            yield from self.call('toolsAgent', enabled=True)
+            request = create('模拟讨论', time='13:00', end_time='14:30')
+            first = receive('12月28日安排模拟讨论', intent=request)
+            ticket = button(first)
+            self.assertEqual((yield from self.call('subscribe'))['cursor'],initial)
+            limited = VerifiedAccount('offline-qa','QA',2,TIME_CAPABILITIES,True,
+                                      ('view_today','snooze_10m','view_week'),2)
+            self.assertTrue(worker._verify_account(worker.generation,limited))
+            self.assertTrue((yield from self.call('settingsState'))['remote']['qqQueryOnly'])
+            self.assertEqual(worker.proactive_actions,('view_today',))
+            receive('/today',shortcut('today','2027-01-01'))
+            receive('/week',week,ok=False)
+            receive(interaction=ticket,ok=False)
+            receive('确认',ok=False)
+            self.assertEqual((yield from self.call('subscribe'))['cursor'],initial)
+            self.assertTrue(worker._verify_account(worker.generation,
+                replace(limited,interaction_capabilities=CAPABILITIES)))
+            self.assertFalse((yield from self.call('settingsState'))['remote']['qqQueryOnly'])
+            preview = receive('12月28日安排模拟讨论',intent=request)
+            receive(interaction=ticket,ok=False)
+            yield from self.call('toolsAgent',enabled=False)
+            saved = receive(interaction=button(preview))
+            self.assertTrue(wire(saved)['business_receipt']['outcome']['goal_satisfied'])
+            changed = (yield from self.call('subscribe'))['cursor']
+            self.assertEqual(changed['revision']['generation'],initial['revision']['generation']+1)
+            self.assertIn('模拟讨论',wire(receive('/week',week))['reply_text'])
+            receive(interaction=button(saved,'undo'))
+            self.assertNotIn('模拟讨论',wire(receive('/week',week))['reply_text'])
+            self.assertEqual(len(self.provider.messages),2)
         self.session(scenario)
 
     def test_restore_fences_grants_and_pending_operations(self):

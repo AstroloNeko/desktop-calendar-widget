@@ -52,7 +52,7 @@ const TAB_META:Record<TabId,{title:string;desc:string;Icon:ComponentType<{size?:
   提醒:{title:'提醒与简报',desc:'配置日程提醒规则、早晚每日简报、通知通道与调度状态。',Icon:BellIcon},
   AI:{title:'AI 助理',desc:'配置远程模型接口、授权范围与本机 HTTP API 服务。',Icon:SparklesIcon},
   集成:{title:'开放集成（CLI / MCP）',desc:'独立开关内置 Agent 推理，按最小权限管理本机 CLI 与 MCP 授权、配对示例与原生审批说明。',Icon:PlugIcon},
-  远程:{title:'私人远程服务',desc:'通过即时通讯平台远程使用本机 AI 助理。',Icon:SmartphoneIcon},
+  远程:{title:'私人远程服务',desc:'通过 QQ 查询日程、处理提醒，也可开启内置助理，用自然语言安排事项。',Icon:SmartphoneIcon},
   数据:{title:'数据管理',desc:'查看当前存储引擎，执行安全备份、恢复与旧版档案导入。',Icon:DatabaseIcon},
   帮助:{title:'关于与帮助',desc:'查看常用快捷操作说明、当前版本信息与更新记录。',Icon:InfoIcon},
 }
@@ -505,7 +505,7 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
   const resolvedColorMode=resolveColorMode(currentAppearanceMode,systemDark)
   const rangeDays=diffDaysInclusive(startDate,end)
   const meta=tab==='远程'&&v?.remote.qqQueryOnly===true
-    ? {...TAB_META[tab],desc:'QQ 目前支持提醒、早晚简报、/today 和 /brief。其他查询、引用及远程修改暂不可用。'}
+    ? {...TAB_META[tab],desc:'当前连接未启用完整交互。发送 /help 查看可用命令。'}
     : TAB_META[tab]
   const liveRemoteStatus=v?(remoteStatus||String(v.remote.status||'')):''
   const remoteBound=Boolean(v?.remote.bound)
@@ -1648,8 +1648,8 @@ export default function Settings({close,date,standalone=false}:{close:()=>void;d
                       <div className="remote-guide-item">
                         <strong>日常使用</strong>
                         <p>{v.remote.qqQueryOnly===true
-                          ? '发送 /today 查看今天的日程，发送 /brief 获取即时简报。需要调整日程或稍后提醒时，请在桌面月历中操作。'
-                          : '向 QQ Bot 发送自然语言创建、修改、删除或查询日历事项；需要确认时按回复继续操作。电脑关机或月历未运行时，消息将在云端排队等待。'}</p>
+                          ? '可尝试 /today 查看今天的日程，或 /brief 获取即时简报。调整事项请使用桌面月历。'
+                          : '发送 /help 查看可用命令。/today、/tomorrow、/week、/ddl、/reminders 和 /brief 无需内置助理。开启助理后，可引用查询结果并指定编号来修改事项。请先核对预览，再按提示确认。'}</p>
                       </div>
                       <div className="remote-guide-item">
                         <strong>微信兼容</strong>

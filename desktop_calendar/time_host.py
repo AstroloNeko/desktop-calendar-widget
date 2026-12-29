@@ -51,7 +51,7 @@ class TimeDesktopServices(DesktopServices):
         self.state = 'starting'
         self.channels = channels
         self.http = self.remote = None
-        self.remote_contract = FirebaseNotificationContract(time_read_only=True)
+        self.remote_contract = FirebaseNotificationContract()
         self.remote_tray_config = RemoteTrayConfig()
         self.on_remote_status_change = on_remote_status_change
         self.dispatch = owner.executor
@@ -65,7 +65,7 @@ class TimeDesktopServices(DesktopServices):
         owner._core = self
 
     def _remote_worker(self, ledger):
-        return RemoteWorker(self.service, ledger, contract=self.remote_contract,
+        return RemoteWorker(self.service, ledger, contract=self.remote_contract, time_reminders=True,
                             client_factory=self.channels.client, notification_factory=self.channels.notifications,
                             on_status_change=self.on_remote_status_change, pin_account=self._pin_remote_account)
 
